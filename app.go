@@ -10,12 +10,15 @@ import (
 	"time"
 
 	"loadout-vault/internal/lolcfg"
+	"loadout-vault/internal/riotclient"
 	"loadout-vault/internal/winproc"
 )
 
 type App struct {
 	ctx             context.Context
 	installOverride string
+	accountProvider func(installRoot string) (riotclient.Account, error)
+	ensureClosed    func() error
 }
 
 type InstallInfo struct {
@@ -28,11 +31,17 @@ type InstallInfo struct {
 
 type SnapshotInfo struct {
 	Name       string `json:"name"`
+	Account    string `json:"account"`
 	Path       string `json:"path"`
 	CreatedAt  string `json:"createdAt"`
 	CfgVersion string `json:"cfgVersion"`
 	Resolution string `json:"resolution"`
 	FileCount  int    `json:"fileCount"`
+}
+
+type AccountInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type ChangeInfo struct {
@@ -63,9 +72,15 @@ type PlanInfo struct {
 type RestoreInfo struct {
 	Written   []string `json:"written"`
 	BackupDir string   `json:"backupDir"`
+	Locked    bool     `json:"locked"`
 }
 
-func NewApp() *App { return &App{} }
+func NewApp() *App {
+	return &App{
+		accountProvider: riotclient.CurrentAccount,
+		ensureClosed:    winproc.CheckClosed,
+	}
+}
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
@@ -87,6 +102,26 @@ func (a *App) DetectInstall() (InstallInfo, error) {
 	return a.installInfo()
 }
 
+// CurrentAccount reads the logged-in Riot account, if the client is running.
+func (a *App) CurrentAccount() (AccountInfo, error) {
+	inst, err := a.installInfo()
+	if err != nil {
+		return AccountInfo{}, err
+	}
+	acct, err := a.currentAccount(inst.Root)
+	if err != nil {
+		return AccountInfo{}, err
+	}
+	return AccountInfo{ID: acct.ID, Name: acct.Name}, nil
+}
+
+func (a *App) currentAccount(installRoot string) (riotclient.Account, error) {
+	if a.accountProvider == nil {
+		return riotclient.Account{}, fmt.Errorf("账号识别不可用")
+	}
+	return a.accountProvider(installRoot)
+}
+
 func (a *App) UseInstall(path string) (InstallInfo, error) {
 	cfg, err := resolveConfigDir(path)
 	if err != nil {
@@ -104,8 +139,10 @@ func (a *App) SetLocked(locked bool) (InstallInfo, error) {
 	if err != nil {
 		return InstallInfo{}, err
 	}
-	if err := winproc.CheckClosed(); err != nil {
-		return InstallInfo{}, err
+	if a.ensureClosed != nil {
+		if err := a.ensureClosed(); err != nil {
+			return InstallInfo{}, err
+		}
 	}
 	if err := lolcfg.SetLocked(inst.ConfigDir, locked); err != nil {
 		return InstallInfo{}, err
@@ -139,7 +176,12 @@ func (a *App) CreateSnapshot(installRoot, name string) (SnapshotInfo, error) {
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	snap.Manifest.Name = cleanName(name, time.Now())
+	account, _ := a.currentAccount(inst.Root)
+	if account.Name != "" {
+		snap.Manifest.AccountID = account.ID
+		snap.Manifest.AccountName = account.Name
+	}
+	snap.Manifest.Name = cleanName(name, account.Name, time.Now())
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
 		return SnapshotInfo{}, err
 	}
@@ -158,7 +200,7 @@ func (a *App) RenameSnapshot(path, name string) (SnapshotInfo, error) {
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	snap.Manifest.Name = cleanName(name, time.Now())
+	snap.Manifest.Name = cleanName(name, "", time.Now())
 	if err := snap.Save(path); err != nil {
 		return SnapshotInfo{}, err
 	}
@@ -173,7 +215,7 @@ func (a *App) DuplicateSnapshot(path, name string) (SnapshotInfo, error) {
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	snap.Manifest.Name = cleanName(name, time.Now())
+	snap.Manifest.Name = cleanName(name, "", time.Now())
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
 		return SnapshotInfo{}, err
 	}
@@ -192,7 +234,7 @@ func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) 
 	return toPlanInfo(plan, snap, inst, snapshotPath), nil
 }
 
-func (a *App) Restore(snapshotPath string, includeHardware bool) (RestoreInfo, error) {
+func (a *App) Restore(snapshotPath string, includeHardware bool, lockAfter bool) (RestoreInfo, error) {
 	plan, _, inst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
 		return RestoreInfo{}, err
@@ -203,12 +245,15 @@ func (a *App) Restore(snapshotPath string, includeHardware bool) (RestoreInfo, e
 	backup := filepath.Join(a.backupsDir(), time.Now().Format("20060102-150405"))
 	result, err := lolcfg.ApplyPlan(plan, inst.ConfigDir, lolcfg.ApplyOptions{
 		BackupDir:    backup,
-		EnsureClosed: winproc.CheckClosed,
+		EnsureClosed: a.ensureClosed,
 	})
 	if err != nil {
 		return RestoreInfo{}, err
 	}
-	return RestoreInfo{Written: result.Written, BackupDir: backup}, nil
+	if err := lolcfg.SetLocked(inst.ConfigDir, lockAfter); err != nil {
+		return RestoreInfo{Written: result.Written, BackupDir: backup}, fmt.Errorf("设置已写入，但切换锁定状态失败：%w", err)
+	}
+	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: lockAfter}, nil
 }
 
 func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan, *lolcfg.Snapshot, InstallInfo, error) {
@@ -301,6 +346,7 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 	}
 	return SnapshotInfo{
 		Name:       name,
+		Account:    s.Manifest.AccountName,
 		Path:       path,
 		CreatedAt:  s.Manifest.CreatedAt.Local().Format("2006-01-02 15:04"),
 		CfgVersion: s.Manifest.CfgVersion,
@@ -309,8 +355,11 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 	}
 }
 
-func cleanName(name string, now time.Time) string {
+func cleanName(name, fallback string, now time.Time) string {
 	name = strings.TrimSpace(name)
+	if name == "" {
+		name = strings.TrimSpace(fallback)
+	}
 	if name == "" {
 		name = "配置 " + now.Format("2006-01-02 15:04")
 	}

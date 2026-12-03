@@ -1,0 +1,127 @@
+package riotclient
+
+import (
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Account struct {
+	ID   string
+	Name string // game_name#tag_line
+}
+
+// CurrentAccount reads the logged-in Riot account from the local Riot Client
+// API. This is a read-only request to 127.0.0.1; no process injection or game
+// memory access.
+func CurrentAccount(installRoot string) (Account, error) {
+	lockfile, err := FindLockfile(installRoot)
+	if err != nil {
+		return Account{}, err
+	}
+	data, err := os.ReadFile(lockfile)
+	if err != nil {
+		return Account{}, err
+	}
+	port, token, err := parseLockfile(data)
+	if err != nil {
+		return Account{}, err
+	}
+
+	base := "https://127.0.0.1:" + port
+	client := &http.Client{
+		Timeout: 2 * time.Second,
+		Transport: &http.Transport{
+			// The local Riot Client uses a self-signed certificate.
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		},
+	}
+
+	var alias struct {
+		GameName string `json:"game_name"`
+		TagLine  string `json:"tag_line"`
+	}
+	if err := getJSON(client, base+"/player-account/aliases/v1/active", token, &alias); err != nil {
+		var info struct {
+			Acct struct {
+				GameName string `json:"game_name"`
+				TagLine  string `json:"tag_line"`
+			} `json:"acct"`
+		}
+		if err2 := getJSON(client, base+"/riot-client-auth/v1/userinfo", token, &info); err2 != nil {
+			return Account{}, fmt.Errorf("读取 Riot Client 账号失败: %w", err)
+		}
+		alias.GameName = info.Acct.GameName
+		alias.TagLine = info.Acct.TagLine
+	}
+	name := strings.TrimSpace(alias.GameName)
+	if alias.TagLine != "" {
+		name += "#" + alias.TagLine
+	}
+	if name == "" {
+		return Account{}, fmt.Errorf("Riot Client 未返回当前账号")
+	}
+
+	account := Account{Name: name}
+	var auth struct {
+		CurrentAccountID int64 `json:"currentAccountId"`
+	}
+	if err := getJSON(client, base+"/rso-auth/v1/authorization", token, &auth); err == nil && auth.CurrentAccountID != 0 {
+		account.ID = strconv.FormatInt(auth.CurrentAccountID, 10)
+	}
+	return account, nil
+}
+
+// FindLockfile returns the first non-empty Riot Client lockfile under root.
+func FindLockfile(root string) (string, error) {
+	candidates := []string{
+		filepath.Join(root, "Riot Client Data", "User Data", "Config", "lockfile"),
+		filepath.Join(root, "Riot Client Data", "Metadata", "riot client", "lockfile"),
+		filepath.Join(root, "lockfile"),
+		filepath.Join(root, "LeagueClient", "lockfile"),
+	}
+	for _, path := range candidates {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if len(strings.TrimSpace(string(data))) == 0 {
+			continue
+		}
+		return path, nil
+	}
+	return "", fmt.Errorf("未找到 Riot Client lockfile")
+}
+
+func parseLockfile(data []byte) (port, token string, err error) {
+	parts := strings.Split(strings.TrimSpace(string(data)), ":")
+	if len(parts) < 4 || parts[2] == "" || parts[3] == "" {
+		return "", "", fmt.Errorf("lockfile 格式无效")
+	}
+	return parts[2], parts[3], nil
+}
+
+func getJSON(client *http.Client, rawURL, token string, value any) error {
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth("riot", token)
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(value)
+}

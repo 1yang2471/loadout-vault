@@ -16,8 +16,11 @@ same machine — without touching the game process, memory, or match state.
   and which hardware-bound settings (resolution, window mode, vsync, frame cap) stay
   with the target machine.
 - **Restore safely**: automatic backup, atomic write, and read-only lock handling.
+- **Account detection**: reads the logged-in Riot account from the local Riot Client
+  API (read-only) and uses it as the default snapshot name.
 - **Lock the local account settings**: keep `PersistedSettings.json` read-only so the
-  game cannot replace a restored configuration on the next login.
+  game cannot replace a restored configuration on the next login. The restore dialog
+  can set this in the same step.
 - **Named snapshots**: rename or duplicate a snapshot to keep variants for different
   accounts; switching is selecting a snapshot and restoring it.
 - **Profiles** (next): automatic switching when the logged-in account changes.
@@ -38,7 +41,21 @@ same machine — without touching the game process, memory, or match state.
 - [x] CN install detection and CLI
 - [x] Wails desktop UI
 - [x] Named snapshots, rename/duplicate, manual switching
+- [x] Account detection and optional lock-after-restore
 - [ ] Automatic switching on account login
+
+## Switching accounts
+
+1. Log in to the account you want to save. Open LoadoutVault; the current account is
+   detected and used as the default snapshot name.
+2. Click `新建快照` and confirm.
+3. To apply a saved snapshot: close the League client completely, select the snapshot,
+   click `还原到本机`, and keep `还原后锁定本机账号设置` checked.
+4. Start the client and log in to the target account.
+
+The lock is what keeps the restored file from being replaced by the account's cloud
+settings. With the lock on, every account on this PC sees the same configuration;
+unlock it if you want the account's own cloud settings to win.
 
 ## Build
 

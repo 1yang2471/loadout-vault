@@ -30,6 +30,8 @@ type FileMeta struct {
 type Manifest struct {
 	FormatVersion int        `json:"formatVersion"`
 	Name          string     `json:"name,omitempty"`
+	AccountID     string     `json:"accountId,omitempty"`
+	AccountName   string     `json:"accountName,omitempty"`
 	CreatedAt     time.Time  `json:"createdAt"`
 	Region        string     `json:"region"`
 	CfgVersion    string     `json:"cfgVersion"`

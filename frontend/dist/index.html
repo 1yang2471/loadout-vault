@@ -119,6 +119,11 @@
       <h2 id="modalTitle">还原这份快照？</h2>
       <p id="modalBody"></p>
       <p id="modalNote" class="modal-note">写入前会自动备份当前设置。客户端必须已关闭。</p>
+      <label class="check modal-check">
+        <input id="lockAfter" type="checkbox" checked>
+        <span>还原后锁定本机账号设置</span>
+      </label>
+      <p class="modal-note">锁定后所有账号使用这份设置；不锁定则当前账号的云端设置可能覆盖。</p>
       <div class="modal-actions">
         <button id="cancelBtn" class="btn" type="button">取消</button>
         <button id="confirmBtn" class="btn btn-primary" type="button">写入并备份</button>

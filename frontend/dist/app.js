@@ -34,6 +34,7 @@
     modal: $("modal"),
     modalBody: $("modalBody"),
     modalNote: $("modalNote"),
+    lockAfter: $("lockAfter"),
     cancelBtn: $("cancelBtn"),
     confirmBtn: $("confirmBtn"),
     nameModal: $("nameModal"),
@@ -47,6 +48,7 @@
 
   const demoSnapshot = {
     name: "夜战 · 中单",
+    account: "叶的事业#33827",
     path: "demo",
     createdAt: "2026-12-03 14:22",
     cfgVersion: "16.23.843",
@@ -97,6 +99,7 @@
 
   const mockApi = {
     DetectInstall: async () => demoInstall,
+    CurrentAccount: async () => ({ id: "4131172136", name: "叶的事业#33827" }),
     UseInstall: async (path) => ({ ...demoInstall, root: path }),
     ListSnapshots: async () => demoSnapshots,
     CreateSnapshot: async (_root, name) => {
@@ -125,10 +128,14 @@
       demoInstall.locked = locked;
       return demoInstall;
     },
-    Restore: async () => ({
-      written: ["game.cfg", "PersistedSettings.json"],
-      backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
-    }),
+    Restore: async (_path, _includeHardware, lockAfter) => {
+      demoInstall.locked = lockAfter;
+      return {
+        written: ["game.cfg", "PersistedSettings.json"],
+        backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
+        locked: lockAfter,
+      };
+    },
   };
 
   const api = (window.go && window.go.main && window.go.main.App) || mockApi;
@@ -138,6 +145,7 @@
   let currentPlan = null;
   let restoreTarget = null;
   let install = null;
+  let currentAccount = "";
   let busy = false;
   let nameMode = null;
   let nameTarget = null;
@@ -170,15 +178,26 @@
     els.lockBtn.textContent = locked ? "解锁设置" : "锁定设置";
   }
 
-  function setInstall(info) {
+  function updateInstallText() {
     const dot = els.installStatus.querySelector(".dot");
-    if (!info) {
+    if (!install) {
       dot.classList.add("is-off");
       els.installText.textContent = "未检测到客户端";
       return;
     }
     dot.classList.remove("is-off");
-    els.installText.textContent = `${regionLabel(info.region)} · ${shortVersion(info.cfgVersion)}`;
+    const parts = [regionLabel(install.region), shortVersion(install.cfgVersion)];
+    if (currentAccount) parts.push(currentAccount);
+    els.installText.textContent = parts.join(" · ");
+  }
+
+  function setInstall(info) {
+    if (!info) {
+      currentAccount = "";
+      updateInstallText();
+      return;
+    }
+    updateInstallText();
     renderLock(info.locked);
   }
 
@@ -223,6 +242,7 @@
     els.dupBtn.disabled = busy || !currentPlan;
     els.confirmBtn.disabled = busy;
     els.cancelBtn.disabled = busy;
+    els.lockAfter.disabled = busy;
     els.rescanBtn.disabled = busy;
     els.usePathBtn.disabled = busy;
     els.lockBtn.disabled = busy || !install;
@@ -257,7 +277,10 @@
 
       const meta = document.createElement("span");
       meta.className = "snapshot-meta";
-      meta.textContent = `${snapshot.createdAt} · ${shortVersion(snapshot.cfgVersion)}`;
+      const accountOrVersion = snapshot.account && snapshot.account !== snapshot.name
+        ? snapshot.account
+        : shortVersion(snapshot.cfgVersion);
+      meta.textContent = `${snapshot.createdAt} · ${accountOrVersion}`;
 
       row.append(name, meta);
       row.addEventListener("click", () => selectSnapshot(snapshot.path));
@@ -301,7 +324,9 @@
     showDetail();
     renderLock(install ? install.locked : plan.install.locked);
     els.snapshotTitle.textContent = displayName(plan.snapshot.name);
-    const meta = [plan.snapshot.createdAt, plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`];
+    const meta = [plan.snapshot.createdAt];
+    if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
+    meta.push(plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`);
     els.snapshotMeta.textContent = meta.filter(Boolean).join(" · ");
 
     const source = shortVersion(plan.sourceVersion);
@@ -453,6 +478,21 @@
     updateControls();
   }
 
+  async function refreshAccount() {
+    if (!install) {
+      currentAccount = "";
+      updateInstallText();
+      return;
+    }
+    try {
+      const account = await api.CurrentAccount();
+      currentAccount = account?.name || "";
+    } catch {
+      currentAccount = "";
+    }
+    updateInstallText();
+  }
+
   async function refreshSnapshots(preferredPath) {
     try {
       snapshots = await api.ListSnapshots();
@@ -481,6 +521,7 @@
   async function refreshInstall() {
     setBusy(true);
     await detectInstall();
+    await refreshAccount();
     await refreshSnapshots(selectedPath);
     setBusy(false);
   }
@@ -488,7 +529,8 @@
   function defaultName() {
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
-    return `配置 ${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    return currentAccount || `配置 ${stamp}`;
   }
 
   function openNameModal(mode) {
@@ -563,6 +605,7 @@
     els.modalBody.textContent = `将写入 ${currentPlan.updates + currentPlan.adds} 项，保留本机 ${currentPlan.kept} 项，跳过 ${currentPlan.skipped} 项。`;
     els.modalNote.textContent = "写入前会自动备份当前设置。客户端必须已关闭。";
     els.modalNote.classList.remove("is-error");
+    els.lockAfter.checked = true;
     els.modal.hidden = false;
     els.cancelBtn.focus();
   }
@@ -578,9 +621,13 @@
     if (!restoreTarget || busy) return;
     setBusy(true);
     try {
-      const result = await api.Restore(restoreTarget.snapshot.path, els.includeHardware.checked);
+      const result = await api.Restore(restoreTarget.snapshot.path, els.includeHardware.checked, els.lockAfter.checked);
       els.modal.hidden = true;
       restoreTarget = null;
+      if (install) {
+        install.locked = !!result.locked;
+        setInstall(install);
+      }
       setLastAction(`已写入 ${result.written.length} 个文件 · 备份 ${result.backupDir}`);
       await loadPlan();
     } catch (err) {
@@ -701,6 +748,7 @@
     bindEvents();
     updateControls();
     await detectInstall();
+    await refreshAccount();
     await refreshSnapshots();
   }
 

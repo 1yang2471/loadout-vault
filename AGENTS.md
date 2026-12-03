@@ -15,6 +15,9 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - 国服路径：`<root>/Game/Config/{game.cfg,input.ini,PersistedSettings.json}`；客户端另有 `<root>/LeagueClient/Config/LeagueClientSettings.yaml`（含 accountId，**禁止**纳入快照）。
 - `PersistedSettings.json` 的只读锁是本工具的核心语义：不上锁时登录可能被账号服务端设置覆盖；上锁后游戏不会改写。锁切换要求客户端关闭。
 - 快照存在 `%APPDATA%\LoadoutVault\snapshots`；显示名在 manifest 的 `name` 字段（为空回退文件名）。App 绑定只接受该目录内的 `.lvs`，防止路径穿越。
+- 账号识别走 `internal/riotclient`：只读 Riot Client 本地 API（`Riot Client Data/User Data/Config/lockfile` + `/player-account/aliases/v1/active`）。国服 League lockfile 可能为空，不要依赖它；绝不写 LCU、不碰对局。
+- manifest 的 `accountId`/`accountName` 是本地身份信息；将来分享/上传前必须剥离。
+- 还原支持 `lockAfter`：写入后把 `PersistedSettings.json` 设为只读（或解除）。这是"切到目标账号后设置不被云端覆盖"的实际机制。
 - 快照 `Save` 是临时文件 + rename 的原子写；改名/复制会覆盖/新建同一个容器格式。
 - 硬件绑定项默认保留目标机；键级合并只写目标可接受的范围，未知 key 跳过并进差异报告。
 - Riot 政策：非商业、不暗示官方；产品名不使用 Riot 商标；README 必须含 "Riot Games does not endorse or sponsor this project."。

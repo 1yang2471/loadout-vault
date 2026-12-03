@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"loadout-vault/internal/lolcfg"
+	"loadout-vault/internal/riotclient"
 )
 
 const appGameCFG = `[General]
@@ -47,12 +48,19 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	}
 
 	app := NewApp()
+	app.accountProvider = func(string) (riotclient.Account, error) {
+		return riotclient.Account{ID: "4131172136", Name: "叶的事业#33827"}, nil
+	}
 	install, err := app.UseInstall(root)
 	if err != nil {
 		t.Fatalf("UseInstall: %v", err)
 	}
 	if install.CfgVersion != "16.23.843.7614" {
 		t.Fatalf("CfgVersion = %q", install.CfgVersion)
+	}
+	account, err := app.CurrentAccount()
+	if err != nil || account.Name != "叶的事业#33827" {
+		t.Fatalf("CurrentAccount = %+v, %v", account, err)
 	}
 	if install.Locked {
 		t.Fatal("fresh config was reported as locked")
@@ -71,12 +79,12 @@ func TestAppCreateListAndPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	snap, err := app.CreateSnapshot("", "测试配置")
+	snap, err := app.CreateSnapshot("", "")
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}
-	if snap.Name != "测试配置" {
-		t.Fatalf("snapshot name = %q", snap.Name)
+	if snap.Name != "叶的事业#33827" || snap.Account != "叶的事业#33827" {
+		t.Fatalf("snapshot = %+v; want account as default name", snap)
 	}
 	list, err := app.ListSnapshots()
 	if err != nil {
@@ -97,7 +105,7 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DuplicateSnapshot: %v", err)
 	}
-	if copied.Path == snap.Path || copied.Name != "夜战 副本" {
+	if copied.Path == snap.Path || copied.Name != "夜战 副本" || copied.Account != "叶的事业#33827" {
 		t.Fatalf("duplicate = %+v", copied)
 	}
 	list, err = app.ListSnapshots()
@@ -130,5 +138,24 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	}
 	if plan.Snapshot.Path != snap.Path {
 		t.Fatalf("plan snapshot path = %q", plan.Snapshot.Path)
+	}
+
+	app.ensureClosed = func() error { return nil }
+	result, err := app.Restore(snap.Path, false, true)
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if len(result.Written) == 0 || !result.Locked {
+		t.Fatalf("restore result = %+v", result)
+	}
+	locked, err := lolcfg.IsLocked(cfg)
+	if err != nil || !locked {
+		t.Fatalf("after restore locked=%v err=%v", locked, err)
+	}
+	if _, err := app.SetLocked(false); err != nil {
+		t.Fatalf("SetLocked(false): %v", err)
+	}
+	if locked, _ := lolcfg.IsLocked(cfg); locked {
+		t.Fatal("SetLocked(false) did not unlock")
 	}
 }
