@@ -28,10 +28,10 @@ same machine — without touching the game process, memory, or match state.
 ## Status
 
 - [x] Repository scaffold, safety rules
-- [ ] INI/JSON key-level merge with diff report
-- [ ] Snapshot container + manifest
-- [ ] Restore plan (dry-run) and apply with backup/atomic write
-- [ ] CN install detection and CLI
+- [x] INI/JSON key-level merge with diff report
+- [x] Snapshot container + manifest
+- [x] Restore plan (dry-run) and apply with backup/atomic write
+- [x] CN install detection and CLI
 - [ ] Wails desktop UI
 
 ## Build
