@@ -1,0 +1,10 @@
+name = "loadout-vault"
+pages_build_output_dir = "site"
+compatibility_date = "2026-12-01"
+
+# Uploaded snapshots live in this bucket. Create it once with:
+#   wrangler r2 bucket create loadout-vault-snapshots
+# and bind it as SNAPSHOTS in the Pages project (dashboard or this file).
+[[r2_buckets]]
+binding = "SNAPSHOTS"
+bucket_name = "loadout-vault-snapshots"

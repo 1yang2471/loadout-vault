@@ -19,13 +19,18 @@ Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
 
 ## Setting gallery
 
-A static gallery lives in `site/` (sample data until uploads are wired). Preview it
-locally:
+`site/` is the gallery frontend (static HTML/CSS/JS) plus Cloudflare Pages Functions for
+upload/download, backed by R2 (`site/functions/`, `wrangler.toml`). Preview the static
+part locally:
 
 ```bash
 python -m http.server --directory site
-# open http://127.0.0.1:8787
+# open http://127.0.0.1:8786
 ```
+
+Uploads are validated and sanitized server-side (core files only, account identity
+stripped, SHA-256 checked) before they are stored. Deployment steps live in
+`docs/站点部署.md`.
 
 ## What it does
 

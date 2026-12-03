@@ -1,0 +1,20 @@
+// GET /api/download/:id — stream a stored .lvs snapshot.
+
+export async function onRequestGet(context) {
+  const id = context.params.id;
+  if (!id || !/^[a-z0-9-]+$/i.test(id)) {
+    return new Response("无效的快照 ID", { status: 400 });
+  }
+  const bucket = context.env.SNAPSHOTS;
+  if (!bucket) return new Response("服务端未配置存储", { status: 500 });
+
+  const obj = await bucket.get(`snapshots/${id}.lvs`);
+  if (!obj) return new Response("快照不存在", { status: 404 });
+
+  const headers = new Headers();
+  headers.set("Content-Type", "application/zip");
+  headers.set("Content-Disposition", `attachment; filename="loadout-${id}.lvs"`);
+  headers.set("Cache-Control", "public, max-age=3600");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(obj.body, { headers });
+}

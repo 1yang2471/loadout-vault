@@ -19,7 +19,7 @@
     </div>
     <div class="top-actions">
       <a class="link-quiet" href="https://github.com/1yang2471/loadout-vault/releases/latest" target="_blank" rel="noopener">下载客户端</a>
-      <span class="soon">上传功能接入中</span>
+      <button id="uploadBtn" class="btn btn-primary btn-small" type="button">上传设置</button>
     </div>
   </header>
 
@@ -27,7 +27,7 @@
     <section class="hero">
       <h1>别人的设置，直接拿来用。</h1>
       <p>按区服、位置、分辨率筛选，下载 .lvs 快照，在客户端里导入即可。</p>
-      <p class="notice">当前展示示例配置；上传功能接入后显示真实玩家配置。</p>
+      <p class="notice">示例配置可直接下载；点右上角「上传设置」分享你自己的 .lvs 快照，上传时会自动剥离账号信息、只保留核心设置文件。</p>
     </section>
 
     <section class="filters" aria-label="筛选">
@@ -48,6 +48,7 @@
     </section>
 
     <div id="count" class="count" role="status"></div>
+    <p id="uploadStatus" class="upload-status" hidden role="status"></p>
     <section id="grid" class="grid" aria-label="配置列表"></section>
     <p id="empty" class="empty" hidden>没有匹配的配置。</p>
   </main>

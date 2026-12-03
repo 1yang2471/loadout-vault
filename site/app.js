@@ -3,7 +3,8 @@
 
   const $ = (id) => document.getElementById(id);
   const state = { region: "全部", role: "全部", resolution: "全部", query: "" };
-  let profiles = [];
+  let sampleProfiles = [];
+  let uploadedProfiles = [];
   let lastFocus = null;
 
   function el(tag, className, text) {
@@ -14,6 +15,7 @@
   }
 
   function fillSelect(select, values, label) {
+    const current = select.value;
     select.textContent = "";
     const all = el("option", null, "全部");
     all.value = "全部";
@@ -23,8 +25,13 @@
       option.value = value;
       select.append(option);
     }
-    select.value = "全部";
+    const keep = current && [...select.options].some((option) => option.value === current);
+    select.value = keep ? current : "全部";
     select.setAttribute("aria-label", label);
+  }
+
+  function allProfiles() {
+    return [...uploadedProfiles, ...sampleProfiles];
   }
 
   function matches(profile) {
@@ -43,7 +50,8 @@
     const title = el("span", "card-title", profile.title);
     const tags = el("span", "tags");
     for (const text of [profile.region, profile.role, "客户端 " + profile.cfgVersion]) tags.append(el("span", "tag", text));
-    const meta = el("span", "card-meta", `${profile.resolution} · ${profile.screenSize} · ${profile.dpi} DPI`);
+    const metaParts = [profile.resolution, profile.screenSize, profile.dpi ? `${profile.dpi} DPI` : ""].filter(Boolean);
+    const meta = el("span", "card-meta", metaParts.join(" · "));
     const stats = el("span", "card-stats");
     const items = [
       [summary.mouseSpeed, "鼠标速度"],
@@ -61,14 +69,15 @@
   }
 
   function render() {
-    const list = profiles.filter(matches);
+    const all = allProfiles();
+    const list = all.filter(matches);
     const grid = $("grid");
     grid.textContent = "";
     for (const profile of list) grid.append(card(profile));
     $("empty").hidden = list.length > 0;
-    $("count").textContent = list.length === profiles.length
-      ? `共 ${profiles.length} 份配置`
-      : `筛选出 ${list.length} 份 / 共 ${profiles.length} 份`;
+    $("count").textContent = list.length === all.length
+      ? `共 ${all.length} 份配置`
+      : `筛选出 ${list.length} 份 / 共 ${all.length} 份`;
   }
 
   function summaryCell(value, label) {
@@ -100,6 +109,12 @@
     }
   }
 
+  function downloadUrl(profile) {
+    if (profile.downloadUrl) return profile.downloadUrl;
+    if (typeof profile.file === "string" && /^files\/[A-Za-z0-9._-]+\.lvs$/.test(profile.file)) return profile.file;
+    return "";
+  }
+
   function openDetail(profile) {
     lastFocus = document.activeElement;
     $("detailTitle").textContent = profile.title;
@@ -116,11 +131,13 @@
       summaryCell(profile.dpi + " DPI", "鼠标 DPI"),
     );
     renderFullSettings(profile);
+    const details = document.querySelector(".full-settings");
+    if (details) details.hidden = !profile.settings || Object.keys(profile.settings).length === 0;
     const download = $("downloadBtn");
-    const file = typeof profile.file === "string" && /^files\/[A-Za-z0-9._-]+\.lvs$/.test(profile.file) ? profile.file : "";
-    if (file) {
-      download.href = file;
-      download.setAttribute("download", file.split("/").pop());
+    const url = downloadUrl(profile);
+    if (url) {
+      download.href = url;
+      download.setAttribute("download", profile.file ? profile.file.split("/").pop() : `loadout-${profile.id || "snapshot"}.lvs`);
       download.removeAttribute("aria-disabled");
       download.textContent = "下载 .lvs";
     } else {
@@ -138,22 +155,100 @@
     lastFocus = null;
   }
 
+  function toProfile(snapshot) {
+    return {
+      id: snapshot.id,
+      title: snapshot.title || "未命名",
+      region: snapshot.region || "未知区服",
+      role: snapshot.role || "未分类",
+      resolution: snapshot.resolution || "",
+      screenSize: "",
+      dpi: 0,
+      cfgVersion: snapshot.cfgVersion || "",
+      summary: snapshot.summary || {},
+      settings: {},
+      downloadUrl: snapshot.downloadUrl,
+    };
+  }
+
+  function refreshFilters() {
+    const all = allProfiles();
+    const unique = (key) => [...new Set(all.map((profile) => profile[key]).filter(Boolean))];
+    fillSelect($("region"), unique("region"), "区服");
+    fillSelect($("role"), unique("role"), "位置");
+    fillSelect($("resolution"), unique("resolution"), "分辨率");
+  }
+
+  async function loadUploads() {
+    try {
+      const response = await fetch("api/snapshots", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      uploadedProfiles = (data.snapshots || []).map(toProfile);
+    } catch {
+      uploadedProfiles = [];
+    }
+  }
+
+  function setUploadStatus(text, isError) {
+    const status = $("uploadStatus");
+    if (!status) return;
+    status.hidden = !text;
+    status.textContent = text || "";
+    status.classList.toggle("is-error", !!isError);
+  }
+
+  async function uploadFile(file) {
+    if (!file.name.toLowerCase().endsWith(".lvs")) {
+      setUploadStatus("只接受 .lvs 快照文件", true);
+      return;
+    }
+    setUploadStatus(`正在上传 ${file.name}…`, false);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("api/upload", { method: "POST", body: form });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      uploadedProfiles.unshift(toProfile({ ...data.profile, id: data.id, downloadUrl: `/api/download/${data.id}` }));
+      refreshFilters();
+      render();
+      setUploadStatus(`已上传：${data.profile.title}`, false);
+    } catch (err) {
+      setUploadStatus(`上传失败：${err && err.message ? err.message : err}`, true);
+    }
+  }
+
+  function bindUpload() {
+    const button = $("uploadBtn");
+    if (!button) return;
+    button.addEventListener("click", () => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".lvs";
+      input.onchange = () => {
+        if (input.files && input.files[0]) uploadFile(input.files[0]);
+      };
+      input.click();
+    });
+  }
+
   async function init() {
+    let samplesLoaded = false;
     try {
       const response = await fetch("data/settings.json", { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
-      profiles = data.profiles || [];
-      const unique = (key) => [...new Set(profiles.map((profile) => profile[key]))];
-      fillSelect($("region"), unique("region"), "区服");
-      fillSelect($("role"), unique("role"), "位置");
-      fillSelect($("resolution"), unique("resolution"), "分辨率");
+      sampleProfiles = data.profiles || [];
       $("updated").textContent = data.updatedAt ? `更新于 ${data.updatedAt}` : "";
-      render();
-    } catch (err) {
-      $("count").textContent = "配置加载失败，请刷新重试。";
-      return;
+      samplesLoaded = true;
+    } catch {
+      $("count").textContent = "示例配置加载失败，请刷新重试。";
     }
+
+    await loadUploads();
+    refreshFilters();
+    if (samplesLoaded || uploadedProfiles.length) render();
 
     $("search").addEventListener("input", (event) => {
       state.query = event.target.value.trim().toLowerCase();
@@ -189,6 +284,7 @@
         focusables[0].focus();
       }
     });
+    bindUpload();
   }
 
   init();
