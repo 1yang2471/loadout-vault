@@ -56,7 +56,7 @@ body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0;
@@ -123,14 +123,14 @@ body {
 .snapshot-row {
   display: block;
   width: 100%;
-  margin: 0 0 2px;
-  padding: 9px 10px;
+  margin: 0 0 4px;
+  padding: 8px 12px;
   text-align: left;
   font: inherit;
   color: inherit;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: default;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
