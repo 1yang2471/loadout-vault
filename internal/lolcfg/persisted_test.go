@@ -91,9 +91,14 @@ func TestPersistedPreservesLargeNumbersAndNonStringValues(t *testing.T) {
 	if v, ok := p.Get("Game.cfg", "General", "Speed"); !ok || v != "11" {
 		t.Fatalf("number value = %q, %v", v, ok)
 	}
+	p.Set("Game.cfg", "General", "Flag", "false")
+	p.Set("Game.cfg", "General", "Speed", "12")
 	out, err := p.Bytes()
 	if err != nil {
 		t.Fatalf("Bytes: %v", err)
+	}
+	if !bytes.Contains(out, []byte(`"value": false`)) || !bytes.Contains(out, []byte(`"value": 12`)) {
+		t.Fatalf("Set changed JSON value types:\n%s", out)
 	}
 	if !bytes.Contains(out, []byte("12345678901234567890")) {
 		t.Fatalf("large integer lost precision:\n%s", out)

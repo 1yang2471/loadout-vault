@@ -53,6 +53,14 @@ const targetPersisted = `{
     ]
 }`
 
+func TestBuildPlanRejectsOutOfRangeMouseSpeed(t *testing.T) {
+	source := FileSet{GameCFG: []byte("[General]\nCfgVersion=16.23.840.6595\nGameMouseSpeed=30\n")}
+	target := FileSet{GameCFG: []byte(targetGameCFG), Persisted: []byte(targetPersisted)}
+	if _, err := BuildPlan(source, target, Options{}); err == nil {
+		t.Fatal("BuildPlan accepted GameMouseSpeed=30")
+	}
+}
+
 func TestBuildPlanClassifiesChanges(t *testing.T) {
 	source := FileSet{GameCFG: []byte(sourceGameCFG), Persisted: []byte(sourcePersisted)}
 	target := FileSet{GameCFG: []byte(targetGameCFG), Persisted: []byte(targetPersisted)}

@@ -311,7 +311,9 @@
   async function selectSnapshot(path) {
     if (busy) return;
     selectedPath = path;
+    currentPlan = null;
     renderSnapshots();
+    updateControls();
     await loadPlan(path);
   }
 
@@ -675,6 +677,8 @@
     if (!currentPlan || !currentPlan.hasWrites || busy) return;
     const plan = currentPlan;
     await refreshClientState();
+    await refreshAccount();
+    if (plan.snapshot.path !== selectedPath) return;
     restoreTarget = plan;
     const targetAccount = currentAccount || "未识别到账号";
     let body = `将写入 ${plan.updates + plan.adds} 项，保留本机 ${plan.kept} 项，跳过 ${plan.skipped} 项。`;
@@ -706,6 +710,11 @@
 
   async function confirmRestore() {
     if (!restoreTarget || busy) return;
+    if (restoreTarget.snapshot.path !== selectedPath) {
+      els.modalNote.textContent = "当前快照已切换，请重新打开确认框。";
+      els.modalNote.classList.add("is-error");
+      return;
+    }
     setBusy(true);
     try {
       const latest = withCounts(await api.Plan(restoreTarget.snapshot.path, els.includeHardware.checked));
@@ -747,6 +756,7 @@
       setInstall(install);
       els.installError.textContent = "";
       setLastAction("已指定客户端目录");
+      await refreshAccount();
       await refreshSnapshots();
     } catch (err) {
       els.installError.textContent = message(err);
@@ -780,7 +790,7 @@
     els.dupBtn.addEventListener("click", () => openNameModal("duplicate"));
     els.rescanBtn.addEventListener("click", refreshInstall);
     els.restoreBtn.addEventListener("click", openRestoreModal);
-    els.includeHardware.addEventListener("change", loadPlan);
+    els.includeHardware.addEventListener("change", () => loadPlan());
     els.cancelBtn.addEventListener("click", closeModal);
     els.confirmBtn.addEventListener("click", confirmRestore);
     els.nameCancelBtn.addEventListener("click", closeNameModal);

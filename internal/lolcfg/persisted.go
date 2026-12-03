@@ -53,11 +53,24 @@ func valueString(v any) (string, bool) {
 	}
 }
 
-// Set updates an existing setting and reports whether it existed.
+// Set updates an existing setting and reports whether it existed. The original
+// JSON type is preserved when it is a boolean or number.
 func (p *PersistedSettings) Set(file, section, key, value string) bool {
 	s, ok := p.findSetting(file, section, key)
 	if !ok {
 		return false
+	}
+	switch s["value"].(type) {
+	case bool:
+		if b, err := strconv.ParseBool(value); err == nil {
+			s["value"] = b
+			return true
+		}
+	case json.Number:
+		if _, err := strconv.ParseFloat(value, 64); err == nil {
+			s["value"] = json.Number(value)
+			return true
+		}
 	}
 	s["value"] = value
 	return true

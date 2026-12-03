@@ -1,6 +1,10 @@
 package lolcfg
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 const (
 	FileGameCFG   = "game.cfg"
@@ -90,6 +94,9 @@ func BuildPlan(source, target FileSet, opts Options) (*Plan, error) {
 	if srcGame != nil {
 		plan.SourceVersion, _ = srcGame.Get("General", "CfgVersion")
 	}
+	if err := validateSourceValues(srcGame, nil); err != nil {
+		return nil, err
+	}
 	if tgtGame != nil {
 		plan.TargetVersion, _ = tgtGame.Get("General", "CfgVersion")
 	}
@@ -116,6 +123,9 @@ func BuildPlan(source, target FileSet, opts Options) (*Plan, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parse source %s: %w", FilePersisted, err)
 		}
+		if err := validateSourceValues(nil, srcP); err != nil {
+			return nil, err
+		}
 		tgtP, err := ParsePersisted(target.Persisted)
 		if err != nil {
 			return nil, fmt.Errorf("parse target %s: %w", FilePersisted, err)
@@ -131,6 +141,32 @@ func optionalINI(data []byte) (*INIFile, error) {
 		return nil, nil
 	}
 	return ParseINI(data)
+}
+
+// validateSourceValues rejects values that are known to break the client.
+func validateSourceValues(srcGame *INIFile, srcP *PersistedSettings) error {
+	check := func(value string) error {
+		n, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil || n < 0 || n > 20 {
+			return fmt.Errorf("GameMouseSpeed 超出 0–20 范围：%q", value)
+		}
+		return nil
+	}
+	if srcGame != nil {
+		if value, ok := srcGame.Get("General", "GameMouseSpeed"); ok {
+			if err := check(value); err != nil {
+				return err
+			}
+		}
+	}
+	if srcP != nil {
+		if value, ok := srcP.Get("Game.cfg", "General", "GameMouseSpeed"); ok {
+			if err := check(value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func mergeINI(plan *Plan, file string, src, tgt *INIFile, opts Options) {

@@ -115,6 +115,9 @@ func (f *INIFile) Add(section, key, value string) bool {
 	}
 	out := make([]string, 0, len(f.lines)+1)
 	out = append(out, f.lines[:end]...)
+	if end > 0 && !strings.HasSuffix(f.lines[end-1], "\n") {
+		out = append(out, eol)
+	}
 	out = append(out, key+"="+value+eol)
 	out = append(out, f.lines[end:]...)
 	f.lines = out

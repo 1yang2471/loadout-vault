@@ -18,8 +18,9 @@ const snapshotFormatVersion = 1
 
 // Guard against zip bombs and absurd snapshots from untrusted sources.
 const (
-	maxSnapshotFiles = 64
-	maxSnapshotBytes = 32 << 20
+	maxSnapshotFiles    = 64
+	maxSnapshotBytes    = 32 << 20
+	maxSnapshotFileSize = 64 << 20
 )
 
 type SnapshotOptions struct{}
@@ -142,6 +143,13 @@ func (s *Snapshot) Save(path string) error {
 }
 
 func LoadSnapshot(path string) (*Snapshot, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxSnapshotFileSize {
+		return nil, fmt.Errorf("snapshot file is too large")
+	}
 	zr, err := zip.OpenReader(path)
 	if err != nil {
 		return nil, err
