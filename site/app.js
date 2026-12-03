@@ -114,8 +114,17 @@
     );
     renderFullSettings(profile);
     const download = $("downloadBtn");
-    download.href = profile.file;
-    download.setAttribute("download", profile.file.split("/").pop());
+    const file = typeof profile.file === "string" && /^files\/[A-Za-z0-9._-]+\.lvs$/.test(profile.file) ? profile.file : "";
+    if (file) {
+      download.href = file;
+      download.setAttribute("download", file.split("/").pop());
+      download.removeAttribute("aria-disabled");
+      download.textContent = "下载 .lvs";
+    } else {
+      download.removeAttribute("href");
+      download.setAttribute("aria-disabled", "true");
+      download.textContent = "下载不可用";
+    }
     $("detail").hidden = false;
     $("closeBtn").focus();
   }

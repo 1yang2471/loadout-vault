@@ -1,6 +1,10 @@
 package lolcfg
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+	"strconv"
+)
 
 // PersistedSettings is League's local cache of account-level settings.
 // It keeps every field in the document (including fields this version does not
@@ -10,8 +14,10 @@ type PersistedSettings struct {
 }
 
 func ParsePersisted(data []byte) (*PersistedSettings, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
 	var doc map[string]any
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := dec.Decode(&doc); err != nil {
 		return nil, err
 	}
 	return &PersistedSettings{doc: doc}, nil
@@ -31,8 +37,20 @@ func (p *PersistedSettings) Get(file, section, key string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	v, ok := s["value"].(string)
-	return v, ok
+	return valueString(s["value"])
+}
+
+func valueString(v any) (string, bool) {
+	switch t := v.(type) {
+	case string:
+		return t, true
+	case json.Number:
+		return t.String(), true
+	case bool:
+		return strconv.FormatBool(t), true
+	default:
+		return "", false
+	}
 }
 
 // Set updates an existing setting and reports whether it existed.
@@ -75,7 +93,7 @@ func (p *PersistedSettings) Entries() []PersistedEntry {
 					continue
 				}
 				key, _ := st["name"].(string)
-				value, ok := st["value"].(string)
+				value, ok := valueString(st["value"])
 				if !ok {
 					continue
 				}

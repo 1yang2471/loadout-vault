@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"loadout-vault/internal/lolcfg"
@@ -22,6 +25,7 @@ type App struct {
 	installOverride string
 	accountProvider func(installRoot string) (riotclient.Account, error)
 	ensureClosed    func() error
+	writing         atomic.Bool
 }
 
 type InstallInfo struct {
@@ -77,6 +81,7 @@ type RestoreInfo struct {
 	BackupDir  string   `json:"backupDir"`
 	Locked     bool     `json:"locked"`
 	AutoBackup string   `json:"autoBackup"`
+	Warning    string   `json:"warning"`
 }
 
 func NewApp() *App {
@@ -288,6 +293,21 @@ func (a *App) importSnapshotFile(src string) (SnapshotInfo, error) {
 
 func sanitizeForShare(snap *lolcfg.Snapshot) *lolcfg.Snapshot {
 	out := *snap
+	out.Files = map[string][]byte{}
+	out.Manifest.Files = nil
+	for _, name := range []string{lolcfg.FileGameCFG, lolcfg.FileInputINI, lolcfg.FilePersisted} {
+		data, ok := snap.Files[name]
+		if !ok {
+			continue
+		}
+		out.Files[name] = data
+		sum := sha256.Sum256(data)
+		out.Manifest.Files = append(out.Manifest.Files, lolcfg.FileMeta{
+			Name:   name,
+			SHA256: hex.EncodeToString(sum[:]),
+			Size:   int64(len(data)),
+		})
+	}
 	name := out.Manifest.Name
 	if snap.Manifest.AccountName != "" {
 		name = strings.ReplaceAll(name, snap.Manifest.AccountName, "分享快照")
@@ -346,6 +366,8 @@ func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) 
 }
 
 func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bool) (RestoreInfo, error) {
+	a.writing.Store(true)
+	defer a.writing.Store(false)
 	plan, snap, inst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
 		return RestoreInfo{}, err
@@ -365,7 +387,13 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	if err != nil {
 		return RestoreInfo{}, fmt.Errorf("备份当前账号设置失败：%w", err)
 	}
-	backup := filepath.Join(a.backupsDir(), time.Now().Format("20060102-150405"))
+	if err := os.MkdirAll(a.backupsDir(), 0o755); err != nil {
+		return RestoreInfo{}, err
+	}
+	backup, err := os.MkdirTemp(a.backupsDir(), "restore-"+time.Now().Format("20060102-150405")+"-")
+	if err != nil {
+		return RestoreInfo{}, err
+	}
 	result, err := lolcfg.ApplyPlan(plan, inst.ConfigDir, lolcfg.ApplyOptions{
 		BackupDir:    backup,
 		EnsureClosed: ensureClosed,
@@ -375,7 +403,12 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	}
 	locked, err := lolcfg.IsLocked(inst.ConfigDir)
 	if err != nil {
-		return RestoreInfo{Written: result.Written, BackupDir: backup, AutoBackup: autoBackup}, fmt.Errorf("设置已写入，但读取锁定状态失败：%w", err)
+		return RestoreInfo{
+			Written:    result.Written,
+			BackupDir:  backup,
+			AutoBackup: autoBackup,
+			Warning:    "设置已写入，但读取锁定状态失败：" + err.Error(),
+		}, nil
 	}
 	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, AutoBackup: autoBackup}, nil
 }
@@ -398,6 +431,12 @@ func (a *App) autoBackupTarget(inst InstallInfo, applied *lolcfg.Snapshot) (stri
 	for _, path := range entries {
 		existing, err := lolcfg.LoadSnapshot(path)
 		if err != nil {
+			continue
+		}
+		if existing.Manifest.AccountID != "" && account.ID != "" {
+			if existing.Manifest.AccountID == account.ID {
+				return "", nil
+			}
 			continue
 		}
 		if existing.Manifest.AccountName == account.Name {
@@ -537,7 +576,13 @@ func cleanName(name, fallback string, now time.Time) string {
 
 func (a *App) newSnapshotPath() string {
 	now := time.Now()
-	return filepath.Join(a.snapshotsDir(), "loadout-"+now.Format("20060102-150405")+fmt.Sprintf("-%09d", now.Nanosecond())+".lvs")
+	for i := 0; i < 100; i++ {
+		path := filepath.Join(a.snapshotsDir(), "loadout-"+now.Format("20060102-150405")+fmt.Sprintf("-%09d", now.Nanosecond()+i)+".lvs")
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return path
+		}
+	}
+	return filepath.Join(a.snapshotsDir(), "loadout-"+now.Format("20060102-150405")+"-"+fmt.Sprint(now.UnixNano())+".lvs")
 }
 
 // ensureSnapshotPath keeps snapshot operations inside the app data directory.

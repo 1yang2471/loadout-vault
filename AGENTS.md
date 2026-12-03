@@ -22,13 +22,13 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - 还原只写文件，不改锁；`SetLocked` 是独立开关。默认未锁，登录/重启后本地文件优先，游戏内调整照常保存。
 - 客户端运行时也允许应用（`allowRunning`）：跳过进程守卫，不锁定；重启客户端（或下一局/重连）生效，之后游戏内调整正常保存。实测客户端不独占这两个文件，原子写可行；不要为此引入 LCU 写入。
 - 快照 `Save` 是临时文件 + rename 的原子写；改名/复制会覆盖/新建同一个容器格式。
-- 硬件绑定项默认保留目标机；键级合并只写目标可接受的范围，未知 key 跳过并进差异报告。
+- 硬件绑定项默认保留目标机；键级合并只写目标已有 section/键，目标缺失的 section 会跳过并在差异里标注。
 - Riot 政策：非商业、不暗示官方；产品名不使用 Riot 商标；README 必须含 "Riot Games does not endorse or sponsor this project."。
 - 不碰 TP/ACE：不做 LCU 写入（v2 再评估）、不注入、不读内存。
 - Wails 构建必须带 `-tags "desktop,production"`，否则进程立刻退出（实测）；GUI 产物用 `-ldflags "-H windowsgui"`。
 - Wails 窗口图标从资源 ID **3** 读取；`go-winres make` 配 `build/windows/winres.json` 把图标放 `#3`。`simply` 默认写 ID 1，只改文件图标，标题栏仍是默认图标。
 - GUI 里 `exec.Command("tasklist")` 必须设 `SysProcAttr{HideWindow: true, CreationFlags: CREATE_NO_WINDOW}`，否则每次进程检测都会闪一下控制台窗口。
-- 前端无 `window.go` 时自动用 mock 数据，可直接浏览器预览：`python -m http.server --directory frontend/dist`。
+- 前端只有显式 `?preview=1` 才启用 mock；生产构建缺少 `window.go` 会显示“桌面运行时未加载”而不是假成功。浏览器预览：`python -m http.server --directory frontend/dist` 后打开 `?preview=1`。
 
 ## 结构
 

@@ -36,6 +36,21 @@ body {
 }
 
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.runtime-error {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--bg);
+  text-align: center;
+}
+.runtime-error h1 { margin: 0; font-size: 18px; font-weight: 600; }
+.runtime-error p { margin: 0; font-size: 13px; color: var(--muted); }
 .icon { width: 14px; height: 14px; flex: none; }
 .mono { font-family: var(--mono); }
 

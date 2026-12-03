@@ -22,10 +22,7 @@ const (
 	maxSnapshotBytes = 32 << 20
 )
 
-type SnapshotOptions struct {
-	IncludeItemSets bool
-	IncludeTFT      bool
-}
+type SnapshotOptions struct{}
 
 type FileMeta struct {
 	Name   string `json:"name"`
@@ -73,12 +70,6 @@ func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, 
 		files[name] = data
 	}
 	optional := []string{FileInputINI}
-	if opts.IncludeItemSets {
-		optional = append(optional, "ItemSets.json")
-	}
-	if opts.IncludeTFT {
-		optional = append(optional, "TFTTeamPlansPreferences.yaml")
-	}
 	for _, name := range optional {
 		data, err := os.ReadFile(filepath.Join(configDir, name))
 		if err != nil {

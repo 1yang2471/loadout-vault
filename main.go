@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"log"
 
@@ -27,7 +28,10 @@ func main() {
 		BackgroundColour: &options.RGBA{R: 246, G: 245, B: 242, A: 1},
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        app.startup,
-		Bind:             []interface{}{app},
+		OnBeforeClose: func(context.Context) bool {
+			return app.writing.Load()
+		},
+		Bind: []interface{}{app},
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: "loadout-vault",
 		},

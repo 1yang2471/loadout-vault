@@ -58,17 +58,30 @@ func newTestInstall(t *testing.T) (*App, string) {
 }
 
 func TestSanitizeForShare(t *testing.T) {
-	snap := &lolcfg.Snapshot{Manifest: lolcfg.Manifest{
-		Name:        "叶的事业#33827",
-		AccountID:   "4131172136",
-		AccountName: "叶的事业#33827",
-	}}
+	snap := &lolcfg.Snapshot{
+		Manifest: lolcfg.Manifest{
+			Name:        "叶的事业#33827",
+			AccountID:   "4131172136",
+			AccountName: "叶的事业#33827",
+		},
+		Files: map[string][]byte{
+			lolcfg.FileGameCFG:   []byte(appGameCFG),
+			lolcfg.FilePersisted: []byte(appPersisted),
+			"ItemSets.json":      []byte(`{"accountId":"4131172136"}`),
+		},
+	}
 	share := sanitizeForShare(snap)
 	if share.Manifest.AccountID != "" || share.Manifest.AccountName != "" {
 		t.Fatalf("share manifest kept account identity: %+v", share.Manifest)
 	}
 	if share.Manifest.Name != "分享快照" {
 		t.Fatalf("share name = %q; want 分享快照", share.Manifest.Name)
+	}
+	if _, ok := share.Files["ItemSets.json"]; ok {
+		t.Fatal("share export kept ItemSets.json")
+	}
+	if len(share.Files) != 2 || len(share.Manifest.Files) != 2 {
+		t.Fatalf("share files = %d, manifest files = %d; want 2", len(share.Files), len(share.Manifest.Files))
 	}
 	if snap.Manifest.AccountName != "叶的事业#33827" {
 		t.Fatal("sanitizeForShare mutated the original snapshot")
@@ -174,6 +187,9 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	}
 	if second.AutoBackup != "" {
 		t.Fatalf("second restore created another backup: %s", second.AutoBackup)
+	}
+	if second.BackupDir == result.BackupDir {
+		t.Fatalf("restore reused backup dir %s", result.BackupDir)
 	}
 	if list, err := app.ListSnapshots(); err != nil || len(list) != 2 {
 		t.Fatalf("ListSnapshots after second restore = %+v, %v", list, err)

@@ -1,6 +1,9 @@
 package lolcfg
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+)
 
 // INIFile is a line-preserving view of a League .cfg/.ini file.
 // Lines keep their original terminators so that untouched content is written
@@ -10,6 +13,7 @@ type INIFile struct {
 }
 
 func ParseINI(data []byte) (*INIFile, error) {
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	return &INIFile{lines: splitKeepEOL(string(data))}, nil
 }
 

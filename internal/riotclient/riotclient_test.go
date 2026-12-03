@@ -21,6 +21,16 @@ func TestParseLockfile(t *testing.T) {
 	if _, _, err := parseLockfile([]byte("broken")); err == nil {
 		t.Fatal("parseLockfile accepted a malformed lockfile")
 	}
+	for _, bad := range []string{
+		"Riot Client:23240:1234@evil.com:secret-token:https",
+		"Riot Client:23240:0:secret-token:https",
+		"Riot Client:23240:99999:secret-token:https",
+		"Riot Client:23240:abc:secret-token:https",
+	} {
+		if _, _, err := parseLockfile([]byte(bad)); err == nil {
+			t.Fatalf("parseLockfile accepted invalid port in %q", bad)
+		}
+	}
 }
 
 func TestFindLockfileSkipsEmpty(t *testing.T) {

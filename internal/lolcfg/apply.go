@@ -138,25 +138,21 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 		path := filepath.Join(configDir, pw.name)
 		backup := filepath.Join(opts.BackupDir, pw.name)
 		if err := os.WriteFile(backup, pw.orig, 0o644); err != nil {
-			rollback(done, configDir)
-			return nil, fmt.Errorf("backup %s: %w", pw.name, err)
+			return nil, withRollback(fmt.Errorf("backup %s: %w", pw.name, err), rollback(done, configDir))
 		}
 		result.Backups = append(result.Backups, backup)
 
 		if pw.readonly {
 			if err := os.Chmod(path, pw.perm|0o200); err != nil {
-				rollback(done, configDir)
-				return nil, fmt.Errorf("unlock %s: %w", pw.name, err)
+				return nil, withRollback(fmt.Errorf("unlock %s: %w", pw.name, err), rollback(done, configDir))
 			}
 		}
 		if err := writeFileAtomic(path, pw.data, pw.perm|0o200); err != nil {
-			rollback(done, configDir)
 			_ = os.Chmod(path, pw.perm)
-			return nil, fmt.Errorf("write %s: %w", pw.name, err)
+			return nil, withRollback(fmt.Errorf("write %s: %w", pw.name, err), rollback(done, configDir))
 		}
 		if err := os.Chmod(path, pw.perm); err != nil {
-			rollback(append(done, pw), configDir)
-			return nil, fmt.Errorf("restore mode on %s: %w", pw.name, err)
+			return nil, withRollback(fmt.Errorf("restore mode on %s: %w", pw.name, err), rollback(append(done, pw), configDir))
 		}
 		done = append(done, pw)
 		result.Written = append(result.Written, pw.name)
@@ -164,15 +160,30 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 	return result, nil
 }
 
-func rollback(done []pendingWrite, configDir string) {
+func withRollback(err error, failures []string) error {
+	if len(failures) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w; 回滚也失败：%s", err, strings.Join(failures, "; "))
+}
+
+func rollback(done []pendingWrite, configDir string) []string {
+	var failures []string
 	for _, pw := range done {
 		path := filepath.Join(configDir, pw.name)
 		if pw.readonly {
-			_ = os.Chmod(path, pw.perm|0o200)
+			if err := os.Chmod(path, pw.perm|0o200); err != nil {
+				failures = append(failures, pw.name+": unlock: "+err.Error())
+			}
 		}
-		_ = writeFileAtomic(path, pw.orig, pw.perm|0o200)
-		_ = os.Chmod(path, pw.perm)
+		if err := writeFileAtomic(path, pw.orig, pw.perm|0o200); err != nil {
+			failures = append(failures, pw.name+": restore: "+err.Error())
+		}
+		if err := os.Chmod(path, pw.perm); err != nil {
+			failures = append(failures, pw.name+": mode: "+err.Error())
+		}
 	}
+	return failures
 }
 
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {

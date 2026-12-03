@@ -105,7 +105,11 @@ func parseLockfile(data []byte) (port, token string, err error) {
 	if len(parts) < 4 || parts[2] == "" || parts[3] == "" {
 		return "", "", fmt.Errorf("lockfile 格式无效")
 	}
-	return parts[2], parts[3], nil
+	portNum, err := strconv.Atoi(parts[2])
+	if err != nil || portNum < 1 || portNum > 65535 {
+		return "", "", fmt.Errorf("lockfile 端口无效")
+	}
+	return strconv.Itoa(portNum), parts[3], nil
 }
 
 func getJSON(client *http.Client, rawURL, token string, value any) error {

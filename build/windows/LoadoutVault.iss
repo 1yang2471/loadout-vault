@@ -62,7 +62,10 @@ end;
 procedure InitializeWizard();
 begin
   if not HasWebView2() then
+  begin
     MsgBox('未检测到 Microsoft Edge WebView2 运行时。' + #13#10 +
            'LoadoutVault 需要它才能显示界面，请先安装：' + #13#10 +
-           'https://go.microsoft.com/fwlink/p/?LinkId=2124703', mbInformation, MB_OK);
+           'https://go.microsoft.com/fwlink/p/?LinkId=2124703', mbError, MB_OK);
+    Abort;
+  end;
 end;

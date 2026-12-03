@@ -69,6 +69,37 @@ func TestPersistedSetUpdatesValueAndPreservesUnknownFields(t *testing.T) {
 	}
 }
 
+func TestPersistedPreservesLargeNumbersAndNonStringValues(t *testing.T) {
+	raw := `{
+	    "big": 12345678901234567890,
+	    "files": [
+	        {"name": "Game.cfg", "sections": [
+	            {"name": "General", "settings": [
+	                {"name": "Flag", "value": true},
+	                {"name": "Speed", "value": 11}
+	            ]}
+	        ]}
+	    ]
+	}`
+	p, err := ParsePersisted([]byte(raw))
+	if err != nil {
+		t.Fatalf("ParsePersisted: %v", err)
+	}
+	if v, ok := p.Get("Game.cfg", "General", "Flag"); !ok || v != "true" {
+		t.Fatalf("bool value = %q, %v", v, ok)
+	}
+	if v, ok := p.Get("Game.cfg", "General", "Speed"); !ok || v != "11" {
+		t.Fatalf("number value = %q, %v", v, ok)
+	}
+	out, err := p.Bytes()
+	if err != nil {
+		t.Fatalf("Bytes: %v", err)
+	}
+	if !bytes.Contains(out, []byte("12345678901234567890")) {
+		t.Fatalf("large integer lost precision:\n%s", out)
+	}
+}
+
 func containsJSONField(data []byte, field string) bool {
 	return bytes.Contains(data, []byte(`"`+field+`"`))
 }

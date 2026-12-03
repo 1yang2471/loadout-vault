@@ -148,15 +148,19 @@
         backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
         locked: demoInstall.locked,
         autoBackup: "",
+        warning: "",
       };
     },
   };
 
-  const api = (window.go && window.go.main && window.go.main.App) || mockApi;
+  const hasRuntime = !!(window.go && window.go.main && window.go.main.App);
+  const isPreview = new URLSearchParams(location.search).has("preview");
+  const api = hasRuntime ? window.go.main.App : (isPreview ? mockApi : null);
 
   let snapshots = [];
   let selectedPath = null;
   let currentPlan = null;
+  let planSeq = 0;
   let restoreTarget = null;
   let install = null;
   let currentAccount = "";
@@ -308,7 +312,7 @@
     if (busy) return;
     selectedPath = path;
     renderSnapshots();
-    await loadPlan();
+    await loadPlan(path);
   }
 
   function withCounts(plan) {
@@ -322,18 +326,26 @@
     return { ...plan, ...counts, hasWrites: counts.updates + counts.adds > 0 };
   }
 
-  async function loadPlan() {
-    if (!selectedPath || !install) return;
+  function planSignature(plan) {
+    return JSON.stringify((plan.changes || []).map((change) => [change.file, change.section, change.key, change.old, change.new, change.action]));
+  }
+
+  async function loadPlan(path = selectedPath) {
+    if (!path || !install) return;
+    const seq = ++planSeq;
     setPlanStatus("读取差异…");
     try {
-      currentPlan = withCounts(await api.Plan(selectedPath, els.includeHardware.checked));
-      renderPlan(currentPlan);
+      const plan = withCounts(await api.Plan(path, els.includeHardware.checked));
+      if (seq !== planSeq || path !== selectedPath) return;
+      currentPlan = plan;
+      renderPlan(plan);
       setPlanStatus("");
     } catch (err) {
+      if (seq !== planSeq || path !== selectedPath) return;
       currentPlan = null;
       handleError(err);
     }
-    updateControls();
+    if (seq === planSeq) updateControls();
   }
 
   function renderPlan(plan) {
@@ -471,15 +483,7 @@
   }
 
   function handleError(err) {
-    const text = message(err);
-    if (!install || /未找到|客户端|安装|配置目录|game\.cfg/i.test(text)) {
-      install = null;
-      setInstall(null);
-      els.installError.textContent = text;
-      showInstallPrompt();
-    } else {
-      setPlanStatus(text, true);
-    }
+    setPlanStatus(message(err), true);
     updateControls();
   }
 
@@ -669,15 +673,16 @@
 
   async function openRestoreModal() {
     if (!currentPlan || !currentPlan.hasWrites || busy) return;
+    const plan = currentPlan;
     await refreshClientState();
-    restoreTarget = currentPlan;
+    restoreTarget = plan;
     const targetAccount = currentAccount || "未识别到账号";
-    let body = `将写入 ${currentPlan.updates + currentPlan.adds} 项，保留本机 ${currentPlan.kept} 项，跳过 ${currentPlan.skipped} 项。`;
+    let body = `将写入 ${plan.updates + plan.adds} 项，保留本机 ${plan.kept} 项，跳过 ${plan.skipped} 项。`;
     body += clientRunning
       ? ` 客户端正在运行（${targetAccount}），重启客户端后生效。`
       : " 客户端已关闭，写入立即生效。";
-    if (currentPlan.snapshot.account && currentAccount && currentPlan.snapshot.account !== currentAccount) {
-      body += ` 快照属于 ${currentPlan.snapshot.account}，将复制到 ${currentAccount}。`;
+    if (plan.snapshot.account && currentAccount && plan.snapshot.account !== currentAccount) {
+      body += ` 快照属于 ${plan.snapshot.account}，将复制到 ${currentAccount}。`;
       const own = snapshots.some((snapshot) => snapshot.account === currentAccount);
       if (!own) body += " 当前账号还没有快照，应用前会自动保存一份，之后可随时切回。";
     }
@@ -703,6 +708,13 @@
     if (!restoreTarget || busy) return;
     setBusy(true);
     try {
+      const latest = withCounts(await api.Plan(restoreTarget.snapshot.path, els.includeHardware.checked));
+      if (planSignature(latest) !== planSignature(restoreTarget)) {
+        els.modalNote.textContent = "设置已变化，请重新预览后再应用。";
+        els.modalNote.classList.add("is-error");
+        await loadPlan(restoreTarget.snapshot.path);
+        return;
+      }
       const appliedPath = restoreTarget.snapshot.path;
       const result = await api.Restore(appliedPath, els.includeHardware.checked, clientRunning);
       els.modal.hidden = true;
@@ -713,6 +725,7 @@
       }
       const backupNote = result.autoBackup ? " · 已保存当前账号原设置" : "";
       setLastAction(`已写入 ${result.written.length} 个文件 · 备份 ${result.backupDir}${backupNote}`);
+      if (result.warning) setPlanStatus(result.warning, true);
       await refreshSnapshots(appliedPath);
     } catch (err) {
       els.modalNote.textContent = message(err);
@@ -838,6 +851,11 @@
   }
 
   async function init() {
+    if (!api) {
+      $("runtimeError").hidden = false;
+      document.querySelector(".app").hidden = true;
+      return;
+    }
     bindEvents();
     updateControls();
     try {

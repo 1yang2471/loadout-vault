@@ -37,7 +37,7 @@ func usage() {
 
 Usage:
   lvault detect
-  lvault snapshot [--dir <install|Game/Config>] [--out file.lvs] [--include-items] [--include-tft]
+  lvault snapshot [--dir <install|Game/Config>] [--out file.lvs]
   lvault plan     <file.lvs> [--dir <install|Game/Config>] [--include-hardware]
   lvault restore  <file.lvs> [--dir <install|Game/Config>] [--include-hardware] [--backup dir] [--yes]`)
 }
@@ -74,15 +74,10 @@ func cmdSnapshot(args []string) {
 	fs := flag.NewFlagSet("snapshot", flag.ExitOnError)
 	dir := fs.String("dir", "", "install root or Game/Config directory")
 	out := fs.String("out", "", "output snapshot (.lvs)")
-	includeItems := fs.Bool("include-items", false, "also include ItemSets.json")
-	includeTFT := fs.Bool("include-tft", false, "also include TFT team plans")
 	fs.Parse(reorderArgs(args, map[string]bool{"dir": true, "out": true}))
 
 	cfg, region := findInstall(*dir)
-	snap, err := lolcfg.CreateSnapshot(cfg, region, lolcfg.SnapshotOptions{
-		IncludeItemSets: *includeItems,
-		IncludeTFT:      *includeTFT,
-	})
+	snap, err := lolcfg.CreateSnapshot(cfg, region, lolcfg.SnapshotOptions{})
 	if err != nil {
 		fatal(err)
 	}
