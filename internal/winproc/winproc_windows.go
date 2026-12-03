@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -21,8 +22,14 @@ var leagueProcesses = []string{"LeagueClientUx.exe", "LeagueClient.exe", "League
 // Running reports a running League process, if any. Errors are ignored for
 // callers that only need a best-effort signal; use CheckClosed for guards.
 func Running() (string, bool) {
-	name, ok, _ := running()
+	name, ok, _ := RunningErr()
 	return name, ok
+}
+
+// RunningErr reports a running League process and an error when the process
+// list could not be read.
+func RunningErr() (string, bool, error) {
+	return running()
 }
 
 // CheckClosed refuses to write while any League process is running. It fails
@@ -46,18 +53,29 @@ func running() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	name, ok := parseTasklist(out)
+	name, ok, err := parseTasklist(out)
+	if err != nil {
+		return "", false, fmt.Errorf("无法解析进程列表: %w", err)
+	}
 	return name, ok, nil
 }
 
 // parseTasklist reads tasklist /FO CSV /NH output and matches exact image names,
 // so processes such as MyLeagueClient.exe do not count as the League client.
-func parseTasklist(out []byte) (string, bool) {
+// It reports a parse error when the CSV is truncated, because a partial process
+// list cannot be trusted to say "not running".
+func parseTasklist(out []byte) (string, bool, error) {
 	r := csv.NewReader(bytes.NewReader(out))
 	r.FieldsPerRecord = -1
+	truncated := false
 	for {
 		record, err := r.Read()
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
+			// A line that cannot be parsed means the list is incomplete.
+			truncated = true
 			break
 		}
 		if len(record) == 0 {
@@ -66,9 +84,12 @@ func parseTasklist(out []byte) (string, bool) {
 		name := strings.TrimSpace(record[0])
 		for _, target := range leagueProcesses {
 			if strings.EqualFold(name, target) {
-				return target, true
+				return target, true, nil
 			}
 		}
 	}
-	return "", false
+	if truncated {
+		return "", false, fmt.Errorf("CSV 输出不完整")
+	}
+	return "", false, nil
 }

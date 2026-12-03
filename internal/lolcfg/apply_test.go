@@ -110,3 +110,28 @@ func TestApplyPlanAbortsWhenGuardFails(t *testing.T) {
 		t.Fatal("guard failure still created a backup")
 	}
 }
+
+func TestApplyPlanRefusesToOverwriteExistingBackup(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(targetGameCFG))
+	writeTestFile(t, dir, FileInputINI, []byte("[GameEvents]\nevtSysMenu=[Esc]\n"))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+	backup := t.TempDir()
+	previous := []byte("an older backup that must survive")
+	if err := os.WriteFile(filepath.Join(backup, FileGameCFG), previous, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := BuildPlan(FileSet{GameCFG: []byte(sourceGameCFG)}, readFileSet(t, dir), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyPlan(plan, dir, ApplyOptions{BackupDir: backup}); err == nil {
+		t.Fatal("ApplyPlan overwrote an existing backup")
+	}
+	if got, _ := os.ReadFile(filepath.Join(backup, FileGameCFG)); !bytes.Equal(got, previous) {
+		t.Fatal("older backup was replaced")
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, FileGameCFG)); !bytes.Equal(got, []byte(targetGameCFG)) {
+		t.Fatal("target was modified although the backup was refused")
+	}
+}

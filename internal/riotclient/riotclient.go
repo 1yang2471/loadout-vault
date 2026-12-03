@@ -36,27 +36,44 @@ func CurrentAccount(installRoot string) (Account, error) {
 	}
 
 	base := "https://127.0.0.1:" + port
-	client := &http.Client{
-		Timeout: 2 * time.Second,
-		Transport: &http.Transport{
-			// The local Riot Client uses a self-signed certificate.
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
+	account, err := readAccount(base, token)
+	if err != nil {
+		return Account{}, err
 	}
+	return account, nil
+}
 
+// client is shared by every call: rebuilding an http.Client per call leaks
+// idle connections, and a redirect must never be followed because the basic
+// auth token would be forwarded to whatever the redirect points at.
+var transport = &http.Transport{
+	// The local Riot Client uses a self-signed certificate.
+	TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+}
+
+var client = &http.Client{
+	Timeout:   2 * time.Second,
+	Transport: transport,
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+func readAccount(base, token string) (Account, error) {
 	var alias struct {
 		GameName string `json:"game_name"`
 		TagLine  string `json:"tag_line"`
 	}
-	if err := getJSON(client, base+"/player-account/aliases/v1/active", token, &alias); err != nil {
+	err := getJSON(base+"/player-account/aliases/v1/active", token, &alias)
+	if err != nil {
 		var info struct {
 			Acct struct {
 				GameName string `json:"game_name"`
 				TagLine  string `json:"tag_line"`
 			} `json:"acct"`
 		}
-		if err2 := getJSON(client, base+"/riot-client-auth/v1/userinfo", token, &info); err2 != nil {
-			return Account{}, fmt.Errorf("读取 Riot Client 账号失败: %w", err)
+		if err2 := getJSON(base+"/riot-client-auth/v1/userinfo", token, &info); err2 != nil {
+			return Account{}, fmt.Errorf("读取 Riot Client 账号失败: %w（备用接口：%v）", err, err2)
 		}
 		alias.GameName = info.Acct.GameName
 		alias.TagLine = info.Acct.TagLine
@@ -73,9 +90,10 @@ func CurrentAccount(installRoot string) (Account, error) {
 	var auth struct {
 		CurrentAccountID int64 `json:"currentAccountId"`
 	}
-	if err := getJSON(client, base+"/rso-auth/v1/authorization", token, &auth); err == nil && auth.CurrentAccountID != 0 {
+	if err := getJSON(base+"/rso-auth/v1/authorization", token, &auth); err == nil && auth.CurrentAccountID != 0 {
 		account.ID = strconv.FormatInt(auth.CurrentAccountID, 10)
 	}
+	transport.CloseIdleConnections()
 	return account, nil
 }
 
@@ -112,7 +130,7 @@ func parseLockfile(data []byte) (port, token string, err error) {
 	return strconv.Itoa(portNum), parts[3], nil
 }
 
-func getJSON(client *http.Client, rawURL, token string, value any) error {
+func getJSON(rawURL, token string, value any) error {
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
 		return err

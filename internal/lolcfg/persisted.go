@@ -24,11 +24,14 @@ func ParsePersisted(data []byte) (*PersistedSettings, error) {
 }
 
 func (p *PersistedSettings) Bytes() ([]byte, error) {
-	b, err := json.MarshalIndent(p.doc, "", "    ")
-	if err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false) // keep < > & as-is, matching the game client's output
+	enc.SetIndent("", "    ")
+	if err := enc.Encode(p.doc); err != nil {
 		return nil, err
 	}
-	return append(b, '\n'), nil
+	return buf.Bytes(), nil
 }
 
 // Get returns the value of file/section/key.

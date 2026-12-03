@@ -143,3 +143,67 @@ func TestCurrentAccountLive(t *testing.T) {
 	}
 	t.Logf("live account: %s (id %s)", acct.Name, acct.ID)
 }
+
+func TestCurrentAccountDoesNotFollowRedirect(t *testing.T) {
+	// A redirect on the lockfile port would send the basic-auth token to
+	// whichever host it points at, so it must be refused instead of followed.
+	var redirectsTo int
+	evil := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectsTo++
+		user, _, _ := r.BasicAuth()
+		if user == "riot" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer evil.Close()
+	source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, evil.URL, http.StatusFound)
+	}))
+	defer source.Close()
+
+	u, _ := url.Parse(source.URL)
+	root := t.TempDir()
+	writeTestLockfile(t, root, u.Port())
+	if _, err := CurrentAccount(root); err == nil {
+		t.Fatal("CurrentAccount followed a redirect")
+	}
+	if redirectsTo > 0 {
+		t.Fatalf("redirected request reached the destination: %d calls", redirectsTo)
+	}
+}
+
+func TestCurrentAccountSharesConnections(t *testing.T) {
+	// The client must not be rebuilt per call, otherwise idle connections
+	// accumulate without being reused.
+	count := 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count++
+		user, pass, ok := r.BasicAuth()
+		if !ok || user != "riot" || pass != "tok" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/player-account/aliases/v1/active":
+			json.NewEncoder(w).Encode(map[string]any{"game_name": "小号", "tag_line": "0001"})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	root := t.TempDir()
+	writeTestLockfile(t, root, u.Port())
+
+	for i := 0; i < 20; i++ {
+		if _, err := CurrentAccount(root); err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+	}
+	if count != 20*2 { // aliases + authorization per call
+		t.Fatalf("request count = %d; want %d", count, 20*2)
+	}
+}

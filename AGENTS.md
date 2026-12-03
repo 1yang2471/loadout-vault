@@ -25,10 +25,20 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - 硬件绑定项默认保留目标机；键级合并只写目标已有 section/键，目标缺失的 section 会跳过并在差异里标注。
 - Riot 政策：非商业、不暗示官方；产品名不使用 Riot 商标；README 必须含 "Riot Games does not endorse or sponsor this project."。
 - 不碰 TP/ACE：不做 LCU 写入（v2 再评估）、不注入、不读内存。
-- Wails 构建必须带 `-tags "desktop,production"`，否则进程立刻退出（实测）；GUI 产物用 `-ldflags "-H windowsgui"`。
+- Wails 构建必须带 `-tags “desktop,production”`，否则进程立刻退出（实测）；GUI 产物用 `-ldflags “-H windowsgui”`。
 - Wails 窗口图标从资源 ID **3** 读取；`go-winres make` 配 `build/windows/winres.json` 把图标放 `#3`。`simply` 默认写 ID 1，只改文件图标，标题栏仍是默认图标。
-- GUI 里 `exec.Command("tasklist")` 必须设 `SysProcAttr{HideWindow: true, CreationFlags: CREATE_NO_WINDOW}`，否则每次进程检测都会闪一下控制台窗口。
-- 前端只有显式 `?preview=1` 才启用 mock；生产构建缺少 `window.go` 会显示“桌面运行时未加载”而不是假成功。浏览器预览：`python -m http.server --directory frontend/dist` 后打开 `?preview=1`。
+- GUI 里 `exec.Command(“tasklist”)` 必须设 `SysProcAttr{HideWindow: true, CreationFlags: CREATE_NO_WINDOW}`，否则每次进程检测都会闪一下控制台窗口。
+- 前端只有显式 `?preview=1` 才启用 mock；生产构建缺少 `window.go` 会显示”桌面运行时未加载”而不是假成功。浏览器预览：`python -m http.server --directory frontend/dist` 后打开 `?preview=1`。
+- **Wails 在绑定方法返回 error 时会丢弃整个结果**（`internal/frontend/dispatcher/calls.go`：err 非空时只设 `Err`、不设 `Result`）。需要把失败信息带给前端时，不要靠 `(T, error)` 的 error 返回——改返回类型携带失败标志（如 `RestoreInfo.Failed`），前端据此显示。
+- **PersistedSettings.json 重新编码必须关 HTML 转义**：`json.MarshalIndent` 会把 `<` 写成 `\u003c`，与游戏客户端输出不一致（实测 5 行改变）。用 `json.NewEncoder` + `SetEscapeHTML(false)` + `SetIndent`，真实文件去尾换行后逐字节相同。
+- **客户端状态无法确认时必须按”未知”处理，不能默认”未运行”**：`winproc.RunningErr()` 返回错误，`ClientRunning()` 返回 `(bool, error)`，前端区分「状态未知」并按 fail-closed 传给 `Restore`（`allowRunning=false`，写入前再查一次）。
+- `sanitizeForShare` 移除账号名：名字等于账号名 →「分享快照」；账号名足够长（≥4 字符，真实账号名必然是”游戏名#标签”）→ 全局移除；账号名过短无法可靠识别 → 整体替换。不要无条件 `ReplaceAll` 成「分享快照」，短账号名会把普通文字破坏成多个「分享快照」拼接。
+- `CreateSnapshot` 读 `PersistedSettings.json` 后必须校验是合法 JSON：客户端正在写入时可能读到半截文件，不校验会把坏快照存进库。
+- `LoadSnapshot` 拒绝重复 `manifest.json` 条目、要求 `game.cfg` + `PersistedSettings.json` 核心文件齐备，避免静默加载出空计划的坏快照。
+- `ApplyPlan` 在任何写入前检查备份目录已有同名文件，整体拒绝，不覆盖旧备份。
+- Riot Client API 客户端：不跟随重定向（`CheckRedirect` 返回 `http.ErrUseLastResponse`），共享一个 `http.Client` 避免连接泄漏，调用后 `CloseIdleConnections()`。
+- `tasklist` CSV 输出被截断（引号未闭合）时返回错误，不静默判定为”未运行”。
+- Go 版本升级到 1.27.4（govulncheck 零漏洞）；改 `go.mod` 的 `go` 指令后用 `GOTOOLCHAIN` 自动拉取对应工具链。
 
 ## 结构
 

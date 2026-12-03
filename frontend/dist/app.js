@@ -149,6 +149,8 @@
         locked: demoInstall.locked,
         autoBackup: "",
         warning: "",
+        failed: false,
+        message: "",
       };
     },
   };
@@ -165,6 +167,7 @@
   let install = null;
   let currentAccount = "";
   let clientRunning = false;
+  let clientStateUnknown = false;
   let busy = false;
   let nameMode = null;
   let nameTarget = null;
@@ -519,6 +522,11 @@
   }
 
   function renderClientHint() {
+    if (clientStateUnknown) {
+      els.clientHint.hidden = false;
+      els.clientHint.textContent = "无法确认客户端状态：写入前会再次检查，请先确认客户端已关闭。";
+      return;
+    }
     els.clientHint.hidden = !clientRunning;
     if (clientRunning) {
       els.clientHint.textContent = "客户端正在运行：应用后重启客户端生效，之后游戏内调整会正常保存";
@@ -528,8 +536,10 @@
   async function refreshClientState() {
     try {
       clientRunning = !!(await api.ClientRunning());
+      clientStateUnknown = false;
     } catch {
       clientRunning = false;
+      clientStateUnknown = true;
     }
     renderClientHint();
     updateControls();
@@ -682,18 +692,26 @@
     restoreTarget = plan;
     const targetAccount = currentAccount || "未识别到账号";
     let body = `将写入 ${plan.updates + plan.adds} 项，保留本机 ${plan.kept} 项，跳过 ${plan.skipped} 项。`;
-    body += clientRunning
-      ? ` 客户端正在运行（${targetAccount}），重启客户端后生效。`
-      : " 客户端已关闭，写入立即生效。";
+    if (clientStateUnknown) {
+      body += ` 客户端状态未知（${targetAccount}），写入前会再次检查。`;
+    } else if (clientRunning) {
+      body += ` 客户端正在运行（${targetAccount}），重启客户端后生效。`;
+    } else {
+      body += " 客户端已关闭，写入立即生效。";
+    }
     if (plan.snapshot.account && currentAccount && plan.snapshot.account !== currentAccount) {
       body += ` 快照属于 ${plan.snapshot.account}，将复制到 ${currentAccount}。`;
       const own = snapshots.some((snapshot) => snapshot.account === currentAccount);
       if (!own) body += " 当前账号还没有快照，应用前会自动保存一份，之后可随时切回。";
     }
     els.modalBody.textContent = body;
-    els.modalNote.textContent = clientRunning
-      ? "写入前会自动备份当前设置。重启客户端后生效；之后游戏内调整会正常保存。"
-      : "写入前会自动备份当前设置。";
+    if (clientStateUnknown) {
+      els.modalNote.textContent = "写入前会自动备份当前设置。客户端状态无法确认，写入前会再次检查。";
+    } else if (clientRunning) {
+      els.modalNote.textContent = "写入前会自动备份当前设置。重启客户端后生效；之后游戏内调整会正常保存。";
+    } else {
+      els.modalNote.textContent = "写入前会自动备份当前设置。";
+    }
     els.modalNote.classList.remove("is-error");
     els.modalTitle.textContent = clientRunning ? "应用这份快照？" : "还原这份快照？";
     els.confirmBtn.textContent = clientRunning ? "应用设置" : "写入并备份";
@@ -725,7 +743,15 @@
         return;
       }
       const appliedPath = restoreTarget.snapshot.path;
-      const result = await api.Restore(appliedPath, els.includeHardware.checked, clientRunning);
+      // When the client state is unknown, treat it as closed: the write is
+      // guarded again on the Go side and fails closed if the client is up.
+      const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning);
+      if (result.failed) {
+        els.modalNote.textContent = result.message
+          + (result.backupDir ? ` 备份在 ${result.backupDir}，可用它恢复原设置。` : "");
+        els.modalNote.classList.add("is-error");
+        return;
+      }
       els.modal.hidden = true;
       restoreTarget = null;
       if (install) {

@@ -51,6 +51,10 @@ python -m http.server --directory site
   picks them up); the client does not hold the settings files open.
 - No process injection, no memory reads, no gameplay automation.
 - Every restore backs up the current files first and reports the exact changes.
+- **The three settings files are written sequentially, not as one transaction.** A
+  process crash or power loss during the write window could leave them half-updated;
+  the backup directory keeps the originals for manual recovery. The app blocks
+  closing during writes but cannot prevent an external kill.
 - Hardware-bound keys default to the target machine's values.
 
 ## Status

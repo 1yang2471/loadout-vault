@@ -133,6 +133,13 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 	}
 
 	result := &ApplyResult{}
+	// Refuse before touching anything if a previous backup is already there:
+	// overwriting it would destroy the only older copy of these files.
+	for _, pw := range pending {
+		if _, err := os.Stat(filepath.Join(opts.BackupDir, pw.name)); err == nil {
+			return nil, fmt.Errorf("backup %s already exists in %s", pw.name, opts.BackupDir)
+		}
+	}
 	var done []pendingWrite
 	for _, pw := range pending {
 		path := filepath.Join(configDir, pw.name)

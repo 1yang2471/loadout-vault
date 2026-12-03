@@ -257,8 +257,13 @@ func reorderArgs(args []string, valueFlags map[string]bool) []string {
 			name = name[:eq]
 		}
 		if !strings.Contains(a, "=") && valueFlags[name] && i+1 < len(args) {
-			i++
-			flags = append(flags, args[i])
+			next := args[i+1]
+			// A following flag must not be swallowed as a value; let flag.Parse
+			// report the missing value instead of silently eating the flag.
+			if !strings.HasPrefix(next, "-") || next == "-" {
+				i++
+				flags = append(flags, args[i])
+			}
 		}
 	}
 	return append(flags, positional...)

@@ -9,6 +9,8 @@ import (
 
 	"loadout-vault/internal/lolcfg"
 	"loadout-vault/internal/riotclient"
+
+	"golang.org/x/sys/windows"
 )
 
 const appGameCFG = `[General]
@@ -57,6 +59,15 @@ func newTestInstall(t *testing.T) (*App, string) {
 	return app, cfg
 }
 
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
 func TestSanitizeForShare(t *testing.T) {
 	snap := &lolcfg.Snapshot{
 		Manifest: lolcfg.Manifest{
@@ -89,8 +100,16 @@ func TestSanitizeForShare(t *testing.T) {
 
 	snap.Manifest.Name = "叶的事业#33827 副本"
 	share = sanitizeForShare(snap)
-	if share.Manifest.Name != "分享快照 副本" {
-		t.Fatalf("share name = %q; want account name replaced", share.Manifest.Name)
+	if share.Manifest.Name != "副本" {
+		t.Fatalf("share name = %q; want the account name removed and the rest kept", share.Manifest.Name)
+	}
+
+	// A very short account name must not mangle an ordinary name.
+	snap.Manifest.Name = "aaaa"
+	snap.Manifest.AccountName = "a"
+	share = sanitizeForShare(snap)
+	if share.Manifest.Name != "分享快照" {
+		t.Fatalf("short account name produced %q; want 分享快照", share.Manifest.Name)
 	}
 }
 
@@ -196,6 +215,67 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	}
 }
 
+func TestUseInstallKeepsStateWhenValidationFails(t *testing.T) {
+	app, cfg := newTestInstall(t)
+	// A directory named game.cfg passes os.Stat but is not a settings file.
+	bad := t.TempDir()
+	if err := os.Mkdir(filepath.Join(bad, "game.cfg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.UseInstall(bad); err == nil {
+		t.Fatal("UseInstall accepted a directory whose game.cfg is not a file")
+	}
+	inst, err := app.DetectInstall()
+	if err != nil || inst.ConfigDir != cfg {
+		t.Fatalf("after a failed UseInstall the install is %+v, %v; want %s", inst, err, cfg)
+	}
+}
+
+func TestRestoreReportsBackupWhenApplyFails(t *testing.T) {
+	app, cfg := newTestInstall(t)
+	snap, err := app.CreateSnapshot("", "")
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	// Give both files something to write, then hold PersistedSettings.json open
+	// without file-sharing so it cannot be replaced. game.cfg is written first,
+	// so the apply fails halfway and has to roll back.
+	data := bytes.Replace([]byte(appGameCFG), []byte("GameMouseSpeed=11"), []byte("GameMouseSpeed=1"), 1)
+	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	persistedPath := filepath.Join(cfg, "PersistedSettings.json")
+	persisted := bytes.Replace([]byte(appPersisted), []byte(`"value": "11"`), []byte(`"value": "3"`), 1)
+	if err := os.WriteFile(persistedPath, persisted, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gameBefore := mustRead(t, filepath.Join(cfg, "game.cfg"))
+	handle, err := windows.CreateFile(windows.StringToUTF16Ptr(persistedPath),
+		windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(handle)
+
+	info, err := app.Restore(snap.Path, false, true)
+	if err != nil {
+		t.Fatalf("Restore returned an error instead of the backup location: %v", err)
+	}
+	if !info.Failed || info.Message == "" {
+		t.Fatalf("Restore did not report the failed write: %+v", info)
+	}
+	if info.BackupDir == "" {
+		t.Fatal("Restore hid the backup directory when the write failed")
+	}
+	if _, err := os.Stat(filepath.Join(info.BackupDir, "game.cfg")); err != nil {
+		t.Fatalf("reported backup is not usable: %v", err)
+	}
+	windows.CloseHandle(handle)
+	if got := mustRead(t, filepath.Join(cfg, "game.cfg")); !bytes.Equal(got, gameBefore) {
+		t.Fatal("failed restore left game.cfg modified")
+	}
+}
+
 func TestAppCreateListAndPlan(t *testing.T) {
 	t.Setenv("AppData", t.TempDir())
 
@@ -277,10 +357,21 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	}
 	list, err = app.ListSnapshots()
 	if err != nil || len(list) != 2 {
-		t.Fatalf("ListSnapshots after duplicate = %+v, %v", list, err)
+		t.Fatalf("ListSnapshots after duplicate = %+v, %v; want 2", list, err)
 	}
-	if _, err := app.RenameSnapshot(filepath.Join(t.TempDir(), "outside.lvs"), "x"); err == nil {
+	// A real, loadable snapshot that merely lives outside the library must be
+	// refused without being touched. It carries the renamed name from the
+	// library copy it was copied from, so "夜战" proves it was not renamed to "x".
+	outside := filepath.Join(t.TempDir(), "outside.lvs")
+	if err := os.WriteFile(outside, mustRead(t, snap.Path), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.RenameSnapshot(outside, "x"); err == nil {
 		t.Fatal("RenameSnapshot accepted a path outside the snapshot directory")
+	}
+	kept, err := lolcfg.LoadSnapshot(outside)
+	if err != nil || kept.Manifest.Name != "夜战" {
+		t.Fatalf("outside snapshot was modified: %+v, %v", kept.Manifest, err)
 	}
 
 	// Give the target a different value so the plan has work to do.
@@ -310,6 +401,9 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	app.ensureClosed = func() error { return errors.New("client running") }
 	if _, err := app.Restore(snap.Path, false, false); err == nil {
 		t.Fatal("Restore ignored the client-running guard")
+	}
+	if got := mustRead(t, filepath.Join(cfg, "game.cfg")); !bytes.Contains(got, []byte("GameMouseSpeed=1")) {
+		t.Fatal("client-running guard failed but the target was still modified")
 	}
 	result, err := app.Restore(snap.Path, false, true)
 	if err != nil {

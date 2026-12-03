@@ -39,15 +39,16 @@
   function card(profile) {
     const button = el("button", "card");
     button.type = "button";
+    const summary = profile.summary || {};
     const title = el("span", "card-title", profile.title);
     const tags = el("span", "tags");
     for (const text of [profile.region, profile.role, "客户端 " + profile.cfgVersion]) tags.append(el("span", "tag", text));
     const meta = el("span", "card-meta", `${profile.resolution} · ${profile.screenSize} · ${profile.dpi} DPI`);
     const stats = el("span", "card-stats");
     const items = [
-      [profile.summary.mouseSpeed, "鼠标速度"],
-      [profile.summary.cameraSpeed + "%", "镜头速度"],
-      [profile.summary.keyboardCamera + "%", "键盘镜头"],
+      [summary.mouseSpeed, "鼠标速度"],
+      [summary.cameraSpeed + "%", "镜头速度"],
+      [summary.keyboardCamera + "%", "键盘镜头"],
     ];
     for (const [value, label] of items) {
       const cell = el("span");
@@ -79,14 +80,15 @@
   function renderFullSettings(profile) {
     const body = $("settingsBody");
     body.textContent = "";
-    for (const [file, sections] of Object.entries(profile.settings || {})) {
+    const files = profile.settings || {};
+    for (const [file, sections] of Object.entries(files)) {
       const wrap = el("section", "settings-file");
       wrap.append(el("h3", null, file));
-      for (const [section, entries] of Object.entries(sections)) {
+      for (const [section, entries] of Object.entries(sections || {})) {
         const block = el("div", "settings-section");
         block.append(el("h4", null, section));
         const table = el("table", "settings-table");
-        for (const [key, value] of Object.entries(entries)) {
+        for (const [key, value] of Object.entries(entries || {})) {
           const row = el("tr");
           row.append(el("td", null, key), el("td", null, String(value)));
           table.append(row);
@@ -102,13 +104,14 @@
     lastFocus = document.activeElement;
     $("detailTitle").textContent = profile.title;
     $("detailMeta").textContent = `${profile.region} · ${profile.role} · ${profile.resolution} · ${profile.screenSize} · ${profile.dpi} DPI · 客户端 ${profile.cfgVersion}`;
+    const summary = profile.summary || {};
     const grid = $("summaryGrid");
     grid.textContent = "";
     grid.append(
-      summaryCell(profile.summary.mouseSpeed, "鼠标速度"),
-      summaryCell(profile.summary.cameraSpeed + "%", "镜头速度"),
-      summaryCell(profile.summary.keyboardCamera + "%", "键盘镜头"),
-      summaryCell(profile.summary.attackMove, "攻击移动"),
+      summaryCell(summary.mouseSpeed, "鼠标速度"),
+      summaryCell(summary.cameraSpeed + "%", "镜头速度"),
+      summaryCell(summary.keyboardCamera + "%", "键盘镜头"),
+      summaryCell(summary.attackMove, "攻击移动"),
       summaryCell(profile.resolution, "分辨率"),
       summaryCell(profile.dpi + " DPI", "鼠标 DPI"),
     );
@@ -176,10 +179,12 @@
       const focusables = [...$("detail").querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((node) => !node.disabled);
       if (!focusables.length) return;
       const index = focusables.indexOf(document.activeElement);
-      if (event.shiftKey && index <= 0) {
+      // -1 means focus is outside the dialog (background or browser chrome):
+      // wrap forward Tab to the first control and Shift+Tab to the last.
+      if (event.shiftKey && (index <= 0 || index === -1)) {
         event.preventDefault();
         focusables[focusables.length - 1].focus();
-      } else if (!event.shiftKey && index === focusables.length - 1) {
+      } else if (!event.shiftKey && (index === -1 || index === focusables.length - 1)) {
         event.preventDefault();
         focusables[0].focus();
       }

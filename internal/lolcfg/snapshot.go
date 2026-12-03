@@ -68,6 +68,13 @@ func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, 
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
+		if name == FilePersisted {
+			// A half-written file (the client may still be writing it) would
+			// produce a snapshot that cannot be applied; reject it here.
+			if _, err := ParsePersisted(data); err != nil {
+				return nil, fmt.Errorf("%s is not valid JSON (the client may be writing it right now): %w", name, err)
+			}
+		}
 		files[name] = data
 	}
 	optional := []string{FileInputINI}
@@ -169,6 +176,9 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 		}
 		name := filepath.ToSlash(zf.Name)
 		if name == "manifest.json" {
+			if haveManifest {
+				return nil, fmt.Errorf("duplicate manifest.json in snapshot")
+			}
 			rc, err := zf.Open()
 			if err != nil {
 				return nil, err
@@ -235,6 +245,13 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 	for name := range files {
 		if !listed[name] {
 			return nil, fmt.Errorf("snapshot contains unlisted file %q", name)
+		}
+	}
+	// Without the core files the merge would silently produce an empty plan,
+	// so require them instead of loading a snapshot that can never apply.
+	for _, name := range []string{FileGameCFG, FilePersisted} {
+		if _, ok := files[name]; !ok {
+			return nil, fmt.Errorf("snapshot is missing core file %q", name)
 		}
 	}
 	return &Snapshot{Manifest: manifest, Files: files}, nil

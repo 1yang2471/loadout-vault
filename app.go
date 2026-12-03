@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"loadout-vault/internal/lolcfg"
 	"loadout-vault/internal/riotclient"
@@ -82,6 +83,10 @@ type RestoreInfo struct {
 	Locked     bool     `json:"locked"`
 	AutoBackup string   `json:"autoBackup"`
 	Warning    string   `json:"warning"`
+	// Failed is set when the files were backed up but could not all be
+	// written. The backups are the way back, so they travel with the failure.
+	Failed  bool   `json:"failed"`
+	Message string `json:"message"`
 }
 
 func NewApp() *App {
@@ -134,11 +139,15 @@ func (a *App) CurrentAccount() (AccountInfo, error) {
 	return AccountInfo{ID: acct.ID, Name: acct.Name}, nil
 }
 
-// ClientRunning reports whether the League client is running. Applying while
-// running is allowed and takes effect on the next restart/match.
-func (a *App) ClientRunning() bool {
-	_, running := winproc.Running()
-	return running
+// ClientRunning reports whether the League client is running. It returns an
+// error when the state cannot be determined, so an unknown state is never
+// reported as "not running".
+func (a *App) ClientRunning() (bool, error) {
+	_, running, err := winproc.RunningErr()
+	if err != nil {
+		return false, err
+	}
+	return running, nil
 }
 
 func (a *App) currentAccount(installRoot string) (riotclient.Account, error) {
@@ -153,8 +162,12 @@ func (a *App) UseInstall(path string) (InstallInfo, error) {
 	if err != nil {
 		return InstallInfo{}, err
 	}
+	inst, err := infoForConfigDir(cfg, "TENCENT")
+	if err != nil {
+		return InstallInfo{}, err
+	}
 	a.installOverride = cfg
-	return infoForConfigDir(cfg, "TENCENT")
+	return inst, nil
 }
 
 // SetLocked toggles the read-only bit on PersistedSettings.json. Unlocking and
@@ -310,7 +323,17 @@ func sanitizeForShare(snap *lolcfg.Snapshot) *lolcfg.Snapshot {
 	}
 	name := out.Manifest.Name
 	if snap.Manifest.AccountName != "" {
-		name = strings.ReplaceAll(name, snap.Manifest.AccountName, "分享快照")
+		acct := snap.Manifest.AccountName
+		if name == acct {
+			name = "分享快照"
+		} else if utf8.RuneCountInString(acct) >= 4 {
+			// A long account name can be removed reliably without touching
+			// ordinary words; a short one cannot be distinguished from
+			// coincidence, so the whole name is replaced.
+			name = strings.ReplaceAll(name, acct, "")
+		} else {
+			name = "分享快照"
+		}
 	}
 	if snap.Manifest.AccountID != "" {
 		name = strings.ReplaceAll(name, snap.Manifest.AccountID, "")
@@ -394,12 +417,21 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	if err != nil {
 		return RestoreInfo{}, err
 	}
+	// From here on the caller must learn where the backups are, even when the
+	// write fails: they are the only way back to the previous settings. Wails
+	// drops the result whenever a method returns an error, so a failed write is
+	// reported through RestoreInfo instead.
 	result, err := lolcfg.ApplyPlan(plan, inst.ConfigDir, lolcfg.ApplyOptions{
 		BackupDir:    backup,
 		EnsureClosed: ensureClosed,
 	})
 	if err != nil {
-		return RestoreInfo{}, err
+		return RestoreInfo{
+			BackupDir:  backup,
+			AutoBackup: autoBackup,
+			Failed:     true,
+			Message:    err.Error(),
+		}, nil
 	}
 	locked, err := lolcfg.IsLocked(inst.ConfigDir)
 	if err != nil {
@@ -533,12 +565,11 @@ func resolveConfigDir(p string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(filepath.Join(abs, lolcfg.FileGameCFG)); err == nil {
-		return abs, nil
-	}
-	cfg := filepath.Join(abs, "Game", "Config")
-	if _, err := os.Stat(filepath.Join(cfg, lolcfg.FileGameCFG)); err == nil {
-		return cfg, nil
+	for _, cfg := range []string{abs, filepath.Join(abs, "Game", "Config")} {
+		info, err := os.Stat(filepath.Join(cfg, lolcfg.FileGameCFG))
+		if err == nil && info.Mode().IsRegular() {
+			return cfg, nil
+		}
 	}
 	return "", fmt.Errorf("不是有效的英雄联盟配置目录：%s", abs)
 }
@@ -567,7 +598,15 @@ func cleanName(name, fallback string, now time.Time) string {
 	if name == "" {
 		name = "配置 " + now.Format("2006-01-02 15:04")
 	}
-	runes := []rune(name)
+	// Control characters would break the manifest and the UI; drop them.
+	runes := []rune{}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		runes = append(runes, r)
+	}
+	name = string(runes)
 	if len(runes) > 40 {
 		name = string(runes[:40])
 	}

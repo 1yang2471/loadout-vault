@@ -3,8 +3,10 @@ package lolcfg
 import (
 	"archive/zip"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -156,5 +158,99 @@ func TestLoadSnapshotRejectsNewerFormat(t *testing.T) {
 	}
 	if _, err := LoadSnapshot(path); err == nil {
 		t.Fatal("LoadSnapshot accepted an unknown future snapshot format")
+	}
+}
+
+func TestLoadSnapshotRejectsDuplicateManifest(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+	s, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{})
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "dup.lvs")
+	if err := s.Save(path); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	// Rewrite the archive with a second manifest.json entry.
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "dup2.lvs")
+	out, err := os.Create(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(out)
+	for _, zf := range zr.File {
+		rc, err := zf.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := zw.Create(zf.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Add a second manifest.json entry on top of the copied one.
+	w2, err := zw.Create("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w2.Write([]byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSnapshot(f); err == nil {
+		t.Fatal("LoadSnapshot accepted a snapshot with a duplicate manifest.json")
+	}
+}
+
+func TestLoadSnapshotRejectsMissingCoreFile(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+	s, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{})
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	delete(s.Files, FileGameCFG)
+	s.Manifest.Files = slices.DeleteFunc(s.Manifest.Files, func(m FileMeta) bool {
+		return m.Name == FileGameCFG
+	})
+	path := filepath.Join(t.TempDir(), "nocore.lvs")
+	if err := s.Save(path); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if _, err := LoadSnapshot(path); err == nil {
+		t.Fatal("LoadSnapshot accepted a snapshot without game.cfg")
+	}
+}
+
+func TestCreateSnapshotRejectsBrokenJSON(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
+	writeTestFile(t, dir, FilePersisted, []byte(`{"files":[{"name":"Game.cfg","sec`))
+	if _, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{}); err == nil {
+		t.Fatal("CreateSnapshot accepted a half-written PersistedSettings.json")
 	}
 }
