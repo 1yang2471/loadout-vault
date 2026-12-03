@@ -71,9 +71,12 @@ func TestAppCreateListAndPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	snap, err := app.CreateSnapshot("")
+	snap, err := app.CreateSnapshot("", "测试配置")
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	if snap.Name != "测试配置" {
+		t.Fatalf("snapshot name = %q", snap.Name)
 	}
 	list, err := app.ListSnapshots()
 	if err != nil {
@@ -81,6 +84,28 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	}
 	if len(list) != 1 || list[0].Path != snap.Path {
 		t.Fatalf("ListSnapshots = %+v; want one entry at %s", list, snap.Path)
+	}
+
+	renamed, err := app.RenameSnapshot(snap.Path, "夜战")
+	if err != nil {
+		t.Fatalf("RenameSnapshot: %v", err)
+	}
+	if renamed.Name != "夜战" {
+		t.Fatalf("renamed name = %q", renamed.Name)
+	}
+	copied, err := app.DuplicateSnapshot(snap.Path, "夜战 副本")
+	if err != nil {
+		t.Fatalf("DuplicateSnapshot: %v", err)
+	}
+	if copied.Path == snap.Path || copied.Name != "夜战 副本" {
+		t.Fatalf("duplicate = %+v", copied)
+	}
+	list, err = app.ListSnapshots()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ListSnapshots after duplicate = %+v, %v", list, err)
+	}
+	if _, err := app.RenameSnapshot(filepath.Join(t.TempDir(), "outside.lvs"), "x"); err == nil {
+		t.Fatal("RenameSnapshot accepted a path outside the snapshot directory")
 	}
 
 	// Give the target a different value so the plan has work to do.

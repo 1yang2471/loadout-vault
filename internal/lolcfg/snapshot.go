@@ -29,6 +29,7 @@ type FileMeta struct {
 
 type Manifest struct {
 	FormatVersion int        `json:"formatVersion"`
+	Name          string     `json:"name,omitempty"`
 	CreatedAt     time.Time  `json:"createdAt"`
 	Region        string     `json:"region"`
 	CfgVersion    string     `json:"cfgVersion"`
@@ -98,35 +99,47 @@ func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, 
 }
 
 func (s *Snapshot) Save(path string) error {
-	f, err := os.Create(path)
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".loadoutvault-*.lvs")
 	if err != nil {
 		return err
 	}
-	zw := zip.NewWriter(f)
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+
+	zw := zip.NewWriter(tmp)
 	mw, err := zw.Create("manifest.json")
 	if err != nil {
+		tmp.Close()
 		return err
 	}
 	manifest, err := json.MarshalIndent(s.Manifest, "", "    ")
 	if err != nil {
+		tmp.Close()
 		return err
 	}
 	if _, err := mw.Write(append(manifest, '\n')); err != nil {
+		tmp.Close()
 		return err
 	}
 	for _, name := range sortedFileNames(s.Files) {
 		w, err := zw.Create(name)
 		if err != nil {
+			tmp.Close()
 			return err
 		}
 		if _, err := w.Write(s.Files[name]); err != nil {
+			tmp.Close()
 			return err
 		}
 	}
 	if err := zw.Close(); err != nil {
+		tmp.Close()
 		return err
 	}
-	return f.Close()
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
 }
 
 func LoadSnapshot(path string) (*Snapshot, error) {

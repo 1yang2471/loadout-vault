@@ -130,7 +130,7 @@ func (a *App) ListSnapshots() ([]SnapshotInfo, error) {
 	return out, nil
 }
 
-func (a *App) CreateSnapshot(installRoot string) (SnapshotInfo, error) {
+func (a *App) CreateSnapshot(installRoot, name string) (SnapshotInfo, error) {
 	inst, err := a.resolveInstall(installRoot)
 	if err != nil {
 		return SnapshotInfo{}, err
@@ -139,14 +139,49 @@ func (a *App) CreateSnapshot(installRoot string) (SnapshotInfo, error) {
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
+	snap.Manifest.Name = cleanName(name, time.Now())
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
 		return SnapshotInfo{}, err
 	}
-	path := filepath.Join(a.snapshotsDir(), "loadout-"+time.Now().Format("20060102-150405")+".lvs")
+	path := a.newSnapshotPath()
 	if err := snap.Save(path); err != nil {
 		return SnapshotInfo{}, err
 	}
 	return snapshotInfo(snap, path), nil
+}
+
+func (a *App) RenameSnapshot(path, name string) (SnapshotInfo, error) {
+	if err := a.ensureSnapshotPath(path); err != nil {
+		return SnapshotInfo{}, err
+	}
+	snap, err := lolcfg.LoadSnapshot(path)
+	if err != nil {
+		return SnapshotInfo{}, err
+	}
+	snap.Manifest.Name = cleanName(name, time.Now())
+	if err := snap.Save(path); err != nil {
+		return SnapshotInfo{}, err
+	}
+	return snapshotInfo(snap, path), nil
+}
+
+func (a *App) DuplicateSnapshot(path, name string) (SnapshotInfo, error) {
+	if err := a.ensureSnapshotPath(path); err != nil {
+		return SnapshotInfo{}, err
+	}
+	snap, err := lolcfg.LoadSnapshot(path)
+	if err != nil {
+		return SnapshotInfo{}, err
+	}
+	snap.Manifest.Name = cleanName(name, time.Now())
+	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
+		return SnapshotInfo{}, err
+	}
+	newPath := a.newSnapshotPath()
+	if err := snap.Save(newPath); err != nil {
+		return SnapshotInfo{}, err
+	}
+	return snapshotInfo(snap, newPath), nil
 }
 
 func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) {
@@ -179,6 +214,9 @@ func (a *App) Restore(snapshotPath string, includeHardware bool) (RestoreInfo, e
 func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan, *lolcfg.Snapshot, InstallInfo, error) {
 	if strings.TrimSpace(snapshotPath) == "" {
 		return nil, nil, InstallInfo{}, fmt.Errorf("缺少快照路径")
+	}
+	if err := a.ensureSnapshotPath(snapshotPath); err != nil {
+		return nil, nil, InstallInfo{}, err
 	}
 	snap, err := lolcfg.LoadSnapshot(snapshotPath)
 	if err != nil {
@@ -257,7 +295,10 @@ func resolveConfigDir(p string) (string, error) {
 }
 
 func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
-	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	name := strings.TrimSpace(s.Manifest.Name)
+	if name == "" {
+		name = strings.TrimPrefix(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), "loadout-")
+	}
 	return SnapshotInfo{
 		Name:       name,
 		Path:       path,
@@ -266,6 +307,43 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 		Resolution: s.Manifest.Resolution,
 		FileCount:  len(s.Manifest.Files),
 	}
+}
+
+func cleanName(name string, now time.Time) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "配置 " + now.Format("2006-01-02 15:04")
+	}
+	runes := []rune(name)
+	if len(runes) > 40 {
+		name = string(runes[:40])
+	}
+	return name
+}
+
+func (a *App) newSnapshotPath() string {
+	now := time.Now()
+	return filepath.Join(a.snapshotsDir(), "loadout-"+now.Format("20060102-150405")+fmt.Sprintf("-%09d", now.Nanosecond())+".lvs")
+}
+
+// ensureSnapshotPath keeps snapshot operations inside the app data directory.
+func (a *App) ensureSnapshotPath(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	dir, err := filepath.Abs(a.snapshotsDir())
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(dir, abs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+		return fmt.Errorf("快照路径不在应用目录内")
+	}
+	if !strings.EqualFold(filepath.Ext(abs), ".lvs") {
+		return fmt.Errorf("不是快照文件")
+	}
+	return nil
 }
 
 func hasWrites(plan *lolcfg.Plan) bool {

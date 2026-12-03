@@ -13,6 +13,8 @@
     detailContent: $("detailContent"),
     snapshotTitle: $("snapshotTitle"),
     snapshotMeta: $("snapshotMeta"),
+    renameBtn: $("renameBtn"),
+    dupBtn: $("dupBtn"),
     includeHardware: $("includeHardware"),
     restoreBtn: $("restoreBtn"),
     versionNote: $("versionNote"),
@@ -34,16 +36,25 @@
     modalNote: $("modalNote"),
     cancelBtn: $("cancelBtn"),
     confirmBtn: $("confirmBtn"),
+    nameModal: $("nameModal"),
+    nameTitle: $("nameTitle"),
+    nameHint: $("nameHint"),
+    nameInput: $("nameInput"),
+    nameError: $("nameError"),
+    nameCancelBtn: $("nameCancelBtn"),
+    nameSaveBtn: $("nameSaveBtn"),
   };
 
   const demoSnapshot = {
-    name: "loadout-20261203-1422",
+    name: "夜战 · 中单",
     path: "demo",
     createdAt: "2026-12-03 14:22",
     cfgVersion: "16.23.843",
     resolution: "1920x1080",
     fileCount: 3,
   };
+  const demoSnapshots = [{ ...demoSnapshot }];
+  let demoSeq = 0;
 
   const demoInstall = {
     root: "D:\\WeGameApps\\英雄联盟（含经典模式）",
@@ -87,9 +98,29 @@
   const mockApi = {
     DetectInstall: async () => demoInstall,
     UseInstall: async (path) => ({ ...demoInstall, root: path }),
-    ListSnapshots: async () => [demoSnapshot],
-    CreateSnapshot: async () => demoSnapshot,
-    Plan: async (_path, includeHardware) => demoPlan(includeHardware),
+    ListSnapshots: async () => demoSnapshots,
+    CreateSnapshot: async (_root, name) => {
+      const snapshot = { ...demoSnapshot, path: "demo-" + (++demoSeq), name: name || defaultName() };
+      demoSnapshots.unshift(snapshot);
+      return snapshot;
+    },
+    RenameSnapshot: async (path, name) => {
+      const snapshot = demoSnapshots.find((item) => item.path === path);
+      if (!snapshot) throw new Error("快照不存在");
+      snapshot.name = name;
+      return { ...snapshot };
+    },
+    DuplicateSnapshot: async (path, name) => {
+      const source = demoSnapshots.find((item) => item.path === path);
+      if (!source) throw new Error("快照不存在");
+      const copy = { ...source, path: "demo-" + (++demoSeq), name: name || `${source.name} 副本` };
+      demoSnapshots.unshift(copy);
+      return copy;
+    },
+    Plan: async (path, includeHardware) => ({
+      ...demoPlan(includeHardware),
+      snapshot: demoSnapshots.find((item) => item.path === path) || demoSnapshots[0],
+    }),
     SetLocked: async (locked) => {
       demoInstall.locked = locked;
       return demoInstall;
@@ -108,6 +139,9 @@
   let restoreTarget = null;
   let install = null;
   let busy = false;
+  let nameMode = null;
+  let nameTarget = null;
+  let nameTrigger = null;
 
   function message(err) {
     if (!err) return "未知错误";
@@ -185,12 +219,17 @@
     els.newSnapshotBtn.disabled = !canCreate;
     els.emptyCreateBtn.disabled = !canCreate;
     els.restoreBtn.disabled = busy || !currentPlan || !currentPlan.hasWrites;
+    els.renameBtn.disabled = busy || !currentPlan;
+    els.dupBtn.disabled = busy || !currentPlan;
     els.confirmBtn.disabled = busy;
     els.cancelBtn.disabled = busy;
     els.rescanBtn.disabled = busy;
     els.usePathBtn.disabled = busy;
     els.lockBtn.disabled = busy || !install;
     els.includeHardware.disabled = busy || !selectedPath || !install;
+    els.nameSaveBtn.disabled = busy;
+    els.nameCancelBtn.disabled = busy;
+    els.nameInput.disabled = busy;
   }
 
   function icon(name) {
@@ -446,18 +485,75 @@
     setBusy(false);
   }
 
-  async function createSnapshot() {
+  function defaultName() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `配置 ${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  }
+
+  function openNameModal(mode) {
     if (busy || !install) return;
+    if ((mode === "rename" || mode === "duplicate") && !currentPlan) return;
+    nameMode = mode;
+    nameTarget = currentPlan ? currentPlan.snapshot.path : null;
+    nameTrigger = document.activeElement;
+    if (mode === "create") {
+      els.nameTitle.textContent = "新建快照";
+      els.nameInput.value = defaultName();
+      els.nameSaveBtn.textContent = "创建";
+    } else if (mode === "rename") {
+      els.nameTitle.textContent = "重命名快照";
+      els.nameInput.value = currentPlan.snapshot.name;
+      els.nameSaveBtn.textContent = "保存";
+    } else {
+      els.nameTitle.textContent = "复制快照";
+      els.nameInput.value = `${currentPlan.snapshot.name} 副本`;
+      els.nameSaveBtn.textContent = "复制";
+    }
+    els.nameHint.textContent = "名字只影响显示，不会写入游戏配置。";
+    els.nameError.textContent = "";
+    els.nameModal.hidden = false;
+    els.nameInput.focus();
+    els.nameInput.select();
+  }
+
+  function closeNameModal() {
+    if (busy) return;
+    els.nameModal.hidden = true;
+    nameTarget = null;
+    if (nameTrigger && typeof nameTrigger.focus === "function") nameTrigger.focus();
+    nameTrigger = null;
+  }
+
+  async function submitName() {
+    if (busy) return;
+    const name = els.nameInput.value.trim();
+    if (!name) {
+      els.nameError.textContent = "名称不能为空";
+      els.nameInput.focus();
+      return;
+    }
+    const mode = nameMode;
     setBusy(true);
-    setLastAction("正在创建快照…");
     try {
-      const snapshot = await api.CreateSnapshot("");
+      let snapshot;
+      if (mode === "create") snapshot = await api.CreateSnapshot("", name);
+      else if (mode === "rename") snapshot = await api.RenameSnapshot(nameTarget, name);
+      else snapshot = await api.DuplicateSnapshot(nameTarget, name);
+      els.nameModal.hidden = true;
+      nameTarget = null;
       await refreshSnapshots(snapshot.path);
-      setLastAction(`已创建 ${displayName(snapshot.name)}`);
+      if (mode === "create") setLastAction(`已创建 ${snapshot.name}`);
+      else if (mode === "rename") setLastAction(`已重命名为 ${snapshot.name}`);
+      else setLastAction(`已复制为 ${snapshot.name}`);
     } catch (err) {
-      handleError(err);
+      els.nameError.textContent = message(err);
     } finally {
       setBusy(false);
+      if (els.nameModal.hidden && nameTrigger && typeof nameTrigger.focus === "function") {
+        nameTrigger.focus();
+        nameTrigger = null;
+      }
     }
   }
 
@@ -522,7 +618,7 @@
     try {
       install = await api.SetLocked(target);
       setInstall(install);
-      setLastAction(target ? "已锁定本机设置" : "已解锁本机设置");
+      setLastAction(target ? "已锁定本机账号设置" : "已解锁本机账号设置");
       await loadPlan();
     } catch (err) {
       setPlanStatus(message(err), true);
@@ -532,13 +628,17 @@
   }
 
   function bindEvents() {
-    els.newSnapshotBtn.addEventListener("click", createSnapshot);
-    els.emptyCreateBtn.addEventListener("click", createSnapshot);
+    els.newSnapshotBtn.addEventListener("click", () => openNameModal("create"));
+    els.emptyCreateBtn.addEventListener("click", () => openNameModal("create"));
+    els.renameBtn.addEventListener("click", () => openNameModal("rename"));
+    els.dupBtn.addEventListener("click", () => openNameModal("duplicate"));
     els.rescanBtn.addEventListener("click", refreshInstall);
     els.restoreBtn.addEventListener("click", openRestoreModal);
     els.includeHardware.addEventListener("change", loadPlan);
     els.cancelBtn.addEventListener("click", closeModal);
     els.confirmBtn.addEventListener("click", confirmRestore);
+    els.nameCancelBtn.addEventListener("click", closeNameModal);
+    els.nameSaveBtn.addEventListener("click", submitName);
     els.usePathBtn.addEventListener("click", useInstallPath);
     els.lockBtn.addEventListener("click", toggleLock);
     els.installPath.addEventListener("keydown", (event) => {
@@ -558,6 +658,33 @@
       }
       if (event.key !== "Tab") return;
       const focusables = [els.cancelBtn, els.confirmBtn].filter((button) => !button.disabled);
+      if (!focusables.length) return;
+      const index = focusables.indexOf(document.activeElement);
+      if (event.shiftKey && index <= 0) {
+        event.preventDefault();
+        focusables[focusables.length - 1].focus();
+      } else if (!event.shiftKey && index === focusables.length - 1) {
+        event.preventDefault();
+        focusables[0].focus();
+      }
+    });
+    els.nameModal.addEventListener("click", (event) => {
+      if (event.target === els.nameModal) closeNameModal();
+    });
+    els.nameModal.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeNameModal();
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (document.activeElement === els.nameCancelBtn) closeNameModal();
+        else submitName();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [els.nameInput, els.nameCancelBtn, els.nameSaveBtn].filter((el) => !el.disabled);
       if (!focusables.length) return;
       const index = focusables.indexOf(document.activeElement);
       if (event.shiftKey && index <= 0) {

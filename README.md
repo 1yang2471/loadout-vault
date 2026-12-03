@@ -18,7 +18,9 @@ same machine — without touching the game process, memory, or match state.
 - **Restore safely**: automatic backup, atomic write, and read-only lock handling.
 - **Lock the local account settings**: keep `PersistedSettings.json` read-only so the
   game cannot replace a restored configuration on the next login.
-- **Profiles** (next): keep several configurations on one PC and switch them manually.
+- **Named snapshots**: rename or duplicate a snapshot to keep variants for different
+  accounts; switching is selecting a snapshot and restoring it.
+- **Profiles** (next): automatic switching when the logged-in account changes.
 
 ## Safety model
 
@@ -35,7 +37,8 @@ same machine — without touching the game process, memory, or match state.
 - [x] Restore plan (dry-run) and apply with backup/atomic write
 - [x] CN install detection and CLI
 - [x] Wails desktop UI
-- [ ] Manual multi-profile switching
+- [x] Named snapshots, rename/duplicate, manual switching
+- [ ] Automatic switching on account login
 
 ## Build
 

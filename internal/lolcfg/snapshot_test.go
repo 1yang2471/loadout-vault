@@ -69,6 +69,31 @@ func TestSnapshotSaveLoadRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSnapshotSaveOverwritesExisting(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+	s, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{})
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "settings.lvs")
+	if err := s.Save(path); err != nil {
+		t.Fatalf("first Save: %v", err)
+	}
+	s.Manifest.Name = "训练配置"
+	if err := s.Save(path); err != nil {
+		t.Fatalf("second Save: %v", err)
+	}
+	loaded, err := LoadSnapshot(path)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	if loaded.Manifest.Name != "训练配置" {
+		t.Fatalf("Name = %q; want 训练配置", loaded.Manifest.Name)
+	}
+}
+
 func TestLoadSnapshotRejectsTamperedFile(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
