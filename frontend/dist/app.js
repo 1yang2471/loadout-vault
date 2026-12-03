@@ -7,6 +7,8 @@
     installText: $("installText"),
     rescanBtn: $("rescanBtn"),
     newSnapshotBtn: $("newSnapshotBtn"),
+    importBtn: $("importBtn"),
+    exportBtn: $("exportBtn"),
     snapshotList: $("snapshotList"),
     detailEmpty: $("detailEmpty"),
     emptyCreateBtn: $("emptyCreateBtn"),
@@ -134,6 +136,12 @@
     },
     Version: async () => "0.1.0",
     OpenDataFolder: async () => {},
+    ExportSnapshot: async () => "C:\\Users\\abc\\Desktop\\LoadoutVault-分享快照.lvs",
+    ImportSnapshot: async () => {
+      const copy = { ...demoSnapshot, path: "demo-import-" + (++demoSeq), name: "导入的快照" };
+      demoSnapshots.unshift(copy);
+      return copy;
+    },
     Restore: async (_path, _includeHardware, _allowRunning) => {
       return {
         written: ["game.cfg", "PersistedSettings.json"],
@@ -244,6 +252,8 @@
     const canCreate = !!install && !busy;
     els.newSnapshotBtn.disabled = !canCreate;
     els.emptyCreateBtn.disabled = !canCreate;
+    els.importBtn.disabled = busy;
+    els.exportBtn.disabled = busy || !currentPlan;
     els.restoreBtn.disabled = busy || !currentPlan || !currentPlan.hasWrites;
     els.renameBtn.disabled = busy || !currentPlan;
     els.dupBtn.disabled = busy || !currentPlan;
@@ -629,6 +639,34 @@
     }
   }
 
+  async function importSnapshot() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const snapshot = await api.ImportSnapshot();
+      if (!snapshot || !snapshot.path) return;
+      setLastAction(`已导入 ${snapshot.name || "快照"}`);
+      await refreshSnapshots(snapshot.path);
+    } catch (err) {
+      setPlanStatus(message(err), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportSnapshot() {
+    if (!currentPlan || busy) return;
+    setBusy(true);
+    try {
+      const dest = await api.ExportSnapshot(currentPlan.snapshot.path);
+      if (dest) setLastAction(`已导出 ${dest}`);
+    } catch (err) {
+      setPlanStatus(message(err), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openRestoreModal() {
     if (!currentPlan || !currentPlan.hasWrites || busy) return;
     await refreshClientState();
@@ -722,6 +760,8 @@
 
   function bindEvents() {
     els.newSnapshotBtn.addEventListener("click", () => openNameModal("create"));
+    els.importBtn.addEventListener("click", importSnapshot);
+    els.exportBtn.addEventListener("click", exportSnapshot);
     els.emptyCreateBtn.addEventListener("click", () => openNameModal("create"));
     els.renameBtn.addEventListener("click", () => openNameModal("rename"));
     els.dupBtn.addEventListener("click", () => openNameModal("duplicate"));

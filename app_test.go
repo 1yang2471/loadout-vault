@@ -30,6 +30,73 @@ const appPersisted = `{
     ]
 }`
 
+func newTestInstall(t *testing.T) (*App, string) {
+	t.Helper()
+	t.Setenv("AppData", t.TempDir())
+	root := t.TempDir()
+	cfg := filepath.Join(root, "Game", "Config")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), []byte(appGameCFG), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "input.ini"), []byte("[GameEvents]\nevtSysMenu=[Esc]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "PersistedSettings.json"), []byte(appPersisted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp()
+	app.accountProvider = func(string) (riotclient.Account, error) {
+		return riotclient.Account{ID: "4131172136", Name: "叶的事业#33827"}, nil
+	}
+	if _, err := app.UseInstall(root); err != nil {
+		t.Fatalf("UseInstall: %v", err)
+	}
+	return app, cfg
+}
+
+func TestSanitizeForShare(t *testing.T) {
+	snap := &lolcfg.Snapshot{Manifest: lolcfg.Manifest{
+		Name:        "叶的事业#33827",
+		AccountID:   "4131172136",
+		AccountName: "叶的事业#33827",
+	}}
+	share := sanitizeForShare(snap)
+	if share.Manifest.AccountID != "" || share.Manifest.AccountName != "" {
+		t.Fatalf("share manifest kept account identity: %+v", share.Manifest)
+	}
+	if share.Manifest.Name != "分享快照" {
+		t.Fatalf("share name = %q; want 分享快照", share.Manifest.Name)
+	}
+	if snap.Manifest.AccountName != "叶的事业#33827" {
+		t.Fatal("sanitizeForShare mutated the original snapshot")
+	}
+}
+
+func TestImportSnapshotFile(t *testing.T) {
+	app, _ := newTestInstall(t)
+	snap, err := app.CreateSnapshot("", "")
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	imported, err := app.importSnapshotFile(snap.Path)
+	if err != nil {
+		t.Fatalf("importSnapshotFile: %v", err)
+	}
+	if imported.Path == snap.Path || imported.Name != snap.Name {
+		t.Fatalf("imported = %+v; want a separate copy of %+v", imported, snap)
+	}
+	if _, err := lolcfg.LoadSnapshot(imported.Path); err != nil {
+		t.Fatalf("imported snapshot is not loadable: %v", err)
+	}
+	list, err := app.ListSnapshots()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ListSnapshots = %+v, %v; want 2", list, err)
+	}
+}
+
 func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	t.Setenv("AppData", t.TempDir())
 

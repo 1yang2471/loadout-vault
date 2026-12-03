@@ -13,6 +13,8 @@ import (
 	"loadout-vault/internal/lolcfg"
 	"loadout-vault/internal/riotclient"
 	"loadout-vault/internal/winproc"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type App struct {
@@ -225,6 +227,82 @@ func (a *App) RenameSnapshot(path, name string) (SnapshotInfo, error) {
 		return SnapshotInfo{}, err
 	}
 	return snapshotInfo(snap, path), nil
+}
+
+// ExportSnapshot writes a share-safe copy of the snapshot (no account identity).
+func (a *App) ExportSnapshot(path string) (string, error) {
+	if err := a.ensureSnapshotPath(path); err != nil {
+		return "", err
+	}
+	snap, err := lolcfg.LoadSnapshot(path)
+	if err != nil {
+		return "", err
+	}
+	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "导出分享快照",
+		DefaultFilename: "LoadoutVault-" + safeFileStem(snap.Manifest.Name) + ".lvs",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "LoadoutVault 快照 (*.lvs)", Pattern: "*.lvs"},
+		},
+	})
+	if err != nil || dest == "" {
+		return "", err
+	}
+	if !strings.HasSuffix(strings.ToLower(dest), ".lvs") {
+		dest += ".lvs"
+	}
+	if err := sanitizeForShare(snap).Save(dest); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
+// ImportSnapshot copies a user-selected .lvs file into the snapshot library.
+func (a *App) ImportSnapshot() (SnapshotInfo, error) {
+	src, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "导入快照",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "LoadoutVault 快照 (*.lvs)", Pattern: "*.lvs"},
+		},
+	})
+	if err != nil || src == "" {
+		return SnapshotInfo{}, err
+	}
+	return a.importSnapshotFile(src)
+}
+
+func (a *App) importSnapshotFile(src string) (SnapshotInfo, error) {
+	snap, err := lolcfg.LoadSnapshot(src)
+	if err != nil {
+		return SnapshotInfo{}, err
+	}
+	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
+		return SnapshotInfo{}, err
+	}
+	path := a.newSnapshotPath()
+	if err := snap.Save(path); err != nil {
+		return SnapshotInfo{}, err
+	}
+	return snapshotInfo(snap, path), nil
+}
+
+func sanitizeForShare(snap *lolcfg.Snapshot) *lolcfg.Snapshot {
+	out := *snap
+	if out.Manifest.Name == "" || out.Manifest.Name == snap.Manifest.AccountName {
+		out.Manifest.Name = "分享快照"
+	}
+	out.Manifest.AccountID = ""
+	out.Manifest.AccountName = ""
+	return &out
+}
+
+func safeFileStem(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "分享快照"
+	}
+	replacer := strings.NewReplacer("\\", "-", "/", "-", ":", "-", "*", "-", "?", "-", "\"", "-", "<", "-", ">", "-", "|", "-")
+	return replacer.Replace(name)
 }
 
 func (a *App) DuplicateSnapshot(path, name string) (SnapshotInfo, error) {

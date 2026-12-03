@@ -18,7 +18,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - 应用到别的账号前会自动给当前账号存一份快照（该账号已有快照则跳过），避免覆盖后无法回退；UI 按当前账号自动选中同名快照。
 - 快照存在 `%APPDATA%\LoadoutVault\snapshots`；显示名在 manifest 的 `name` 字段（为空回退文件名）。App 绑定只接受该目录内的 `.lvs`，防止路径穿越。
 - 账号识别走 `internal/riotclient`：只读 Riot Client 本地 API（`Riot Client Data/User Data/Config/lockfile` + `/player-account/aliases/v1/active`）。国服 League lockfile 可能为空，不要依赖它；绝不写 LCU、不碰对局。
-- manifest 的 `accountId`/`accountName` 是本地身份信息；将来分享/上传前必须剥离。
+- manifest 的 `accountId`/`accountName` 是本地身份信息；导出分享走 `sanitizeForShare` 已剥离（名称若等于账号名也替换为“分享快照”），其它上传路径同样必须剥离。
 - 还原只写文件，不改锁；`SetLocked` 是独立开关。默认未锁，登录/重启后本地文件优先，游戏内调整照常保存。
 - 客户端运行时也允许应用（`allowRunning`）：跳过进程守卫，不锁定；重启客户端（或下一局/重连）生效，之后游戏内调整正常保存。实测客户端不独占这两个文件，原子写可行；不要为此引入 LCU 写入。
 - 快照 `Save` 是临时文件 + rename 的原子写；改名/复制会覆盖/新建同一个容器格式。

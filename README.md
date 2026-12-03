@@ -31,6 +31,8 @@ Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
   keep saving normally.
 - **Named snapshots**: rename or duplicate a snapshot to keep variants for different
   accounts; switching is selecting a snapshot and restoring it.
+- **Share safely**: export a `.lvs` with the account ID and account name stripped;
+  import snapshots received from other players.
 - **Profiles** (next): automatic switching when the logged-in account changes.
 
 ## Safety model
@@ -55,6 +57,7 @@ Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
 - [x] Cross-account apply without a lock (verified in-game)
 - [x] Auto-select the snapshot matching the logged-in account
 - [x] Auto-save the target account's settings before overwriting
+- [x] Share-safe export and import (account identity stripped)
 - [ ] Automatic switching on account login
 
 ## Switching accounts
