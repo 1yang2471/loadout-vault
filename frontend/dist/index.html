@@ -76,6 +76,7 @@
             <span class="sep" aria-hidden="true">·</span>
             <button id="lockBtn" class="link-btn" type="button">锁定设置</button>
           </p>
+          <p id="clientHint" class="hint" hidden></p>
           <p id="planStatus" class="status-line" role="status"></p>
 
           <div id="summary" class="summary" hidden>
@@ -109,7 +110,7 @@
     </main>
 
     <footer class="statusbar">
-      <span>非官方项目 · 只读检测，写入前备份 · 客户端关闭时才能还原</span>
+      <span>非官方项目 · 只读检测，写入前备份 · 运行时应用下一局生效</span>
       <span id="lastAction" class="last-action"></span>
     </footer>
   </div>
@@ -119,7 +120,7 @@
       <h2 id="modalTitle">还原这份快照？</h2>
       <p id="modalBody"></p>
       <p id="modalNote" class="modal-note">写入前会自动备份当前设置。客户端必须已关闭。</p>
-      <label class="check modal-check">
+      <label id="lockAfterLabel" class="check modal-check">
         <input id="lockAfter" type="checkbox" checked>
         <span>还原后锁定本机账号设置</span>
       </label>

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -140,18 +141,22 @@ func TestAppCreateListAndPlan(t *testing.T) {
 		t.Fatalf("plan snapshot path = %q", plan.Snapshot.Path)
 	}
 
-	app.ensureClosed = func() error { return nil }
-	result, err := app.Restore(snap.Path, false, true)
+	app.ensureClosed = func() error { return errors.New("client running") }
+	if _, err := app.Restore(snap.Path, false, true, false); err == nil {
+		t.Fatal("Restore ignored the client-running guard")
+	}
+	result, err := app.Restore(snap.Path, false, false, true)
 	if err != nil {
-		t.Fatalf("Restore: %v", err)
+		t.Fatalf("Restore allowRunning: %v", err)
 	}
 	if len(result.Written) == 0 || !result.Locked {
-		t.Fatalf("restore result = %+v", result)
+		t.Fatalf("restore result = %+v; allowRunning must force the lock", result)
 	}
 	locked, err := lolcfg.IsLocked(cfg)
 	if err != nil || !locked {
 		t.Fatalf("after restore locked=%v err=%v", locked, err)
 	}
+	app.ensureClosed = nil
 	if _, err := app.SetLocked(false); err != nil {
 		t.Fatalf("SetLocked(false): %v", err)
 	}

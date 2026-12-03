@@ -42,20 +42,24 @@ same machine — without touching the game process, memory, or match state.
 - [x] Wails desktop UI
 - [x] Named snapshots, rename/duplicate, manual switching
 - [x] Account detection and optional lock-after-restore
+- [x] Apply while the client is running (forced lock, next match/reconnect)
 - [ ] Automatic switching on account login
 
 ## Switching accounts
 
-1. Log in to the account you want to save. Open LoadoutVault; the current account is
-   detected and used as the default snapshot name.
-2. Click `新建快照` and confirm.
-3. To apply a saved snapshot: close the League client completely, select the snapshot,
-   click `还原到本机`, and keep `还原后锁定本机账号设置` checked.
-4. Start the client and log in to the target account.
+1. Log in to the target account. Open LoadoutVault; the current account is detected
+   and shown in the top bar.
+2. Select the snapshot you want and click `应用到当前账号`.
+3. Keep the forced lock. The file is written and locked immediately; the next match
+   (or a reconnect/restart) uses it.
+
+If the client is closed, the button becomes `还原到本机` and writes immediately; the
+lock is optional in that mode.
 
 The lock is what keeps the restored file from being replaced by the account's cloud
 settings. With the lock on, every account on this PC sees the same configuration;
-unlock it if you want the account's own cloud settings to win.
+unlock it if you want the account's own cloud settings to win. Applying while the
+client is running changes settings for the next match, not the one in progress.
 
 ## Build
 

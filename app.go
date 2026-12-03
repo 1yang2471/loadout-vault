@@ -115,6 +115,14 @@ func (a *App) CurrentAccount() (AccountInfo, error) {
 	return AccountInfo{ID: acct.ID, Name: acct.Name}, nil
 }
 
+// ClientRunning reports whether the League client is running. Applying while
+// running is allowed, but forces the read-only lock and takes effect on the
+// next match/reconnect.
+func (a *App) ClientRunning() bool {
+	_, running := winproc.Running()
+	return running
+}
+
 func (a *App) currentAccount(installRoot string) (riotclient.Account, error) {
 	if a.accountProvider == nil {
 		return riotclient.Account{}, fmt.Errorf("账号识别不可用")
@@ -234,7 +242,7 @@ func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) 
 	return toPlanInfo(plan, snap, inst, snapshotPath), nil
 }
 
-func (a *App) Restore(snapshotPath string, includeHardware bool, lockAfter bool) (RestoreInfo, error) {
+func (a *App) Restore(snapshotPath string, includeHardware bool, lockAfter bool, allowRunning bool) (RestoreInfo, error) {
 	plan, _, inst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
 		return RestoreInfo{}, err
@@ -242,10 +250,17 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, lockAfter bool)
 	if !hasWrites(plan) {
 		return RestoreInfo{}, fmt.Errorf("没有需要写入的项")
 	}
+	ensureClosed := a.ensureClosed
+	if allowRunning {
+		ensureClosed = nil
+		// Writing while the client runs is only safe if it cannot rewrite the
+		// file on exit.
+		lockAfter = true
+	}
 	backup := filepath.Join(a.backupsDir(), time.Now().Format("20060102-150405"))
 	result, err := lolcfg.ApplyPlan(plan, inst.ConfigDir, lolcfg.ApplyOptions{
 		BackupDir:    backup,
-		EnsureClosed: a.ensureClosed,
+		EnsureClosed: ensureClosed,
 	})
 	if err != nil {
 		return RestoreInfo{}, err

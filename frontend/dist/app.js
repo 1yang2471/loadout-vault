@@ -20,6 +20,7 @@
     versionNote: $("versionNote"),
     lockText: $("lockText"),
     lockBtn: $("lockBtn"),
+    clientHint: $("clientHint"),
     planStatus: $("planStatus"),
     summary: $("summary"),
     sumWrites: $("sumWrites"),
@@ -32,8 +33,10 @@
     usePathBtn: $("usePathBtn"),
     lastAction: $("lastAction"),
     modal: $("modal"),
+    modalTitle: $("modalTitle"),
     modalBody: $("modalBody"),
     modalNote: $("modalNote"),
+    lockAfterLabel: $("lockAfterLabel"),
     lockAfter: $("lockAfter"),
     cancelBtn: $("cancelBtn"),
     confirmBtn: $("confirmBtn"),
@@ -100,6 +103,7 @@
   const mockApi = {
     DetectInstall: async () => demoInstall,
     CurrentAccount: async () => ({ id: "4131172136", name: "叶的事业#33827" }),
+    ClientRunning: async () => false,
     UseInstall: async (path) => ({ ...demoInstall, root: path }),
     ListSnapshots: async () => demoSnapshots,
     CreateSnapshot: async (_root, name) => {
@@ -128,12 +132,13 @@
       demoInstall.locked = locked;
       return demoInstall;
     },
-    Restore: async (_path, _includeHardware, lockAfter) => {
-      demoInstall.locked = lockAfter;
+    Restore: async (_path, _includeHardware, lockAfter, allowRunning) => {
+      const locked = allowRunning ? true : lockAfter;
+      demoInstall.locked = locked;
       return {
         written: ["game.cfg", "PersistedSettings.json"],
         backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
-        locked: lockAfter,
+        locked,
       };
     },
   };
@@ -146,6 +151,7 @@
   let restoreTarget = null;
   let install = null;
   let currentAccount = "";
+  let clientRunning = false;
   let busy = false;
   let nameMode = null;
   let nameTarget = null;
@@ -250,6 +256,7 @@
     els.nameSaveBtn.disabled = busy;
     els.nameCancelBtn.disabled = busy;
     els.nameInput.disabled = busy;
+    els.lockAfter.disabled = busy || clientRunning;
   }
 
   function icon(name) {
@@ -345,7 +352,10 @@
     els.sumSkipped.textContent = String(plan.skipped);
 
     renderDiff(plan);
-    els.restoreBtn.textContent = plan.hasWrites ? "还原到本机" : "已与快照一致";
+    els.restoreBtn.textContent = !plan.hasWrites
+      ? "已与快照一致"
+      : (clientRunning ? "应用到当前账号" : "还原到本机");
+    renderClientHint();
     updateControls();
   }
 
@@ -493,6 +503,23 @@
     updateInstallText();
   }
 
+  function renderClientHint() {
+    els.clientHint.hidden = !clientRunning;
+    if (clientRunning) {
+      els.clientHint.textContent = "客户端正在运行：应用会在下一局或重连后生效，并强制锁定本机账号设置";
+    }
+  }
+
+  async function refreshClientState() {
+    try {
+      clientRunning = !!(await api.ClientRunning());
+    } catch {
+      clientRunning = false;
+    }
+    renderClientHint();
+    updateControls();
+  }
+
   async function refreshSnapshots(preferredPath) {
     try {
       snapshots = await api.ListSnapshots();
@@ -522,6 +549,7 @@
     setBusy(true);
     await detectInstall();
     await refreshAccount();
+    await refreshClientState();
     await refreshSnapshots(selectedPath);
     setBusy(false);
   }
@@ -599,13 +627,28 @@
     }
   }
 
-  function openRestoreModal() {
+  async function openRestoreModal() {
     if (!currentPlan || !currentPlan.hasWrites || busy) return;
+    await refreshClientState();
     restoreTarget = currentPlan;
-    els.modalBody.textContent = `将写入 ${currentPlan.updates + currentPlan.adds} 项，保留本机 ${currentPlan.kept} 项，跳过 ${currentPlan.skipped} 项。`;
-    els.modalNote.textContent = "写入前会自动备份当前设置。客户端必须已关闭。";
+    const targetAccount = currentAccount || "未识别到账号";
+    let body = `将写入 ${currentPlan.updates + currentPlan.adds} 项，保留本机 ${currentPlan.kept} 项，跳过 ${currentPlan.skipped} 项。`;
+    body += clientRunning
+      ? ` 客户端正在运行（${targetAccount}），下一局或重连后生效。`
+      : " 客户端已关闭，写入立即生效。";
+    if (currentPlan.snapshot.account && currentAccount && currentPlan.snapshot.account !== currentAccount) {
+      body += ` 快照属于 ${currentPlan.snapshot.account}，将复制到 ${currentAccount}。`;
+    }
+    els.modalBody.textContent = body;
+    els.modalNote.textContent = clientRunning
+      ? "运行时应用会强制锁定本机账号设置，否则客户端退出时可能覆盖；若下一局未生效，重启客户端。"
+      : "写入前会自动备份当前设置。";
     els.modalNote.classList.remove("is-error");
+    els.modalTitle.textContent = clientRunning ? "应用这份快照？" : "还原这份快照？";
+    els.confirmBtn.textContent = clientRunning ? "应用并锁定" : "写入并备份";
+    els.lockAfterLabel.hidden = clientRunning;
     els.lockAfter.checked = true;
+    els.lockAfter.disabled = clientRunning;
     els.modal.hidden = false;
     els.cancelBtn.focus();
   }
@@ -621,7 +664,8 @@
     if (!restoreTarget || busy) return;
     setBusy(true);
     try {
-      const result = await api.Restore(restoreTarget.snapshot.path, els.includeHardware.checked, els.lockAfter.checked);
+      const lockAfter = clientRunning ? true : els.lockAfter.checked;
+      const result = await api.Restore(restoreTarget.snapshot.path, els.includeHardware.checked, lockAfter, clientRunning);
       els.modal.hidden = true;
       restoreTarget = null;
       if (install) {
@@ -749,6 +793,7 @@
     updateControls();
     await detectInstall();
     await refreshAccount();
+    await refreshClientState();
     await refreshSnapshots();
   }
 
