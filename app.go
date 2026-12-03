@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -93,6 +94,16 @@ func (a *App) appDataDir() string {
 		base = "."
 	}
 	return filepath.Join(base, "LoadoutVault")
+}
+
+func (a *App) Version() string { return appVersion }
+
+func (a *App) OpenDataFolder() error {
+	dir := a.appDataDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return exec.Command("explorer.exe", dir).Start()
 }
 
 func (a *App) snapshotsDir() string { return filepath.Join(a.appDataDir(), "snapshots") }

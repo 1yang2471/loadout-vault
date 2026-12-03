@@ -6,8 +6,16 @@ LoadoutVault captures your in-game settings into a portable snapshot, previews e
 change before writing, and restores them to another install or another account on the
 same machine — without touching the game process, memory, or match state.
 
-> This is an early-stage project. The core library and CLI are under active development;
-> the desktop UI comes next.
+> An early-stage project, but the desktop app is usable today.
+
+## Download & run
+
+- **Installer** `LoadoutVault-0.1.0-Setup.exe` — per-user install (no admin), Start Menu
+  shortcut, uninstall from Windows Settings.
+- **Portable** `LoadoutVault-0.1.0-win64.zip` — unzip and run `LoadoutVault.exe`.
+
+Requires Windows 10/11 x64 and the Microsoft Edge WebView2 runtime (preinstalled on
+Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
 
 ## What it does
 

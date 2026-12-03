@@ -32,6 +32,8 @@
     installError: $("installError"),
     usePathBtn: $("usePathBtn"),
     lastAction: $("lastAction"),
+    openDataBtn: $("openDataBtn"),
+    appVersion: $("appVersion"),
     modal: $("modal"),
     modalTitle: $("modalTitle"),
     modalBody: $("modalBody"),
@@ -130,6 +132,8 @@
       demoInstall.locked = locked;
       return demoInstall;
     },
+    Version: async () => "0.1.0",
+    OpenDataFolder: async () => {},
     Restore: async (_path, _includeHardware, _allowRunning) => {
       return {
         written: ["game.cfg", "PersistedSettings.json"],
@@ -722,6 +726,13 @@
     els.nameSaveBtn.addEventListener("click", submitName);
     els.usePathBtn.addEventListener("click", useInstallPath);
     els.lockBtn.addEventListener("click", toggleLock);
+    els.openDataBtn.addEventListener("click", async () => {
+      try {
+        await api.OpenDataFolder();
+      } catch (err) {
+        setLastAction(message(err));
+      }
+    });
     els.installPath.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
@@ -781,6 +792,10 @@
   async function init() {
     bindEvents();
     updateControls();
+    try {
+      const version = await api.Version();
+      if (version) els.appVersion.textContent = "v" + version;
+    } catch {}
     await detectInstall();
     await refreshAccount();
     await refreshClientState();

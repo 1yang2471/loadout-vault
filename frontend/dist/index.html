@@ -45,6 +45,11 @@
         <div id="detailEmpty" class="empty-state">
           <h2>还没有快照</h2>
           <p>把当前游戏内设置存成一份快照。换机、重装或换号后都能还原。</p>
+          <ol class="empty-steps">
+            <li>登录要保存设置的账号</li>
+            <li>点「新建快照」</li>
+            <li>换号后选中快照，点「应用到当前账号」</li>
+          </ol>
           <button id="emptyCreateBtn" class="btn btn-primary" type="button">创建第一个快照</button>
         </div>
 
@@ -110,8 +115,12 @@
     </main>
 
     <footer class="statusbar">
-      <span>非官方项目 · 只读检测，写入前备份 · 运行时应用重启后生效</span>
-      <span id="lastAction" class="last-action"></span>
+      <span>非官方项目 · 写入前自动备份 · 运行时应用重启后生效</span>
+      <span class="statusbar-right">
+        <button id="openDataBtn" class="link-btn" type="button">数据目录</button>
+        <span id="appVersion" class="version"></span>
+        <span id="lastAction" class="last-action"></span>
+      </span>
     </footer>
   </div>
 
