@@ -67,6 +67,10 @@ use the same configuration (in-game changes will not save while it is on).
 ```bash
 go test ./...
 
+# optional: icon + version resource (requires go-winres; generated .syso is ignored)
+go install github.com/tc-hib/go-winres@latest
+go generate ./...
+
 # desktop app (the desktop,production tags are required; without them the
 # Wails runtime exits immediately)
 go build -tags "desktop,production" -ldflags "-H windowsgui" -o LoadoutVault.exe .
