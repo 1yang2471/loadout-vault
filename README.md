@@ -52,6 +52,9 @@ Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
 - [x] Named snapshots, rename/duplicate, manual switching
 - [x] Account detection and optional read-only lock
 - [x] Apply while the client is running (takes effect on restart)
+- [x] Cross-account apply without a lock (verified in-game)
+- [x] Auto-select the snapshot matching the logged-in account
+- [x] Auto-save the target account's settings before overwriting
 - [ ] Automatic switching on account login
 
 ## Switching accounts
@@ -66,9 +69,11 @@ Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
 If the client is closed, the button becomes `还原到本机` and writes immediately.
 
 Tested on the CN client: an unlocked write made while the client was running survived
-a full restart, and the client re-saved it as its own setting. The optional lock in the
-detail view is off by default; turn it on only if you want every account on this PC to
-use the same configuration (in-game changes will not save while it is on).
+a full restart, and the client re-saved it as its own setting. Cross-account was tested
+too: an Ionia snapshot applied to a Noxus account loaded completely in a practice game.
+The optional lock in the detail view is off by default; turn it on only if you want
+every account on this PC to use the same configuration (in-game changes will not save
+while it is on).
 
 ## Build
 

@@ -139,6 +139,7 @@
         written: ["game.cfg", "PersistedSettings.json"],
         backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
         locked: demoInstall.locked,
+        autoBackup: "",
       };
     },
   };
@@ -524,8 +525,11 @@
     } catch (err) {
       snapshots = [];
     }
-    if (preferredPath) selectedPath = preferredPath;
-    if (!snapshots.some((snapshot) => snapshot.path === selectedPath)) {
+    if (preferredPath && snapshots.some((snapshot) => snapshot.path === preferredPath)) {
+      selectedPath = preferredPath;
+    } else if (currentAccount && snapshots.some((snapshot) => snapshot.account === currentAccount)) {
+      selectedPath = snapshots.find((snapshot) => snapshot.account === currentAccount).path;
+    } else if (!snapshots.some((snapshot) => snapshot.path === selectedPath)) {
       selectedPath = snapshots.length ? snapshots[0].path : null;
     }
     renderSnapshots();
@@ -548,7 +552,7 @@
     await detectInstall();
     await refreshAccount();
     await refreshClientState();
-    await refreshSnapshots(selectedPath);
+    await refreshSnapshots();
     setBusy(false);
   }
 
@@ -636,6 +640,8 @@
       : " 客户端已关闭，写入立即生效。";
     if (currentPlan.snapshot.account && currentAccount && currentPlan.snapshot.account !== currentAccount) {
       body += ` 快照属于 ${currentPlan.snapshot.account}，将复制到 ${currentAccount}。`;
+      const own = snapshots.some((snapshot) => snapshot.account === currentAccount);
+      if (!own) body += " 当前账号还没有快照，应用前会自动保存一份，之后可随时切回。";
     }
     els.modalBody.textContent = body;
     els.modalNote.textContent = clientRunning
@@ -659,15 +665,17 @@
     if (!restoreTarget || busy) return;
     setBusy(true);
     try {
-      const result = await api.Restore(restoreTarget.snapshot.path, els.includeHardware.checked, clientRunning);
+      const appliedPath = restoreTarget.snapshot.path;
+      const result = await api.Restore(appliedPath, els.includeHardware.checked, clientRunning);
       els.modal.hidden = true;
       restoreTarget = null;
       if (install) {
         install.locked = !!result.locked;
         setInstall(install);
       }
-      setLastAction(`已写入 ${result.written.length} 个文件 · 备份 ${result.backupDir}`);
-      await loadPlan();
+      const backupNote = result.autoBackup ? " · 已保存当前账号原设置" : "";
+      setLastAction(`已写入 ${result.written.length} 个文件 · 备份 ${result.backupDir}${backupNote}`);
+      await refreshSnapshots(appliedPath);
     } catch (err) {
       els.modalNote.textContent = message(err);
       els.modalNote.classList.add("is-error");

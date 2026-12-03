@@ -30,6 +30,83 @@ const appPersisted = `{
     ]
 }`
 
+func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
+	t.Setenv("AppData", t.TempDir())
+
+	root := t.TempDir()
+	cfg := filepath.Join(root, "Game", "Config")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), []byte(appGameCFG), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "input.ini"), []byte("[GameEvents]\nevtSysMenu=[Esc]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "PersistedSettings.json"), []byte(appPersisted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	account := riotclient.Account{ID: "4131172136", Name: "叶的事业#33827"}
+	app := NewApp()
+	app.accountProvider = func(string) (riotclient.Account, error) { return account, nil }
+	if _, err := app.UseInstall(root); err != nil {
+		t.Fatalf("UseInstall: %v", err)
+	}
+	snap, err := app.CreateSnapshot("", "")
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+
+	// Switch to another account with its own value, then apply A's snapshot.
+	account = riotclient.Account{ID: "9001", Name: "战争学院#12345"}
+	other := bytes.Replace([]byte(appGameCFG), []byte("GameMouseSpeed=11"), []byte("GameMouseSpeed=9"), 1)
+	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), other, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := app.Restore(snap.Path, false, true)
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if result.AutoBackup == "" {
+		t.Fatal("restore did not back up the target account")
+	}
+	backup, err := lolcfg.LoadSnapshot(result.AutoBackup)
+	if err != nil {
+		t.Fatalf("LoadSnapshot auto backup: %v", err)
+	}
+	if backup.Manifest.AccountName != "战争学院#12345" {
+		t.Fatalf("auto backup account = %q", backup.Manifest.AccountName)
+	}
+	ini, err := lolcfg.ParseINI(backup.Files[lolcfg.FileGameCFG])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if speed, _ := ini.Get("General", "GameMouseSpeed"); speed != "9" {
+		t.Fatalf("auto backup captured speed %q; want the target's 9", speed)
+	}
+	list, err := app.ListSnapshots()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ListSnapshots = %+v, %v; want 2", list, err)
+	}
+
+	// The target now has a snapshot, so a second apply must not add another.
+	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), bytes.Replace([]byte(appGameCFG), []byte("GameMouseSpeed=11"), []byte("GameMouseSpeed=1"), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second, err := app.Restore(snap.Path, false, true)
+	if err != nil {
+		t.Fatalf("second Restore: %v", err)
+	}
+	if second.AutoBackup != "" {
+		t.Fatalf("second restore created another backup: %s", second.AutoBackup)
+	}
+	if list, err := app.ListSnapshots(); err != nil || len(list) != 2 {
+		t.Fatalf("ListSnapshots after second restore = %+v, %v", list, err)
+	}
+}
+
 func TestAppCreateListAndPlan(t *testing.T) {
 	t.Setenv("AppData", t.TempDir())
 

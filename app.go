@@ -71,9 +71,10 @@ type PlanInfo struct {
 }
 
 type RestoreInfo struct {
-	Written   []string `json:"written"`
-	BackupDir string   `json:"backupDir"`
-	Locked    bool     `json:"locked"`
+	Written    []string `json:"written"`
+	BackupDir  string   `json:"backupDir"`
+	Locked     bool     `json:"locked"`
+	AutoBackup string   `json:"autoBackup"`
 }
 
 func NewApp() *App {
@@ -254,12 +255,16 @@ func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) 
 }
 
 func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bool) (RestoreInfo, error) {
-	plan, _, inst, err := a.buildPlan(snapshotPath, includeHardware)
+	plan, snap, inst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
 		return RestoreInfo{}, err
 	}
 	if !hasWrites(plan) {
 		return RestoreInfo{}, fmt.Errorf("没有需要写入的项")
+	}
+	autoBackup, err := a.autoBackupTarget(inst, snap)
+	if err != nil {
+		return RestoreInfo{}, fmt.Errorf("备份当前账号设置失败：%w", err)
 	}
 	ensureClosed := a.ensureClosed
 	if allowRunning {
@@ -275,9 +280,50 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	}
 	locked, err := lolcfg.IsLocked(inst.ConfigDir)
 	if err != nil {
-		return RestoreInfo{Written: result.Written, BackupDir: backup}, fmt.Errorf("设置已写入，但读取锁定状态失败：%w", err)
+		return RestoreInfo{Written: result.Written, BackupDir: backup, AutoBackup: autoBackup}, fmt.Errorf("设置已写入，但读取锁定状态失败：%w", err)
 	}
-	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked}, nil
+	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, AutoBackup: autoBackup}, nil
+}
+
+// autoBackupTarget saves the logged-in account's current settings before they are
+// overwritten, unless that account already has a snapshot or the applied snapshot
+// belongs to it.
+func (a *App) autoBackupTarget(inst InstallInfo, applied *lolcfg.Snapshot) (string, error) {
+	account, err := a.currentAccount(inst.Root)
+	if err != nil || account.Name == "" {
+		return "", nil
+	}
+	if applied.Manifest.AccountName == account.Name {
+		return "", nil
+	}
+	entries, err := filepath.Glob(filepath.Join(a.snapshotsDir(), "*.lvs"))
+	if err != nil {
+		return "", err
+	}
+	for _, path := range entries {
+		existing, err := lolcfg.LoadSnapshot(path)
+		if err != nil {
+			continue
+		}
+		if existing.Manifest.AccountName == account.Name {
+			return "", nil
+		}
+	}
+	snap, err := lolcfg.CreateSnapshot(inst.ConfigDir, inst.Region, lolcfg.SnapshotOptions{})
+	if err != nil {
+		return "", err
+	}
+	snap.Manifest.AccountID = account.ID
+	snap.Manifest.AccountName = account.Name
+	snap.Manifest.Name = cleanName(account.Name, "", time.Now())
+	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
+		return "", err
+	}
+	path := a.newSnapshotPath()
+	if err := snap.Save(path); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan, *lolcfg.Snapshot, InstallInfo, error) {
