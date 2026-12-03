@@ -39,8 +39,8 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - Riot Client API 客户端：不跟随重定向（`CheckRedirect` 返回 `http.ErrUseLastResponse`），共享一个 `http.Client` 避免连接泄漏，调用后 `CloseIdleConnections()`。
 - `tasklist` CSV 输出被截断（引号未闭合）时返回错误，不静默判定为”未运行”。
 - Go 版本升级到 1.27.4（govulncheck 零漏洞）；改 `go.mod` 的 `go` 指令后用 `GOTOOLCHAIN` 自动拉取对应工具链。
-- **网站上传不可信任客户端**：`site/functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。
-- **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `site/functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
+- **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。
+- **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
 - **R2 自定义元数据上限 2KB**：上传时把画廊需要的字段（名称/区服/分辨率/摘要）放进 `customMetadata`，列表直接读元数据，不解压文件。
 - **国内直连 Cloudflare 不稳定**：这是部署选型的已知取舍，已在 README/CHANGELOG 记录；不要声称国内外都快。
 
@@ -51,5 +51,5 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - `cmd/lvault/`：CLI（detect / snapshot / plan / restore，默认 dry-run）
 - `app.go` / `main.go`：Wails 绑定与窗口
 - `frontend/dist/`：零依赖静态 UI（原生 HTML/CSS/JS）
-- `site/`：设置库前端 + Cloudflare Pages Functions（`site/functions/`，上传/下载，R2 存储）；部署见 `docs/站点部署.md`
+- `site/`：设置库前端 + Cloudflare Pages Functions（`functions/`，上传/下载，R2 存储）；部署见 `docs/站点部署.md`
 - `wrangler.toml`：Pages 输出目录与 R2 绑定声明

@@ -20,7 +20,7 @@ Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
 ## Setting gallery
 
 `site/` is the gallery frontend (static HTML/CSS/JS) plus Cloudflare Pages Functions for
-upload/download, backed by R2 (`site/functions/`, `wrangler.toml`). Preview the static
+upload/download, backed by R2 (`functions/`, `wrangler.toml`). Preview the static
 part locally:
 
 ```bash
