@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <noscript><p class="noscript">设置库需要启用 JavaScript 才能浏览。</p></noscript>
   <header class="topbar">
     <div class="brand">
       <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
@@ -17,6 +18,7 @@
       <span class="brand-sub">设置库</span>
     </div>
     <div class="top-actions">
+      <a class="link-quiet" href="https://github.com/1yang2471/loadout-vault/releases/latest" target="_blank" rel="noopener">下载客户端</a>
       <span class="soon">上传功能接入中</span>
     </div>
   </header>
@@ -29,7 +31,8 @@
     </section>
 
     <section class="filters" aria-label="筛选">
-      <input id="search" class="search" type="search" placeholder="搜索标题、位置或分辨率" autocomplete="off" spellcheck="false">
+      <label class="sr-only" for="search">搜索配置</label>
+      <input id="search" class="search" type="search" aria-label="搜索配置" placeholder="搜索标题、位置或分辨率" autocomplete="off" spellcheck="false">
       <label class="select-wrap">
         <span>区服</span>
         <select id="region"></select>

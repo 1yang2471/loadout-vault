@@ -1,6 +1,7 @@
 package lolcfg
 
 import (
+	"archive/zip"
 	"bytes"
 	"os"
 	"path/filepath"
@@ -91,6 +92,34 @@ func TestSnapshotSaveOverwritesExisting(t *testing.T) {
 	}
 	if loaded.Manifest.Name != "训练配置" {
 		t.Fatalf("Name = %q; want 训练配置", loaded.Manifest.Name)
+	}
+}
+
+func TestLoadSnapshotRejectsOversized(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.lvs")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	w, err := zw.Create("game.cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 1<<20)
+	for i := 0; i < 33; i++ {
+		if _, err := w.Write(buf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSnapshot(path); err == nil {
+		t.Fatal("LoadSnapshot accepted an oversized snapshot")
 	}
 }
 

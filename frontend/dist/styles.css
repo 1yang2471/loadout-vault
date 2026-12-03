@@ -14,6 +14,8 @@
   --row-hover: #EFECE5;
   --selected: #E9E5DC;
   --hairline: #ECE9E2;
+  --overlay: rgba(31, 30, 27, .32);
+  --shadow: rgba(31, 30, 27, .14);
   --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
   --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
   --r8: 8px;
@@ -427,7 +429,7 @@ input[type="text"]:focus-visible {
   padding: 0 20px;
   background: var(--sidebar);
   border-top: 1px solid var(--border);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -437,7 +439,7 @@ input[type="text"]:focus-visible {
   gap: 14px;
   min-width: 0;
 }
-.statusbar .link-btn { font-size: 11px; }
+.statusbar .link-btn { font-size: 12px; }
 .version { font-variant-numeric: tabular-nums; }
 .last-action { overflow: hidden; text-overflow: ellipsis; }
 
@@ -450,7 +452,7 @@ input[type="text"]:focus-visible {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(31, 30, 27, .32);
+  background: var(--overlay);
 }
 .modal-panel {
   width: 440px;
@@ -459,7 +461,7 @@ input[type="text"]:focus-visible {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r12);
-  box-shadow: 0 12px 32px rgba(31, 30, 27, .14);
+  box-shadow: 0 12px 32px var(--shadow);
 }
 .modal-panel h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
 .modal-panel p { margin: 0 0 8px; font-size: 13px; line-height: 1.6; color: var(--ink-2); }

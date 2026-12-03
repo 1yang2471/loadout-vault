@@ -73,6 +73,12 @@ func TestSanitizeForShare(t *testing.T) {
 	if snap.Manifest.AccountName != "叶的事业#33827" {
 		t.Fatal("sanitizeForShare mutated the original snapshot")
 	}
+
+	snap.Manifest.Name = "叶的事业#33827 副本"
+	share = sanitizeForShare(snap)
+	if share.Manifest.Name != "分享快照 副本" {
+		t.Fatalf("share name = %q; want account name replaced", share.Manifest.Name)
+	}
 }
 
 func TestImportSnapshotFile(t *testing.T) {

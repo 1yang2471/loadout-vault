@@ -238,9 +238,10 @@ func (a *App) ExportSnapshot(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	share := sanitizeForShare(snap)
 	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:           "导出分享快照",
-		DefaultFilename: "LoadoutVault-" + safeFileStem(snap.Manifest.Name) + ".lvs",
+		DefaultFilename: "LoadoutVault-" + safeFileStem(share.Manifest.Name) + ".lvs",
 		Filters: []runtime.FileFilter{
 			{DisplayName: "LoadoutVault 快照 (*.lvs)", Pattern: "*.lvs"},
 		},
@@ -251,7 +252,7 @@ func (a *App) ExportSnapshot(path string) (string, error) {
 	if !strings.HasSuffix(strings.ToLower(dest), ".lvs") {
 		dest += ".lvs"
 	}
-	if err := sanitizeForShare(snap).Save(dest); err != nil {
+	if err := share.Save(dest); err != nil {
 		return "", err
 	}
 	return dest, nil
@@ -288,9 +289,18 @@ func (a *App) importSnapshotFile(src string) (SnapshotInfo, error) {
 
 func sanitizeForShare(snap *lolcfg.Snapshot) *lolcfg.Snapshot {
 	out := *snap
-	if out.Manifest.Name == "" || out.Manifest.Name == snap.Manifest.AccountName {
-		out.Manifest.Name = "分享快照"
+	name := out.Manifest.Name
+	if snap.Manifest.AccountName != "" {
+		name = strings.ReplaceAll(name, snap.Manifest.AccountName, "分享快照")
 	}
+	if snap.Manifest.AccountID != "" {
+		name = strings.ReplaceAll(name, snap.Manifest.AccountID, "")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || name == snap.Manifest.AccountName {
+		name = "分享快照"
+	}
+	out.Manifest.Name = name
 	out.Manifest.AccountID = ""
 	out.Manifest.AccountName = ""
 	return &out
@@ -302,7 +312,11 @@ func safeFileStem(name string) string {
 		return "分享快照"
 	}
 	replacer := strings.NewReplacer("\\", "-", "/", "-", ":", "-", "*", "-", "?", "-", "\"", "-", "<", "-", ">", "-", "|", "-")
-	return replacer.Replace(name)
+	name = strings.TrimRight(replacer.Replace(name), " .")
+	if name == "" {
+		return "分享快照"
+	}
+	return name
 }
 
 func (a *App) DuplicateSnapshot(path, name string) (SnapshotInfo, error) {
@@ -340,13 +354,17 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	if !hasWrites(plan) {
 		return RestoreInfo{}, fmt.Errorf("没有需要写入的项")
 	}
-	autoBackup, err := a.autoBackupTarget(inst, snap)
-	if err != nil {
-		return RestoreInfo{}, fmt.Errorf("备份当前账号设置失败：%w", err)
-	}
 	ensureClosed := a.ensureClosed
 	if allowRunning {
 		ensureClosed = nil
+	} else if ensureClosed != nil {
+		if err := ensureClosed(); err != nil {
+			return RestoreInfo{}, err
+		}
+	}
+	autoBackup, err := a.autoBackupTarget(inst, snap)
+	if err != nil {
+		return RestoreInfo{}, fmt.Errorf("备份当前账号设置失败：%w", err)
 	}
 	backup := filepath.Join(a.backupsDir(), time.Now().Format("20060102-150405"))
 	result, err := lolcfg.ApplyPlan(plan, inst.ConfigDir, lolcfg.ApplyOptions{

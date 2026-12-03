@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 )
 
-// IsLocked reports whether PersistedSettings.json is read-only. League writes
-// that file on exit and may refresh it from the account's server settings, so
-// the lock is what keeps a restored configuration in place.
+// IsLocked reports whether PersistedSettings.json is read-only. The lock is an
+// optional protection for shared-PC setups; normal applies stay unlocked so
+// in-game changes keep saving.
 func IsLocked(configDir string) (bool, error) {
 	info, err := os.Stat(filepath.Join(configDir, FilePersisted))
 	if err != nil {

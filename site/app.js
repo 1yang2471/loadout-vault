@@ -39,19 +39,19 @@
   function card(profile) {
     const button = el("button", "card");
     button.type = "button";
-    const title = el("h2", "card-title", profile.title);
-    const tags = el("div", "tags");
+    const title = el("span", "card-title", profile.title);
+    const tags = el("span", "tags");
     for (const text of [profile.region, profile.role, "客户端 " + profile.cfgVersion]) tags.append(el("span", "tag", text));
-    const meta = el("p", "card-meta", `${profile.resolution} · ${profile.screenSize} · ${profile.dpi} DPI`);
-    const stats = el("div", "card-stats");
+    const meta = el("span", "card-meta", `${profile.resolution} · ${profile.screenSize} · ${profile.dpi} DPI`);
+    const stats = el("span", "card-stats");
     const items = [
       [profile.summary.mouseSpeed, "鼠标速度"],
       [profile.summary.cameraSpeed + "%", "镜头速度"],
       [profile.summary.keyboardCamera + "%", "键盘镜头"],
     ];
     for (const [value, label] of items) {
-      const cell = el("div");
-      cell.append(el("div", "stat-value", String(value)), el("div", "stat-label", label));
+      const cell = el("span");
+      cell.append(el("span", "stat-value", String(value)), el("span", "stat-label", label));
       stats.append(cell);
     }
     button.append(title, tags, meta, stats);
@@ -127,15 +127,21 @@
   }
 
   async function init() {
-    const response = await fetch("data/settings.json", { cache: "no-store" });
-    const data = await response.json();
-    profiles = data.profiles || [];
-    const unique = (key) => [...new Set(profiles.map((profile) => profile[key]))];
-    fillSelect($("region"), unique("region"), "区服");
-    fillSelect($("role"), unique("role"), "位置");
-    fillSelect($("resolution"), unique("resolution"), "分辨率");
-    $("updated").textContent = data.updatedAt ? `更新于 ${data.updatedAt}` : "";
-    render();
+    try {
+      const response = await fetch("data/settings.json", { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = await response.json();
+      profiles = data.profiles || [];
+      const unique = (key) => [...new Set(profiles.map((profile) => profile[key]))];
+      fillSelect($("region"), unique("region"), "区服");
+      fillSelect($("role"), unique("role"), "位置");
+      fillSelect($("resolution"), unique("resolution"), "分辨率");
+      $("updated").textContent = data.updatedAt ? `更新于 ${data.updatedAt}` : "";
+      render();
+    } catch (err) {
+      $("count").textContent = "配置加载失败，请刷新重试。";
+      return;
+    }
 
     $("search").addEventListener("input", (event) => {
       state.query = event.target.value.trim().toLowerCase();
@@ -152,7 +158,22 @@
       if (event.target === $("detail")) closeDetail();
     });
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !$("detail").hidden) closeDetail();
+      if ($("detail").hidden) return;
+      if (event.key === "Escape") {
+        closeDetail();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [...$("detail").querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((node) => !node.disabled);
+      if (!focusables.length) return;
+      const index = focusables.indexOf(document.activeElement);
+      if (event.shiftKey && index <= 0) {
+        event.preventDefault();
+        focusables[focusables.length - 1].focus();
+      } else if (!event.shiftKey && index === focusables.length - 1) {
+        event.preventDefault();
+        focusables[0].focus();
+      }
     });
   }
 

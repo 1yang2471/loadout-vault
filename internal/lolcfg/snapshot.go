@@ -16,6 +16,12 @@ import (
 
 const snapshotFormatVersion = 1
 
+// Guard against zip bombs and absurd snapshots from untrusted sources.
+const (
+	maxSnapshotFiles = 64
+	maxSnapshotBytes = 32 << 20
+)
+
 type SnapshotOptions struct {
 	IncludeItemSets bool
 	IncludeTFT      bool
@@ -154,7 +160,18 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 	var manifest Manifest
 	haveManifest := false
 	files := map[string][]byte{}
+	if len(zr.File) > maxSnapshotFiles {
+		return nil, fmt.Errorf("snapshot has too many files (%d)", len(zr.File))
+	}
+	var total int64
 	for _, zf := range zr.File {
+		if zf.UncompressedSize64 > maxSnapshotBytes {
+			return nil, fmt.Errorf("snapshot file %q is too large", zf.Name)
+		}
+		total += int64(zf.UncompressedSize64)
+		if total > maxSnapshotBytes {
+			return nil, fmt.Errorf("snapshot is too large")
+		}
 		name := filepath.ToSlash(zf.Name)
 		if name == "manifest.json" {
 			rc, err := zf.Open()

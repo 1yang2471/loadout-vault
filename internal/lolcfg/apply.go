@@ -155,7 +155,7 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 			return nil, fmt.Errorf("write %s: %w", pw.name, err)
 		}
 		if err := os.Chmod(path, pw.perm); err != nil {
-			rollback(done, configDir)
+			rollback(append(done, pw), configDir)
 			return nil, fmt.Errorf("restore mode on %s: %w", pw.name, err)
 		}
 		done = append(done, pw)

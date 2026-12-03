@@ -1,6 +1,6 @@
 # LoadoutVault
 
-Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与手动配置档。非官方项目；不注入进程、不读游戏内存、不操作对局，只做客户端关闭时的文件读写。
+Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与手动配置档。非官方项目；不注入进程、不读游戏内存、不操作对局，只做客户端配置文件的读写（客户端运行中也可写，重启/下一局生效）。
 
 ## 测试约定
 
@@ -10,9 +10,9 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 
 ## 特有坑（别踩）
 
-- 设置分两层：**服务端按账号**（`PersistedSettings.json` 是缓存，`SettingsToPersist.json` 定义上云范围）+ **本地硬件项**（`game.cfg` 的 `Height/Width/WindowMode/WaitForVerticalSync/FrameCapType`，不上云）。跨账号还原若只写文件，登录时会被服务端设置拉取覆盖 → 需要保留/设置只读锁。
+- 设置分两层：**服务端按账号**（`PersistedSettings.json` 是缓存，`SettingsToPersist.json` 定义上云范围）+ **本地硬件项**（`game.cfg` 的 `Height/Width/WindowMode/WaitForVerticalSync/FrameCapType`，不上云）。实测本地文件在重启/换号后优先，跨账号无锁还原已通过（见下）。
 - `GameMouseSpeed` 存的是 **0–20 档位**，游戏内滑块是 0–100、步进 5（文件值 ×5 = 界面值；默认 10 = 50）。别把它当百分比直接写，30 这种越界值会出问题。
-- 游戏退出会重写 `PersistedSettings.json`：还原必须在客户端进程退出后执行；写前自动备份、原子写、恢复原只读状态。
+- 游戏退出会重写 `PersistedSettings.json`：写前自动备份、原子写、恢复原只读状态。
 - 国服路径：`<root>/Game/Config/{game.cfg,input.ini,PersistedSettings.json}`；客户端另有 `<root>/LeagueClient/Config/LeagueClientSettings.yaml`（含 accountId，**禁止**纳入快照）。
 - 只读锁不是必需：2026-12-03 实测国服（客户端运行中写入鼠标速度 9=界面 45%，不锁，重启后 UI 仍为 45%，客户端重写文件也保留该值）。跨账号也实测通过（艾欧尼亚快照应用到战争学院账号，训练模式全部生效）。默认不加锁，游戏内调整可正常保存；锁只作为“全机共用一份设置”的可选开关，切换要求客户端关闭。
 - 应用到别的账号前会自动给当前账号存一份快照（该账号已有快照则跳过），避免覆盖后无法回退；UI 按当前账号自动选中同名快照。

@@ -83,10 +83,10 @@ If the client is closed, the button becomes `还原到本机` and writes immedia
 
 Tested on the CN client: an unlocked write made while the client was running survived
 a full restart, and the client re-saved it as its own setting. Cross-account was tested
-too: an Ionia snapshot applied to a Noxus account loaded completely in a practice game.
-The optional lock in the detail view is off by default; turn it on only if you want
-every account on this PC to use the same configuration (in-game changes will not save
-while it is on).
+too: an Ionia snapshot applied to a War College account loaded completely in a practice
+game. The optional lock in the detail view is off by default; turn it on only if you
+want every account on this PC to use the same configuration (in-game changes will not
+save while it is on).
 
 ## Build
 
