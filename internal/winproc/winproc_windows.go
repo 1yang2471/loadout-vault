@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package winproc
 
 import (
 	"fmt"
@@ -8,15 +8,15 @@ import (
 	"strings"
 )
 
-// checkClientClosed refuses to write while any League process is running.
-func checkClientClosed() error {
+// CheckClosed refuses to write while any League process is running.
+func CheckClosed() error {
 	for _, name := range []string{"LeagueClientUx.exe", "LeagueClient.exe", "League of Legends.exe"} {
 		out, err := exec.Command("tasklist", "/NH", "/FI", "IMAGENAME eq "+name).Output()
 		if err != nil {
 			continue
 		}
 		if strings.Contains(strings.ToLower(string(out)), strings.ToLower(name)) {
-			return fmt.Errorf("%s is running; close the client and try again", name)
+			return fmt.Errorf("%s 正在运行，请先关闭客户端", name)
 		}
 	}
 	return nil

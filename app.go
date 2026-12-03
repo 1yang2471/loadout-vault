@@ -1,0 +1,312 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"loadout-vault/internal/lolcfg"
+	"loadout-vault/internal/winproc"
+)
+
+type App struct {
+	ctx             context.Context
+	installOverride string
+}
+
+type InstallInfo struct {
+	Root       string `json:"root"`
+	ConfigDir  string `json:"configDir"`
+	Region     string `json:"region"`
+	CfgVersion string `json:"cfgVersion"`
+	Locked     bool   `json:"locked"`
+}
+
+type SnapshotInfo struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	CreatedAt  string `json:"createdAt"`
+	CfgVersion string `json:"cfgVersion"`
+	Resolution string `json:"resolution"`
+	FileCount  int    `json:"fileCount"`
+}
+
+type ChangeInfo struct {
+	File    string `json:"file"`
+	Section string `json:"section"`
+	Key     string `json:"key"`
+	Old     string `json:"old"`
+	New     string `json:"new"`
+	Source  string `json:"source"`
+	Action  string `json:"action"`
+	Reason  string `json:"reason"`
+}
+
+type PlanInfo struct {
+	Changes          []ChangeInfo `json:"changes"`
+	Updates          int          `json:"updates"`
+	Adds             int          `json:"adds"`
+	Kept             int          `json:"kept"`
+	Skipped          int          `json:"skipped"`
+	HasWrites        bool         `json:"hasWrites"`
+	SourceVersion    string       `json:"sourceVersion"`
+	TargetVersion    string       `json:"targetVersion"`
+	AdditionsAllowed bool         `json:"additionsAllowed"`
+	Snapshot         SnapshotInfo `json:"snapshot"`
+	Install          InstallInfo  `json:"install"`
+}
+
+type RestoreInfo struct {
+	Written   []string `json:"written"`
+	BackupDir string   `json:"backupDir"`
+}
+
+func NewApp() *App { return &App{} }
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	_ = os.MkdirAll(a.snapshotsDir(), 0o755)
+}
+
+func (a *App) appDataDir() string {
+	base, err := os.UserConfigDir()
+	if err != nil || base == "" {
+		base = "."
+	}
+	return filepath.Join(base, "LoadoutVault")
+}
+
+func (a *App) snapshotsDir() string { return filepath.Join(a.appDataDir(), "snapshots") }
+func (a *App) backupsDir() string   { return filepath.Join(a.appDataDir(), "backups") }
+
+func (a *App) DetectInstall() (InstallInfo, error) {
+	return a.installInfo()
+}
+
+func (a *App) UseInstall(path string) (InstallInfo, error) {
+	cfg, err := resolveConfigDir(path)
+	if err != nil {
+		return InstallInfo{}, err
+	}
+	a.installOverride = cfg
+	return infoForConfigDir(cfg, "TENCENT")
+}
+
+// SetLocked toggles the read-only bit on PersistedSettings.json. Unlocking and
+// locking both require the client to be closed so the game cannot rewrite the
+// file while the attribute changes.
+func (a *App) SetLocked(locked bool) (InstallInfo, error) {
+	inst, err := a.installInfo()
+	if err != nil {
+		return InstallInfo{}, err
+	}
+	if err := winproc.CheckClosed(); err != nil {
+		return InstallInfo{}, err
+	}
+	if err := lolcfg.SetLocked(inst.ConfigDir, locked); err != nil {
+		return InstallInfo{}, err
+	}
+	return infoForConfigDir(inst.ConfigDir, inst.Region)
+}
+
+func (a *App) ListSnapshots() ([]SnapshotInfo, error) {
+	entries, err := filepath.Glob(filepath.Join(a.snapshotsDir(), "*.lvs"))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SnapshotInfo, 0, len(entries))
+	for _, path := range entries {
+		snap, err := lolcfg.LoadSnapshot(path)
+		if err != nil {
+			continue
+		}
+		out = append(out, snapshotInfo(snap, path))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
+	return out, nil
+}
+
+func (a *App) CreateSnapshot(installRoot string) (SnapshotInfo, error) {
+	inst, err := a.resolveInstall(installRoot)
+	if err != nil {
+		return SnapshotInfo{}, err
+	}
+	snap, err := lolcfg.CreateSnapshot(inst.ConfigDir, inst.Region, lolcfg.SnapshotOptions{})
+	if err != nil {
+		return SnapshotInfo{}, err
+	}
+	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
+		return SnapshotInfo{}, err
+	}
+	path := filepath.Join(a.snapshotsDir(), "loadout-"+time.Now().Format("20060102-150405")+".lvs")
+	if err := snap.Save(path); err != nil {
+		return SnapshotInfo{}, err
+	}
+	return snapshotInfo(snap, path), nil
+}
+
+func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) {
+	plan, snap, inst, err := a.buildPlan(snapshotPath, includeHardware)
+	if err != nil {
+		return PlanInfo{}, err
+	}
+	return toPlanInfo(plan, snap, inst, snapshotPath), nil
+}
+
+func (a *App) Restore(snapshotPath string, includeHardware bool) (RestoreInfo, error) {
+	plan, _, inst, err := a.buildPlan(snapshotPath, includeHardware)
+	if err != nil {
+		return RestoreInfo{}, err
+	}
+	if !hasWrites(plan) {
+		return RestoreInfo{}, fmt.Errorf("没有需要写入的项")
+	}
+	backup := filepath.Join(a.backupsDir(), time.Now().Format("20060102-150405"))
+	result, err := lolcfg.ApplyPlan(plan, inst.ConfigDir, lolcfg.ApplyOptions{
+		BackupDir:    backup,
+		EnsureClosed: winproc.CheckClosed,
+	})
+	if err != nil {
+		return RestoreInfo{}, err
+	}
+	return RestoreInfo{Written: result.Written, BackupDir: backup}, nil
+}
+
+func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan, *lolcfg.Snapshot, InstallInfo, error) {
+	if strings.TrimSpace(snapshotPath) == "" {
+		return nil, nil, InstallInfo{}, fmt.Errorf("缺少快照路径")
+	}
+	snap, err := lolcfg.LoadSnapshot(snapshotPath)
+	if err != nil {
+		return nil, nil, InstallInfo{}, err
+	}
+	inst, err := a.installInfo()
+	if err != nil {
+		return nil, nil, InstallInfo{}, err
+	}
+	target, err := lolcfg.ReadFileSet(inst.ConfigDir)
+	if err != nil {
+		return nil, nil, InstallInfo{}, err
+	}
+	plan, err := lolcfg.BuildPlan(snap.FileSet(), target, lolcfg.Options{IncludeHardware: includeHardware})
+	if err != nil {
+		return nil, nil, InstallInfo{}, err
+	}
+	return plan, snap, inst, nil
+}
+
+func (a *App) installInfo() (InstallInfo, error) {
+	if a.installOverride != "" {
+		return infoForConfigDir(a.installOverride, "TENCENT")
+	}
+	installs, err := lolcfg.DetectInstalls()
+	if err != nil {
+		return InstallInfo{}, err
+	}
+	switch len(installs) {
+	case 0:
+		return InstallInfo{}, fmt.Errorf("未找到国服客户端")
+	case 1:
+		return infoForConfigDir(installs[0].ConfigDir, installs[0].Region)
+	default:
+		return InstallInfo{}, fmt.Errorf("检测到 %d 个客户端安装，请手动指定一个", len(installs))
+	}
+}
+
+func (a *App) resolveInstall(root string) (InstallInfo, error) {
+	if strings.TrimSpace(root) == "" {
+		return a.installInfo()
+	}
+	return a.UseInstall(root)
+}
+
+func infoForConfigDir(cfg, region string) (InstallInfo, error) {
+	data, err := os.ReadFile(filepath.Join(cfg, lolcfg.FileGameCFG))
+	if err != nil {
+		return InstallInfo{}, fmt.Errorf("读取 game.cfg 失败：%w", err)
+	}
+	ini, _ := lolcfg.ParseINI(data)
+	version, _ := ini.Get("General", "CfgVersion")
+	locked, _ := lolcfg.IsLocked(cfg)
+	return InstallInfo{
+		Root:       filepath.Dir(filepath.Dir(cfg)),
+		ConfigDir:  cfg,
+		Region:     region,
+		CfgVersion: version,
+		Locked:     locked,
+	}, nil
+}
+
+func resolveConfigDir(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(filepath.Join(abs, lolcfg.FileGameCFG)); err == nil {
+		return abs, nil
+	}
+	cfg := filepath.Join(abs, "Game", "Config")
+	if _, err := os.Stat(filepath.Join(cfg, lolcfg.FileGameCFG)); err == nil {
+		return cfg, nil
+	}
+	return "", fmt.Errorf("不是有效的英雄联盟配置目录：%s", abs)
+}
+
+func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	return SnapshotInfo{
+		Name:       name,
+		Path:       path,
+		CreatedAt:  s.Manifest.CreatedAt.Local().Format("2006-01-02 15:04"),
+		CfgVersion: s.Manifest.CfgVersion,
+		Resolution: s.Manifest.Resolution,
+		FileCount:  len(s.Manifest.Files),
+	}
+}
+
+func hasWrites(plan *lolcfg.Plan) bool {
+	for _, c := range plan.Changes {
+		if c.Action == lolcfg.ActionUpdate || c.Action == lolcfg.ActionAdd {
+			return true
+		}
+	}
+	return false
+}
+
+func toPlanInfo(plan *lolcfg.Plan, snap *lolcfg.Snapshot, inst InstallInfo, path string) PlanInfo {
+	info := PlanInfo{
+		SourceVersion:    plan.SourceVersion,
+		TargetVersion:    plan.TargetVersion,
+		AdditionsAllowed: plan.AdditionsAllowed,
+		Snapshot:         snapshotInfo(snap, path),
+		Install:          inst,
+	}
+	for _, c := range plan.Changes {
+		info.Changes = append(info.Changes, ChangeInfo{
+			File:    c.File,
+			Section: c.Section,
+			Key:     c.Key,
+			Old:     c.Old,
+			New:     c.New,
+			Source:  c.Source,
+			Action:  string(c.Action),
+			Reason:  c.Reason,
+		})
+		switch c.Action {
+		case lolcfg.ActionUpdate:
+			info.Updates++
+		case lolcfg.ActionAdd:
+			info.Adds++
+		case lolcfg.ActionKeepHardware, lolcfg.ActionKeepVersion:
+			info.Kept++
+		case lolcfg.ActionSkipVersion, lolcfg.ActionSkipSection:
+			info.Skipped++
+		}
+	}
+	info.HasWrites = info.Updates+info.Adds > 0
+	return info
+}

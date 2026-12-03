@@ -1,4 +1,5 @@
 /dist/
+loadout-backups/
 *.exe
 *.lvs
 .idea/

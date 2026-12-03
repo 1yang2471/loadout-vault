@@ -13,11 +13,17 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - 设置分两层：**服务端按账号**（`PersistedSettings.json` 是缓存，`SettingsToPersist.json` 定义上云范围）+ **本地硬件项**（`game.cfg` 的 `Height/Width/WindowMode/WaitForVerticalSync/FrameCapType`，不上云）。跨账号还原若只写文件，登录时会被服务端设置拉取覆盖 → 需要保留/设置只读锁。
 - 游戏退出会重写 `PersistedSettings.json`：还原必须在客户端进程退出后执行；写前自动备份、原子写、恢复原只读状态。
 - 国服路径：`<root>/Game/Config/{game.cfg,input.ini,PersistedSettings.json}`；客户端另有 `<root>/LeagueClient/Config/LeagueClientSettings.yaml`（含 accountId，**禁止**纳入快照）。
+- `PersistedSettings.json` 的只读锁是本工具的核心语义：不上锁时登录可能被账号服务端设置覆盖；上锁后游戏不会改写。锁切换要求客户端关闭。
 - 硬件绑定项默认保留目标机；键级合并只写目标可接受的范围，未知 key 跳过并进差异报告。
 - Riot 政策：非商业、不暗示官方；产品名不使用 Riot 商标；README 必须含 "Riot Games does not endorse or sponsor this project."。
 - 不碰 TP/ACE：不做 LCU 写入（v2 再评估）、不注入、不读内存。
+- Wails 构建必须带 `-tags "desktop,production"`，否则进程立刻退出（实测）；GUI 产物用 `-ldflags "-H windowsgui"`。
+- 前端无 `window.go` 时自动用 mock 数据，可直接浏览器预览：`python -m http.server --directory frontend/dist`。
 
 ## 结构
 
-- `internal/lolcfg/`：INI/JSON 保真读写、快照、合并计划、还原
+- `internal/lolcfg/`：INI/JSON 保真读写、快照、合并计划、还原、只读锁
+- `internal/winproc/`：客户端进程守卫
 - `cmd/lvault/`：CLI（detect / snapshot / plan / restore，默认 dry-run）
+- `app.go` / `main.go`：Wails 绑定与窗口
+- `frontend/dist/`：零依赖静态 UI（原生 HTML/CSS/JS）

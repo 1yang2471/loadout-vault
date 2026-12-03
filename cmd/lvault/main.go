@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"loadout-vault/internal/lolcfg"
+	"loadout-vault/internal/winproc"
 )
 
 func main() {
@@ -110,7 +111,7 @@ func cmdPlan(args []string) {
 		fatal(err)
 	}
 	cfg, _ := findInstall(*dir)
-	target, err := readFileSet(cfg)
+	target, err := lolcfg.ReadFileSet(cfg)
 	if err != nil {
 		fatal(err)
 	}
@@ -137,7 +138,7 @@ func cmdRestore(args []string) {
 		fatal(err)
 	}
 	cfg, _ := findInstall(*dir)
-	target, err := readFileSet(cfg)
+	target, err := lolcfg.ReadFileSet(cfg)
 	if err != nil {
 		fatal(err)
 	}
@@ -156,7 +157,7 @@ func cmdRestore(args []string) {
 	}
 	result, err := lolcfg.ApplyPlan(plan, cfg, lolcfg.ApplyOptions{
 		BackupDir:    backup,
-		EnsureClosed: checkClientClosed,
+		EnsureClosed: winproc.CheckClosed,
 	})
 	if err != nil {
 		fatal(err)
@@ -205,31 +206,6 @@ func resolveConfigDir(p string) (string, error) {
 		return cfg, nil
 	}
 	return "", fmt.Errorf("not a League config directory: %s", abs)
-}
-
-func readFileSet(dir string) (lolcfg.FileSet, error) {
-	var out lolcfg.FileSet
-	read := func(name string, required bool) ([]byte, error) {
-		data, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			if os.IsNotExist(err) && !required {
-				return nil, nil
-			}
-			return nil, err
-		}
-		return data, nil
-	}
-	var err error
-	if out.GameCFG, err = read(lolcfg.FileGameCFG, true); err != nil {
-		return out, err
-	}
-	if out.Persisted, err = read(lolcfg.FilePersisted, true); err != nil {
-		return out, err
-	}
-	if out.InputINI, err = read(lolcfg.FileInputINI, false); err != nil {
-		return out, err
-	}
-	return out, nil
 }
 
 func fileSetFromSnapshot(s *lolcfg.Snapshot) lolcfg.FileSet {

@@ -16,6 +16,8 @@ same machine — without touching the game process, memory, or match state.
   and which hardware-bound settings (resolution, window mode, vsync, frame cap) stay
   with the target machine.
 - **Restore safely**: automatic backup, atomic write, and read-only lock handling.
+- **Lock the local account settings**: keep `PersistedSettings.json` read-only so the
+  game cannot replace a restored configuration on the next login.
 - **Profiles** (next): keep several configurations on one PC and switch them manually.
 
 ## Safety model
@@ -32,12 +34,19 @@ same machine — without touching the game process, memory, or match state.
 - [x] Snapshot container + manifest
 - [x] Restore plan (dry-run) and apply with backup/atomic write
 - [x] CN install detection and CLI
-- [ ] Wails desktop UI
+- [x] Wails desktop UI
+- [ ] Manual multi-profile switching
 
 ## Build
 
 ```bash
 go test ./...
+
+# desktop app (the desktop,production tags are required; without them the
+# Wails runtime exits immediately)
+go build -tags "desktop,production" -ldflags "-H windowsgui" -o LoadoutVault.exe .
+
+# CLI
 go run ./cmd/lvault detect
 ```
 

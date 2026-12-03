@@ -31,12 +31,6 @@ type pendingWrite struct {
 // ApplyPlan writes only update/add changes. It backs up every touched file,
 // writes through a temporary file, and restores the original read-only state.
 func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, error) {
-	if opts.EnsureClosed != nil {
-		if err := opts.EnsureClosed(); err != nil {
-			return nil, fmt.Errorf("pre-flight check failed: %w", err)
-		}
-	}
-
 	iniChanges := map[string][]Change{}
 	persistedChanges := map[string][]Change{}
 	for _, c := range plan.Changes {
@@ -125,6 +119,11 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 
 	if len(pending) == 0 {
 		return &ApplyResult{}, nil
+	}
+	if opts.EnsureClosed != nil {
+		if err := opts.EnsureClosed(); err != nil {
+			return nil, fmt.Errorf("pre-flight check failed: %w", err)
+		}
 	}
 	if opts.BackupDir == "" {
 		return nil, fmt.Errorf("backup directory is required")

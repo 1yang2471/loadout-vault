@@ -1,0 +1,109 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"loadout-vault/internal/lolcfg"
+)
+
+const appGameCFG = `[General]
+CfgVersion=16.23.843.7614
+Height=1080
+Width=1920
+WindowMode=2
+GameMouseSpeed=11
+`
+
+const appPersisted = `{
+    "files": [
+        {"name": "Game.cfg", "sections": [
+            {"name": "General", "settings": [{"name": "GameMouseSpeed", "value": "11"}]}
+        ]},
+        {"name": "Input.ini", "sections": [
+            {"name": "GameEvents", "settings": [{"name": "evtSysMenu", "value": "[Esc]"}]}
+        ]}
+    ]
+}`
+
+func TestAppCreateListAndPlan(t *testing.T) {
+	t.Setenv("AppData", t.TempDir())
+
+	root := t.TempDir()
+	cfg := filepath.Join(root, "Game", "Config")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), []byte(appGameCFG), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "input.ini"), []byte("[GameEvents]\nevtSysMenu=[Esc]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "PersistedSettings.json"), []byte(appPersisted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	app := NewApp()
+	install, err := app.UseInstall(root)
+	if err != nil {
+		t.Fatalf("UseInstall: %v", err)
+	}
+	if install.CfgVersion != "16.23.843.7614" {
+		t.Fatalf("CfgVersion = %q", install.CfgVersion)
+	}
+	if install.Locked {
+		t.Fatal("fresh config was reported as locked")
+	}
+	if err := lolcfg.SetLocked(cfg, true); err != nil {
+		t.Fatal(err)
+	}
+	lockedInstall, err := app.DetectInstall()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !lockedInstall.Locked {
+		t.Fatal("lock state was not reported by DetectInstall")
+	}
+	if err := lolcfg.SetLocked(cfg, false); err != nil {
+		t.Fatal(err)
+	}
+
+	snap, err := app.CreateSnapshot("")
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	list, err := app.ListSnapshots()
+	if err != nil {
+		t.Fatalf("ListSnapshots: %v", err)
+	}
+	if len(list) != 1 || list[0].Path != snap.Path {
+		t.Fatalf("ListSnapshots = %+v; want one entry at %s", list, snap.Path)
+	}
+
+	// Give the target a different value so the plan has work to do.
+	data, err := os.ReadFile(filepath.Join(cfg, "game.cfg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = bytes.Replace(data, []byte("GameMouseSpeed=11"), []byte("GameMouseSpeed=1"), 1)
+	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := app.Plan(snap.Path, false)
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if !plan.HasWrites || plan.Updates != 1 {
+		t.Fatalf("plan writes=%v updates=%d; want one update", plan.HasWrites, plan.Updates)
+	}
+	if plan.Kept == 0 {
+		t.Fatal("hardware-bound keys were not reported as kept")
+	}
+	if plan.Snapshot.Path != snap.Path {
+		t.Fatalf("plan snapshot path = %q", plan.Snapshot.Path)
+	}
+}

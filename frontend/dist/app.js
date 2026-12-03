@@ -1,0 +1,581 @@
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    installStatus: $("installStatus"),
+    installText: $("installText"),
+    rescanBtn: $("rescanBtn"),
+    newSnapshotBtn: $("newSnapshotBtn"),
+    snapshotList: $("snapshotList"),
+    detailEmpty: $("detailEmpty"),
+    emptyCreateBtn: $("emptyCreateBtn"),
+    detailContent: $("detailContent"),
+    snapshotTitle: $("snapshotTitle"),
+    snapshotMeta: $("snapshotMeta"),
+    includeHardware: $("includeHardware"),
+    restoreBtn: $("restoreBtn"),
+    versionNote: $("versionNote"),
+    lockText: $("lockText"),
+    lockBtn: $("lockBtn"),
+    planStatus: $("planStatus"),
+    summary: $("summary"),
+    sumWrites: $("sumWrites"),
+    sumKept: $("sumKept"),
+    sumSkipped: $("sumSkipped"),
+    diff: $("diff"),
+    installPrompt: $("installPrompt"),
+    installPath: $("installPath"),
+    installError: $("installError"),
+    usePathBtn: $("usePathBtn"),
+    lastAction: $("lastAction"),
+    modal: $("modal"),
+    modalBody: $("modalBody"),
+    modalNote: $("modalNote"),
+    cancelBtn: $("cancelBtn"),
+    confirmBtn: $("confirmBtn"),
+  };
+
+  const demoSnapshot = {
+    name: "loadout-20261203-1422",
+    path: "demo",
+    createdAt: "2026-12-03 14:22",
+    cfgVersion: "16.23.843",
+    resolution: "1920x1080",
+    fileCount: 3,
+  };
+
+  const demoInstall = {
+    root: "D:\\WeGameApps\\英雄联盟（含经典模式）",
+    configDir: "D:\\WeGameApps\\英雄联盟（含经典模式）\\Game\\Config",
+    region: "TENCENT",
+    cfgVersion: "16.23.843",
+    locked: false,
+  };
+
+  function demoPlan(includeHardware) {
+    const keep = (key, current, from) => ({
+      file: "game.cfg", section: "General", key, old: current, new: current,
+      source: from, action: "keep-hardware", reason: "hardware-bound key",
+    });
+    const changes = [
+      { file: "game.cfg", section: "General", key: "GameMouseSpeed", old: "11", new: "7", source: "7", action: "update", reason: "" },
+      { file: "game.cfg", section: "General", key: "CameraZoomOnMouseScroll", old: "0", new: "1", source: "1", action: "update", reason: "" },
+      includeHardware
+        ? { file: "game.cfg", section: "General", key: "Height", old: "1080", new: "1440", source: "1440", action: "update", reason: "" }
+        : keep("Height", "1080", "1440"),
+      includeHardware
+        ? { file: "game.cfg", section: "General", key: "Width", old: "1920", new: "2560", source: "2560", action: "update", reason: "" }
+        : keep("Width", "1920", "2560"),
+      includeHardware
+        ? { file: "game.cfg", section: "General", key: "WindowMode", old: "2", new: "1", source: "1", action: "update", reason: "" }
+        : keep("WindowMode", "2", "1"),
+      { file: "game.cfg", section: "Mobile", key: "TFTNewSetModalViewed", old: "", new: "", source: "1", action: "skip-section", reason: "target section is missing" },
+      { file: "PersistedSettings.json:Game.cfg", section: "General", key: "GameMouseSpeed", old: "11", new: "7", source: "7", action: "update", reason: "" },
+      { file: "PersistedSettings.json:Input.ini", section: "GameEvents", key: "evtUseItem7", old: "", new: "[b]", source: "[b]", action: "add", reason: "" },
+    ];
+    return {
+      changes,
+      sourceVersion: "16.23.843",
+      targetVersion: "16.23.843",
+      additionsAllowed: true,
+      snapshot: demoSnapshot,
+      install: demoInstall,
+    };
+  }
+
+  const mockApi = {
+    DetectInstall: async () => demoInstall,
+    UseInstall: async (path) => ({ ...demoInstall, root: path }),
+    ListSnapshots: async () => [demoSnapshot],
+    CreateSnapshot: async () => demoSnapshot,
+    Plan: async (_path, includeHardware) => demoPlan(includeHardware),
+    SetLocked: async (locked) => {
+      demoInstall.locked = locked;
+      return demoInstall;
+    },
+    Restore: async () => ({
+      written: ["game.cfg", "PersistedSettings.json"],
+      backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
+    }),
+  };
+
+  const api = (window.go && window.go.main && window.go.main.App) || mockApi;
+
+  let snapshots = [];
+  let selectedPath = null;
+  let currentPlan = null;
+  let restoreTarget = null;
+  let install = null;
+  let busy = false;
+
+  function message(err) {
+    if (!err) return "未知错误";
+    if (typeof err === "string") return err;
+    return err.message || String(err);
+  }
+
+  function displayName(name) {
+    return (name || "").replace(/^loadout-/, "");
+  }
+
+  function shortVersion(value) {
+    if (!value) return "未知";
+    const parts = String(value).split(".");
+    return parts.length >= 2 ? parts.slice(0, 3).join(".") : String(value);
+  }
+
+  function regionLabel(region) {
+    return region === "TENCENT" ? "国服" : (region || "未知区服");
+  }
+
+  function renderLock(locked) {
+    els.lockText.textContent = locked
+      ? "本机账号设置已锁定，游戏不会改写这份配置"
+      : "本机账号设置未锁定，登录时可能被服务端设置覆盖";
+    els.lockBtn.textContent = locked ? "解锁设置" : "锁定设置";
+  }
+
+  function setInstall(info) {
+    const dot = els.installStatus.querySelector(".dot");
+    if (!info) {
+      dot.classList.add("is-off");
+      els.installText.textContent = "未检测到客户端";
+      return;
+    }
+    dot.classList.remove("is-off");
+    els.installText.textContent = `${regionLabel(info.region)} · ${shortVersion(info.cfgVersion)}`;
+    renderLock(info.locked);
+  }
+
+  function setLastAction(text) {
+    els.lastAction.textContent = text || "";
+  }
+
+  function setPlanStatus(text, isError) {
+    els.planStatus.textContent = text || "";
+    els.planStatus.classList.toggle("is-error", !!isError);
+  }
+
+  function showInstallPrompt() {
+    els.installPrompt.hidden = false;
+    els.detailEmpty.hidden = true;
+    els.detailContent.hidden = true;
+  }
+
+  function showEmpty() {
+    els.installPrompt.hidden = true;
+    els.detailEmpty.hidden = false;
+    els.detailContent.hidden = true;
+  }
+
+  function showDetail() {
+    els.installPrompt.hidden = true;
+    els.detailEmpty.hidden = true;
+    els.detailContent.hidden = false;
+  }
+
+  function setBusy(value) {
+    busy = value;
+    updateControls();
+  }
+
+  function updateControls() {
+    const canCreate = !!install && !busy;
+    els.newSnapshotBtn.disabled = !canCreate;
+    els.emptyCreateBtn.disabled = !canCreate;
+    els.restoreBtn.disabled = busy || !currentPlan || !currentPlan.hasWrites;
+    els.confirmBtn.disabled = busy;
+    els.cancelBtn.disabled = busy;
+    els.rescanBtn.disabled = busy;
+    els.usePathBtn.disabled = busy;
+    els.lockBtn.disabled = busy || !install;
+    els.includeHardware.disabled = busy || !selectedPath || !install;
+  }
+
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#i-" + name);
+    svg.append(use);
+    return svg;
+  }
+
+  function renderSnapshots() {
+    els.snapshotList.textContent = "";
+    for (const snapshot of snapshots) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "snapshot-row";
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", snapshot.path === selectedPath ? "true" : "false");
+
+      const name = document.createElement("span");
+      name.className = "snapshot-name";
+      name.textContent = displayName(snapshot.name);
+
+      const meta = document.createElement("span");
+      meta.className = "snapshot-meta";
+      meta.textContent = `${snapshot.createdAt} · ${shortVersion(snapshot.cfgVersion)}`;
+
+      row.append(name, meta);
+      row.addEventListener("click", () => selectSnapshot(snapshot.path));
+      els.snapshotList.append(row);
+    }
+  }
+
+  async function selectSnapshot(path) {
+    if (busy) return;
+    selectedPath = path;
+    renderSnapshots();
+    await loadPlan();
+  }
+
+  function withCounts(plan) {
+    const counts = { updates: 0, adds: 0, kept: 0, skipped: 0 };
+    for (const change of plan.changes || []) {
+      if (change.action === "update") counts.updates++;
+      else if (change.action === "add") counts.adds++;
+      else if (change.action === "keep-hardware" || change.action === "keep-version") counts.kept++;
+      else if (change.action === "skip-version" || change.action === "skip-section") counts.skipped++;
+    }
+    return { ...plan, ...counts, hasWrites: counts.updates + counts.adds > 0 };
+  }
+
+  async function loadPlan() {
+    if (!selectedPath || !install) return;
+    setPlanStatus("读取差异…");
+    try {
+      currentPlan = withCounts(await api.Plan(selectedPath, els.includeHardware.checked));
+      renderPlan(currentPlan);
+      setPlanStatus("");
+    } catch (err) {
+      currentPlan = null;
+      handleError(err);
+    }
+    updateControls();
+  }
+
+  function renderPlan(plan) {
+    showDetail();
+    renderLock(install ? install.locked : plan.install.locked);
+    els.snapshotTitle.textContent = displayName(plan.snapshot.name);
+    const meta = [plan.snapshot.createdAt, plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`];
+    els.snapshotMeta.textContent = meta.filter(Boolean).join(" · ");
+
+    const source = shortVersion(plan.sourceVersion);
+    const target = shortVersion(plan.targetVersion);
+    let note = `快照 ${source} / 本机 ${target}`;
+    if (plan.sourceVersion && plan.targetVersion && plan.sourceVersion !== plan.targetVersion) {
+      note += " · 版本不同，只更新两边都有的键";
+    } else if (plan.additionsAllowed) {
+      note += " · 同版本，允许新增键";
+    }
+    els.versionNote.textContent = note;
+
+    els.summary.hidden = false;
+    els.sumWrites.textContent = String(plan.updates + plan.adds);
+    els.sumKept.textContent = String(plan.kept);
+    els.sumSkipped.textContent = String(plan.skipped);
+
+    renderDiff(plan);
+    els.restoreBtn.textContent = plan.hasWrites ? "还原到本机" : "已与快照一致";
+    updateControls();
+  }
+
+  function formatFile(file) {
+    if (file.startsWith("PersistedSettings.json:")) {
+      return "PersistedSettings.json › " + file.slice("PersistedSettings.json:".length);
+    }
+    return file;
+  }
+
+  function actionRank(change) {
+    if (change.action === "update" || change.action === "add") return 0;
+    if (change.action === "keep-hardware" || change.action === "keep-version") return 1;
+    return 2;
+  }
+
+  function reasonText(reason) {
+    if (!reason) return "";
+    if (reason === "target section is missing") return "目标配置缺少该分段";
+    if (reason === "schema version stays with the target") return "版本标记保留本机";
+    if (reason === "hardware-bound key") return "硬件绑定";
+    if (reason.startsWith("CfgVersion differs")) return "版本不同";
+    return reason;
+  }
+
+  function renderDiff(plan) {
+    els.diff.textContent = "";
+    const changes = (plan.changes || []).slice().sort((a, b) => actionRank(a) - actionRank(b));
+    const groups = new Map();
+    for (const change of changes) {
+      if (!groups.has(change.file)) groups.set(change.file, []);
+      groups.get(change.file).push(change);
+    }
+    if (!groups.size) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "快照与本机一致";
+      els.diff.append(p);
+      return;
+    }
+    for (const [file, fileChanges] of groups) {
+      const group = document.createElement("section");
+      group.className = "diff-group";
+      const head = document.createElement("h3");
+      const name = document.createElement("span");
+      name.textContent = formatFile(file);
+      const count = document.createElement("span");
+      count.className = "count";
+      count.textContent = `${fileChanges.length} 项`;
+      head.append(name, count);
+      group.append(head);
+      for (const change of fileChanges) {
+        group.append(renderChange(change));
+      }
+      els.diff.append(group);
+    }
+  }
+
+  function renderChange(change) {
+    const isWrite = change.action === "update" || change.action === "add";
+    const isKeep = change.action === "keep-hardware" || change.action === "keep-version";
+    const row = document.createElement("div");
+    row.className = "row " + (isWrite ? "row-write" : isKeep ? "row-keep" : "row-skip");
+
+    const gutter = document.createElement("span");
+    gutter.className = "gutter";
+    gutter.append(icon(isWrite ? "tick" : isKeep ? "lock" : "minus"));
+
+    const key = document.createElement("span");
+    key.className = "key";
+    key.textContent = `${change.section}.${change.key}`;
+    key.title = key.textContent;
+
+    row.append(gutter, key);
+    if (isWrite) {
+      const oldValue = document.createElement("span");
+      oldValue.className = "old";
+      oldValue.textContent = change.old || "—";
+      oldValue.title = change.old || "";
+      const arrow = document.createElement("span");
+      arrow.className = "arrow";
+      arrow.textContent = "→";
+      const newValue = document.createElement("span");
+      newValue.className = "new";
+      newValue.textContent = change.new;
+      newValue.title = change.new;
+      row.append(oldValue, arrow, newValue);
+    } else {
+      const note = document.createElement("span");
+      note.className = "note";
+      if (change.action === "keep-version") {
+        note.textContent = `版本 ${shortVersion(change.new)}`;
+      } else if (isKeep) {
+        note.textContent = change.new === change.source
+          ? change.new
+          : `${change.new} · 快照 ${change.source}`;
+      } else {
+        note.textContent = `快照值 ${change.source || "—"} · ${reasonText(change.reason)}`;
+      }
+      note.title = note.textContent;
+      row.append(note);
+    }
+    return row;
+  }
+
+  function handleError(err) {
+    const text = message(err);
+    if (!install || /未找到|客户端|安装|配置目录|game\.cfg/i.test(text)) {
+      install = null;
+      setInstall(null);
+      els.installError.textContent = text;
+      showInstallPrompt();
+    } else {
+      setPlanStatus(text, true);
+    }
+    updateControls();
+  }
+
+  async function detectInstall() {
+    try {
+      install = await api.DetectInstall();
+      setInstall(install);
+      els.installError.textContent = "";
+    } catch (err) {
+      install = null;
+      setInstall(null);
+      els.installError.textContent = message(err);
+      showInstallPrompt();
+    }
+    updateControls();
+  }
+
+  async function refreshSnapshots(preferredPath) {
+    try {
+      snapshots = await api.ListSnapshots();
+    } catch (err) {
+      snapshots = [];
+    }
+    if (preferredPath) selectedPath = preferredPath;
+    if (!snapshots.some((snapshot) => snapshot.path === selectedPath)) {
+      selectedPath = snapshots.length ? snapshots[0].path : null;
+    }
+    renderSnapshots();
+    if (!install) {
+      showInstallPrompt();
+      updateControls();
+      return;
+    }
+    if (!selectedPath) {
+      currentPlan = null;
+      showEmpty();
+      updateControls();
+      return;
+    }
+    await loadPlan();
+  }
+
+  async function refreshInstall() {
+    setBusy(true);
+    await detectInstall();
+    await refreshSnapshots(selectedPath);
+    setBusy(false);
+  }
+
+  async function createSnapshot() {
+    if (busy || !install) return;
+    setBusy(true);
+    setLastAction("正在创建快照…");
+    try {
+      const snapshot = await api.CreateSnapshot("");
+      await refreshSnapshots(snapshot.path);
+      setLastAction(`已创建 ${displayName(snapshot.name)}`);
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openRestoreModal() {
+    if (!currentPlan || !currentPlan.hasWrites || busy) return;
+    restoreTarget = currentPlan;
+    els.modalBody.textContent = `将写入 ${currentPlan.updates + currentPlan.adds} 项，保留本机 ${currentPlan.kept} 项，跳过 ${currentPlan.skipped} 项。`;
+    els.modalNote.textContent = "写入前会自动备份当前设置。客户端必须已关闭。";
+    els.modalNote.classList.remove("is-error");
+    els.modal.hidden = false;
+    els.cancelBtn.focus();
+  }
+
+  function closeModal() {
+    if (busy) return;
+    els.modal.hidden = true;
+    restoreTarget = null;
+    els.restoreBtn.focus();
+  }
+
+  async function confirmRestore() {
+    if (!restoreTarget || busy) return;
+    setBusy(true);
+    try {
+      const result = await api.Restore(restoreTarget.snapshot.path, els.includeHardware.checked);
+      els.modal.hidden = true;
+      restoreTarget = null;
+      setLastAction(`已写入 ${result.written.length} 个文件 · 备份 ${result.backupDir}`);
+      await loadPlan();
+    } catch (err) {
+      els.modalNote.textContent = message(err);
+      els.modalNote.classList.add("is-error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function useInstallPath() {
+    const path = els.installPath.value.trim();
+    if (!path) {
+      els.installError.textContent = "先填写安装目录";
+      return;
+    }
+    setBusy(true);
+    try {
+      install = await api.UseInstall(path);
+      setInstall(install);
+      els.installError.textContent = "";
+      setLastAction("已指定客户端目录");
+      await refreshSnapshots();
+    } catch (err) {
+      els.installError.textContent = message(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleLock() {
+    if (busy || !install) return;
+    const target = !install.locked;
+    setBusy(true);
+    try {
+      install = await api.SetLocked(target);
+      setInstall(install);
+      setLastAction(target ? "已锁定本机设置" : "已解锁本机设置");
+      await loadPlan();
+    } catch (err) {
+      setPlanStatus(message(err), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function bindEvents() {
+    els.newSnapshotBtn.addEventListener("click", createSnapshot);
+    els.emptyCreateBtn.addEventListener("click", createSnapshot);
+    els.rescanBtn.addEventListener("click", refreshInstall);
+    els.restoreBtn.addEventListener("click", openRestoreModal);
+    els.includeHardware.addEventListener("change", loadPlan);
+    els.cancelBtn.addEventListener("click", closeModal);
+    els.confirmBtn.addEventListener("click", confirmRestore);
+    els.usePathBtn.addEventListener("click", useInstallPath);
+    els.lockBtn.addEventListener("click", toggleLock);
+    els.installPath.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        useInstallPath();
+      }
+    });
+    els.modal.addEventListener("click", (event) => {
+      if (event.target === els.modal) closeModal();
+    });
+    els.modal.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeModal();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [els.cancelBtn, els.confirmBtn].filter((button) => !button.disabled);
+      if (!focusables.length) return;
+      const index = focusables.indexOf(document.activeElement);
+      if (event.shiftKey && index <= 0) {
+        event.preventDefault();
+        focusables[focusables.length - 1].focus();
+      } else if (!event.shiftKey && index === focusables.length - 1) {
+        event.preventDefault();
+        focusables[0].focus();
+      }
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    updateControls();
+    await detectInstall();
+    await refreshSnapshots();
+  }
+
+  init();
+})();

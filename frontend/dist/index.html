@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LoadoutVault</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5.2a2.5 2.5 0 015 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <span>LoadoutVault</span>
+      </div>
+      <div class="topbar-right">
+        <span id="installStatus" class="install-status" role="status">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="installText">正在检测客户端</span>
+        </span>
+        <button id="rescanBtn" class="btn btn-quiet" type="button">重新检测</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar" aria-label="快照列表">
+        <div class="sidebar-head">
+          <h1>快照</h1>
+          <button id="newSnapshotBtn" class="btn" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+            新建快照
+          </button>
+        </div>
+        <div id="snapshotList" class="snapshot-list" role="listbox" aria-label="设置快照"></div>
+      </aside>
+
+      <section class="detail" aria-label="快照详情">
+        <div id="detailEmpty" class="empty-state">
+          <h2>还没有快照</h2>
+          <p>把当前游戏内设置存成一份快照。换机、重装或换号后都能还原。</p>
+          <button id="emptyCreateBtn" class="btn btn-primary" type="button">创建第一个快照</button>
+        </div>
+
+        <div id="detailContent" hidden>
+          <div class="detail-head">
+            <div class="detail-title">
+              <h2 id="snapshotTitle">—</h2>
+              <p id="snapshotMeta" class="meta"></p>
+            </div>
+            <div class="detail-actions">
+              <label class="check">
+                <input id="includeHardware" type="checkbox">
+                <span>同时迁移画面设置</span>
+              </label>
+              <button id="restoreBtn" class="btn btn-primary" type="button">还原到本机</button>
+            </div>
+          </div>
+
+          <p class="hint">分辨率、窗口模式、帧率上限与画质默认保留本机</p>
+          <p id="versionNote" class="hint"></p>
+          <p class="lock-line">
+            <span id="lockText"></span>
+            <span class="sep" aria-hidden="true">·</span>
+            <button id="lockBtn" class="link-btn" type="button">锁定设置</button>
+          </p>
+          <p id="planStatus" class="status-line" role="status"></p>
+
+          <div id="summary" class="summary" hidden>
+            <div class="summary-item">
+              <span id="sumWrites" class="num">0</span>
+              <span class="label">将写入</span>
+            </div>
+            <div class="summary-item">
+              <span id="sumKept" class="num">0</span>
+              <span class="label">保留本机</span>
+            </div>
+            <div class="summary-item">
+              <span id="sumSkipped" class="num">0</span>
+              <span class="label">跳过</span>
+            </div>
+          </div>
+
+          <div id="diff" class="diff"></div>
+        </div>
+
+        <div id="installPrompt" class="install-prompt" hidden>
+          <h2>未找到国服客户端</h2>
+          <p>选择英雄联盟安装目录（包含 <span class="mono">Game/Config</span> 的那一层）。</p>
+          <div class="path-row">
+            <input id="installPath" type="text" placeholder="D:\WeGameApps\英雄联盟（含经典模式）" spellcheck="false" autocomplete="off">
+            <button id="usePathBtn" class="btn" type="button">使用此路径</button>
+          </div>
+          <p id="installError" class="form-error" role="alert"></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span>非官方项目 · 只读检测，写入前备份 · 客户端关闭时才能还原</span>
+      <span id="lastAction" class="last-action"></span>
+    </footer>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalBody">
+      <h2 id="modalTitle">还原这份快照？</h2>
+      <p id="modalBody"></p>
+      <p id="modalNote" class="modal-note">写入前会自动备份当前设置。客户端必须已关闭。</p>
+      <div class="modal-actions">
+        <button id="cancelBtn" class="btn" type="button">取消</button>
+        <button id="confirmBtn" class="btn btn-primary" type="button">写入并备份</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

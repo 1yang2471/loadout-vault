@@ -41,6 +41,15 @@ type Snapshot struct {
 	Files    map[string][]byte
 }
 
+// FileSet returns the snapshot's settings as a merge input.
+func (s *Snapshot) FileSet() FileSet {
+	return FileSet{
+		GameCFG:   s.Files[FileGameCFG],
+		InputINI:  s.Files[FileInputINI],
+		Persisted: s.Files[FilePersisted],
+	}
+}
+
 // CreateSnapshot reads the core settings files from configDir.
 // LeagueClientSettings.yaml is deliberately never captured: it contains an
 // accountId and is not a portable setting.
