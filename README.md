@@ -83,6 +83,12 @@ go generate ./...
 # Wails runtime exits immediately)
 go build -tags "desktop,production" -ldflags "-H windowsgui" -o LoadoutVault.exe .
 
+# Windows installer (requires Inno Setup 6)
+iscc build/windows/LoadoutVault.iss
+
+# portable zip
+# zip LoadoutVault.exe, docs/使用说明.txt, README.md and LICENSE together
+
 # CLI
 go run ./cmd/lvault detect
 ```
