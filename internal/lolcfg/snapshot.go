@@ -168,20 +168,19 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 		if zf.UncompressedSize64 > maxSnapshotBytes {
 			return nil, fmt.Errorf("snapshot file %q is too large", zf.Name)
 		}
-		total += int64(zf.UncompressedSize64)
-		if total > maxSnapshotBytes {
-			return nil, fmt.Errorf("snapshot is too large")
-		}
 		name := filepath.ToSlash(zf.Name)
 		if name == "manifest.json" {
 			rc, err := zf.Open()
 			if err != nil {
 				return nil, err
 			}
-			raw, err := io.ReadAll(rc)
+			raw, err := io.ReadAll(io.LimitReader(rc, maxSnapshotBytes+1))
 			rc.Close()
 			if err != nil {
 				return nil, err
+			}
+			if int64(len(raw)) > maxSnapshotBytes {
+				return nil, fmt.Errorf("snapshot manifest is too large")
 			}
 			if err := json.Unmarshal(raw, &manifest); err != nil {
 				return nil, fmt.Errorf("manifest: %w", err)
@@ -199,10 +198,17 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 		if err != nil {
 			return nil, err
 		}
-		data, err := io.ReadAll(rc)
+		data, err := io.ReadAll(io.LimitReader(rc, maxSnapshotBytes+1))
 		rc.Close()
 		if err != nil {
 			return nil, err
+		}
+		if int64(len(data)) > maxSnapshotBytes {
+			return nil, fmt.Errorf("snapshot file %q is too large", name)
+		}
+		total += int64(len(data))
+		if total > maxSnapshotBytes {
+			return nil, fmt.Errorf("snapshot is too large")
 		}
 		files[name] = data
 	}

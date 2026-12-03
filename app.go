@@ -130,8 +130,7 @@ func (a *App) CurrentAccount() (AccountInfo, error) {
 }
 
 // ClientRunning reports whether the League client is running. Applying while
-// running is allowed, but forces the read-only lock and takes effect on the
-// next match/reconnect.
+// running is allowed and takes effect on the next restart/match.
 func (a *App) ClientRunning() bool {
 	_, running := winproc.Running()
 	return running
