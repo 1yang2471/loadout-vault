@@ -2,6 +2,7 @@
 loadout-backups/
 *.exe
 *.lvs
+!site/files/*.lvs
 rsrc_windows_*.syso
 .idea/
 .vscode/

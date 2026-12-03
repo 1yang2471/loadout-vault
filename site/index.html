@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LoadoutVault 设置库</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="var(--accent)"/>
+        <path d="M9.5 16.5l4.3 4.3 8.7-9.2" fill="none" stroke="var(--bg)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-name">LoadoutVault</span>
+      <span class="brand-sub">设置库</span>
+    </div>
+    <div class="top-actions">
+      <span class="soon">上传功能接入中</span>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <h1>别人的设置，直接拿来用。</h1>
+      <p>按区服、位置、分辨率筛选，下载 .lvs 快照，在客户端里导入即可。</p>
+      <p class="notice">当前展示示例配置；上传功能接入后显示真实玩家配置。</p>
+    </section>
+
+    <section class="filters" aria-label="筛选">
+      <input id="search" class="search" type="search" placeholder="搜索标题、位置或分辨率" autocomplete="off" spellcheck="false">
+      <label class="select-wrap">
+        <span>区服</span>
+        <select id="region"></select>
+      </label>
+      <label class="select-wrap">
+        <span>位置</span>
+        <select id="role"></select>
+      </label>
+      <label class="select-wrap">
+        <span>分辨率</span>
+        <select id="resolution"></select>
+      </label>
+    </section>
+
+    <div id="count" class="count" role="status"></div>
+    <section id="grid" class="grid" aria-label="配置列表"></section>
+    <p id="empty" class="empty" hidden>没有匹配的配置。</p>
+  </main>
+
+  <footer class="footer">
+    <span>非官方项目，与 Riot Games 无关。快照下载后可在 LoadoutVault 客户端「导入快照」。</span>
+    <span id="updated" class="updated"></span>
+  </footer>
+
+  <div id="detail" class="modal" hidden>
+    <div class="panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <button id="closeBtn" class="close" type="button" aria-label="关闭">×</button>
+      <div class="detail-head">
+        <div>
+          <h2 id="detailTitle"></h2>
+          <p id="detailMeta" class="detail-meta"></p>
+        </div>
+        <a id="downloadBtn" class="btn btn-primary" href="#" download>下载 .lvs</a>
+      </div>
+      <div id="summaryGrid" class="summary-grid"></div>
+      <details class="full-settings">
+        <summary>完整设置</summary>
+        <div id="settingsBody"></div>
+      </details>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

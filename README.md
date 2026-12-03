@@ -17,6 +17,16 @@ same machine — without touching the game process, memory, or match state.
 Requires Windows 10/11 x64 and the Microsoft Edge WebView2 runtime (preinstalled on
 Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
 
+## Setting gallery
+
+A static gallery lives in `site/` (sample data until uploads are wired). Preview it
+locally:
+
+```bash
+python -m http.server --directory site
+# open http://127.0.0.1:8787
+```
+
 ## What it does
 
 - **Snapshot** `game.cfg`, `input.ini`, and `PersistedSettings.json` into one portable file.

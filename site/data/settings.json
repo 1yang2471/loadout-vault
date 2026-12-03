@@ -1,0 +1,117 @@
+{
+  "updatedAt": "2026-12-04",
+  "sample": true,
+  "profiles": [
+    {
+      "id": "mid-55",
+      "title": "稳健中单 · 55 鼠标",
+      "region": "国服",
+      "role": "中单",
+      "cfgVersion": "16.23.843",
+      "resolution": "1920x1080",
+      "screenSize": "24 英寸",
+      "dpi": 1600,
+      "summary": {
+        "mouseSpeed": 55,
+        "cameraSpeed": 50,
+        "keyboardCamera": 0,
+        "attackMove": "左键"
+      },
+      "settings": {
+        "Game.cfg": {
+          "General": {
+            "GameMouseSpeed": "11",
+            "SystemMouseSpeed": "0",
+            "CameraZoomOnMouseScroll": "1",
+            "EnableLeftMouseButtonAttackMove": "1",
+            "DynamicCameraSpeed": "0.5000"
+          },
+          "HUD": {
+            "MapScrollSpeed": "0.5000",
+            "KeyboardScrollSpeed": "0.0000"
+          }
+        },
+        "Input.ini": {
+          "GameEvents": {
+            "evtSysMenu": "[Esc]"
+          }
+        }
+      },
+      "file": "files/mid-55.lvs"
+    },
+    {
+      "id": "adc-45",
+      "title": "高分辨率 ADC · 45 鼠标",
+      "region": "韩服",
+      "role": "ADC",
+      "cfgVersion": "16.23.843",
+      "resolution": "2560x1440",
+      "screenSize": "27 英寸",
+      "dpi": 800,
+      "summary": {
+        "mouseSpeed": 45,
+        "cameraSpeed": 55,
+        "keyboardCamera": 10,
+        "attackMove": "右键"
+      },
+      "settings": {
+        "Game.cfg": {
+          "General": {
+            "GameMouseSpeed": "9",
+            "SystemMouseSpeed": "0",
+            "CameraZoomOnMouseScroll": "1",
+            "EnableLeftMouseButtonAttackMove": "0",
+            "DynamicCameraSpeed": "0.5000"
+          },
+          "HUD": {
+            "MapScrollSpeed": "0.5500",
+            "KeyboardScrollSpeed": "0.1000"
+          }
+        },
+        "Input.ini": {
+          "GameEvents": {
+            "evtSysMenu": "[Esc]"
+          }
+        }
+      },
+      "file": "files/adc-45.lvs"
+    },
+    {
+      "id": "jg-40",
+      "title": "低敏打野 · 40 鼠标",
+      "region": "台服",
+      "role": "打野",
+      "cfgVersion": "16.23.843",
+      "resolution": "1920x1080",
+      "screenSize": "24.5 英寸",
+      "dpi": 1200,
+      "summary": {
+        "mouseSpeed": 40,
+        "cameraSpeed": 45,
+        "keyboardCamera": 0,
+        "attackMove": "左键"
+      },
+      "settings": {
+        "Game.cfg": {
+          "General": {
+            "GameMouseSpeed": "8",
+            "SystemMouseSpeed": "0",
+            "CameraZoomOnMouseScroll": "1",
+            "EnableLeftMouseButtonAttackMove": "1",
+            "DynamicCameraSpeed": "0.5000"
+          },
+          "HUD": {
+            "MapScrollSpeed": "0.4500",
+            "KeyboardScrollSpeed": "0.0000"
+          }
+        },
+        "Input.ini": {
+          "GameEvents": {
+            "evtSysMenu": "[Esc]"
+          }
+        }
+      },
+      "file": "files/jg-40.lvs"
+    }
+  ]
+}
