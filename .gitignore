@@ -1,6 +1,7 @@
 /dist/
 loadout-backups/
 *.exe
+*.exe~
 *.lvs
 !site/files/*.lvs
 rsrc_windows_*.syso
