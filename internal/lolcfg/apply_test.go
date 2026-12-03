@@ -1,0 +1,112 @@
+package lolcfg
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func readFileSet(t *testing.T, dir string) FileSet {
+	t.Helper()
+	read := func(name string) []byte {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	return FileSet{GameCFG: read(FileGameCFG), InputINI: read(FileInputINI), Persisted: read(FilePersisted)}
+}
+
+func TestApplyPlanWritesBacksUpAndPreservesLock(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(targetGameCFG))
+	writeTestFile(t, dir, FileInputINI, []byte("[GameEvents]\nevtSysMenu=[Esc]\n"))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+	gamePath := filepath.Join(dir, FileGameCFG)
+	if err := os.Chmod(gamePath, 0o444); err != nil {
+		t.Fatal(err)
+	}
+
+	source := FileSet{
+		GameCFG:   []byte(sourceGameCFG),
+		InputINI:  []byte("[GameEvents]\nevtSysMenu=[F1]\nevtUseItem7=[b]\n"),
+		Persisted: []byte(sourcePersisted),
+	}
+	plan, err := BuildPlan(source, readFileSet(t, dir), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(t.TempDir(), "backup")
+	if _, err := ApplyPlan(plan, dir, ApplyOptions{BackupDir: backup}); err != nil {
+		t.Fatalf("ApplyPlan: %v", err)
+	}
+
+	got, err := os.ReadFile(gamePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ini, _ := ParseINI(got)
+	if v, _ := ini.Get("General", "GameMouseSpeed"); v != "7" {
+		t.Fatalf("GameMouseSpeed = %q; want 7", v)
+	}
+	if v, _ := ini.Get("General", "Height"); v != "1080" {
+		t.Fatalf("Height = %q; want target 1080", v)
+	}
+	if v, _ := ini.Get("General", "CfgVersion"); v != "16.23.840.6595" {
+		t.Fatalf("CfgVersion = %q; want target version", v)
+	}
+	if info, err := os.Stat(gamePath); err != nil || info.Mode().Perm()&0o200 != 0 {
+		t.Fatalf("read-only lock was not preserved: mode=%v err=%v", info.Mode(), err)
+	}
+
+	backupData, err := os.ReadFile(filepath.Join(backup, FileGameCFG))
+	if err != nil {
+		t.Fatalf("backup missing: %v", err)
+	}
+	if !bytes.Equal(backupData, []byte(targetGameCFG)) {
+		t.Fatal("backup does not contain the original file")
+	}
+
+	persistedData, err := os.ReadFile(filepath.Join(dir, FilePersisted))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := ParsePersisted(persistedData)
+	if v, _ := p.Get("Input.ini", "GameEvents", "evtUseItem7"); v != "[b]" {
+		t.Fatalf("evtUseItem7 = %q; want [b]", v)
+	}
+	if v, _ := p.Get("Game.cfg", "General", "TargetOnly"); v != "keep" {
+		t.Fatalf("target-only setting was changed: %q", v)
+	}
+}
+
+func TestApplyPlanAbortsWhenGuardFails(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(targetGameCFG))
+	writeTestFile(t, dir, FileInputINI, []byte("[GameEvents]\nevtSysMenu=[Esc]\n"))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+
+	source := FileSet{GameCFG: []byte(sourceGameCFG)}
+	plan, err := BuildPlan(source, readFileSet(t, dir), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(t.TempDir(), "backup")
+	_, err = ApplyPlan(plan, dir, ApplyOptions{
+		BackupDir:    backup,
+		EnsureClosed: func() error { return errors.New("client is running") },
+	})
+	if err == nil {
+		t.Fatal("ApplyPlan ignored a failing guard")
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, FileGameCFG))
+	if !bytes.Equal(got, []byte(targetGameCFG)) {
+		t.Fatal("guard failure still modified the target")
+	}
+	if _, err := os.Stat(backup); !os.IsNotExist(err) {
+		t.Fatal("guard failure still created a backup")
+	}
+}

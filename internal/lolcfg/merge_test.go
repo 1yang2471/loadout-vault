@@ -1,0 +1,134 @@
+package lolcfg
+
+import "testing"
+
+const sourceGameCFG = `[General]
+CfgVersion=16.23.840.6595
+Height=1440
+Width=2560
+WindowMode=1
+GameMouseSpeed=7
+ThemeMusic=1
+`
+const targetGameCFG = `[General]
+CfgVersion=16.23.840.6595
+Height=1080
+Width=1920
+WindowMode=2
+GameMouseSpeed=11
+ThemeMusic=0
+`
+
+const sourcePersisted = `{
+    "description": "generated",
+    "files": [
+        {"name": "Game.cfg", "sections": [
+            {"name": "General", "settings": [
+                {"name": "GameMouseSpeed", "value": "7"},
+                {"name": "NewKey", "value": "1"}
+            ]}
+        ]},
+        {"name": "Input.ini", "sections": [
+            {"name": "GameEvents", "settings": [
+                {"name": "evtSysMenu", "value": "[F1]"},
+                {"name": "evtUseItem7", "value": "[b]"}
+            ]}
+        ]}
+    ]
+}`
+const targetPersisted = `{
+    "description": "generated",
+    "files": [
+        {"name": "Game.cfg", "sections": [
+            {"name": "General", "settings": [
+                {"name": "GameMouseSpeed", "value": "11"},
+                {"name": "TargetOnly", "value": "keep"}
+            ]}
+        ]},
+        {"name": "Input.ini", "sections": [
+            {"name": "GameEvents", "settings": [
+                {"name": "evtSysMenu", "value": "[Esc]"}
+            ]}
+        ]}
+    ]
+}`
+
+func TestBuildPlanClassifiesChanges(t *testing.T) {
+	source := FileSet{GameCFG: []byte(sourceGameCFG), Persisted: []byte(sourcePersisted)}
+	target := FileSet{GameCFG: []byte(targetGameCFG), Persisted: []byte(targetPersisted)}
+
+	plan, err := BuildPlan(source, target, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+
+	assertChange := func(file, section, key string, want Action, wantNew string) {
+		t.Helper()
+		for _, c := range plan.Changes {
+			if c.File == file && c.Section == section && c.Key == key {
+				if c.Action != want {
+					t.Fatalf("%s/%s/%s action = %s; want %s (reason %q)", file, section, key, c.Action, want, c.Reason)
+				}
+				if wantNew != "" && c.New != wantNew {
+					t.Fatalf("%s/%s/%s new = %q; want %q", file, section, key, c.New, wantNew)
+				}
+				return
+			}
+		}
+		t.Fatalf("no change reported for %s/%s/%s; changes: %+v", file, section, key, plan.Changes)
+	}
+
+	// Hardware-bound keys keep the target machine's values by default.
+	assertChange("game.cfg", "General", "Height", ActionKeepHardware, "1080")
+	assertChange("game.cfg", "General", "WindowMode", ActionKeepHardware, "2")
+	// Portable settings update.
+	assertChange("game.cfg", "General", "GameMouseSpeed", ActionUpdate, "7")
+	assertChange("PersistedSettings.json:Game.cfg", "General", "GameMouseSpeed", ActionUpdate, "7")
+	assertChange("PersistedSettings.json:Input.ini", "GameEvents", "evtSysMenu", ActionUpdate, "[F1]")
+	// Same-version additions are allowed.
+	assertChange("PersistedSettings.json:Game.cfg", "General", "NewKey", ActionAdd, "1")
+	assertChange("PersistedSettings.json:Input.ini", "GameEvents", "evtUseItem7", ActionAdd, "[b]")
+	// The version marker must never travel with a snapshot.
+	assertChange("game.cfg", "General", "CfgVersion", ActionKeepVersion, "16.23.840.6595")
+}
+
+func TestBuildPlanBlocksAdditionsAcrossVersions(t *testing.T) {
+	source := FileSet{GameCFG: []byte(sourceGameCFG), Persisted: []byte(sourcePersisted)}
+	target := FileSet{
+		GameCFG:   []byte("[General]\nCfgVersion=16.22.1\nHeight=1080\nGameMouseSpeed=11\n"),
+		Persisted: []byte(targetPersisted),
+	}
+	plan, err := BuildPlan(source, target, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if plan.AdditionsAllowed {
+		t.Fatal("additions must be blocked when CfgVersion differs")
+	}
+	for _, c := range plan.Changes {
+		if c.Action == ActionAdd {
+			t.Fatalf("unexpected add across versions: %+v", c)
+		}
+		if c.Key == "NewKey" && c.Action != ActionSkipVersion {
+			t.Fatalf("NewKey action = %s; want %s", c.Action, ActionSkipVersion)
+		}
+	}
+}
+
+func TestBuildPlanIncludeHardwareOverridesKeep(t *testing.T) {
+	source := FileSet{GameCFG: []byte(sourceGameCFG)}
+	target := FileSet{GameCFG: []byte(targetGameCFG)}
+	plan, err := BuildPlan(source, target, Options{IncludeHardware: true})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	for _, c := range plan.Changes {
+		if c.Key == "Height" {
+			if c.Action != ActionUpdate || c.New != "1440" {
+				t.Fatalf("Height = %+v; want update to 1440", c)
+			}
+			return
+		}
+	}
+	t.Fatal("no Height change reported")
+}

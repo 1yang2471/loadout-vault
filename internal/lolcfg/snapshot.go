@@ -1,0 +1,204 @@
+package lolcfg
+
+import (
+	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+const snapshotFormatVersion = 1
+
+type SnapshotOptions struct {
+	IncludeItemSets bool
+	IncludeTFT      bool
+}
+
+type FileMeta struct {
+	Name   string `json:"name"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+type Manifest struct {
+	FormatVersion int        `json:"formatVersion"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	Region        string     `json:"region"`
+	CfgVersion    string     `json:"cfgVersion"`
+	Resolution    string     `json:"resolution"`
+	Files         []FileMeta `json:"files"`
+}
+
+type Snapshot struct {
+	Manifest Manifest
+	Files    map[string][]byte
+}
+
+// CreateSnapshot reads the core settings files from configDir.
+// LeagueClientSettings.yaml is deliberately never captured: it contains an
+// accountId and is not a portable setting.
+func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, error) {
+	files := map[string][]byte{}
+	required := []string{FileGameCFG, FilePersisted}
+	for _, name := range required {
+		data, err := os.ReadFile(filepath.Join(configDir, name))
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", name, err)
+		}
+		files[name] = data
+	}
+	optional := []string{FileInputINI}
+	if opts.IncludeItemSets {
+		optional = append(optional, "ItemSets.json")
+	}
+	if opts.IncludeTFT {
+		optional = append(optional, "TFTTeamPlansPreferences.yaml")
+	}
+	for _, name := range optional {
+		data, err := os.ReadFile(filepath.Join(configDir, name))
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, fmt.Errorf("read %s: %w", name, err)
+		}
+		files[name] = data
+	}
+
+	m := Manifest{FormatVersion: snapshotFormatVersion, CreatedAt: time.Now().UTC(), Region: region}
+	if ini, err := ParseINI(files[FileGameCFG]); err == nil {
+		m.CfgVersion, _ = ini.Get("General", "CfgVersion")
+		h, _ := ini.Get("General", "Height")
+		w, _ := ini.Get("General", "Width")
+		if h != "" && w != "" {
+			m.Resolution = w + "x" + h
+		}
+	}
+	for _, name := range sortedFileNames(files) {
+		sum := sha256.Sum256(files[name])
+		m.Files = append(m.Files, FileMeta{Name: name, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(files[name]))})
+	}
+	return &Snapshot{Manifest: m, Files: files}, nil
+}
+
+func (s *Snapshot) Save(path string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	zw := zip.NewWriter(f)
+	mw, err := zw.Create("manifest.json")
+	if err != nil {
+		return err
+	}
+	manifest, err := json.MarshalIndent(s.Manifest, "", "    ")
+	if err != nil {
+		return err
+	}
+	if _, err := mw.Write(append(manifest, '\n')); err != nil {
+		return err
+	}
+	for _, name := range sortedFileNames(s.Files) {
+		w, err := zw.Create(name)
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write(s.Files[name]); err != nil {
+			return err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+func LoadSnapshot(path string) (*Snapshot, error) {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+
+	var manifest Manifest
+	haveManifest := false
+	files := map[string][]byte{}
+	for _, zf := range zr.File {
+		name := filepath.ToSlash(zf.Name)
+		if name == "manifest.json" {
+			rc, err := zf.Open()
+			if err != nil {
+				return nil, err
+			}
+			raw, err := io.ReadAll(rc)
+			rc.Close()
+			if err != nil {
+				return nil, err
+			}
+			if err := json.Unmarshal(raw, &manifest); err != nil {
+				return nil, fmt.Errorf("manifest: %w", err)
+			}
+			haveManifest = true
+			continue
+		}
+		if strings.Contains(name, "..") || strings.HasPrefix(name, "/") {
+			return nil, fmt.Errorf("unsafe path in snapshot: %q", name)
+		}
+		if _, dup := files[name]; dup {
+			return nil, fmt.Errorf("duplicate file in snapshot: %q", name)
+		}
+		rc, err := zf.Open()
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			return nil, err
+		}
+		files[name] = data
+	}
+	if !haveManifest {
+		return nil, fmt.Errorf("snapshot has no manifest.json")
+	}
+	if manifest.FormatVersion != snapshotFormatVersion {
+		return nil, fmt.Errorf("unsupported snapshot format %d (this build reads %d)", manifest.FormatVersion, snapshotFormatVersion)
+	}
+	listed := map[string]bool{}
+	for _, fm := range manifest.Files {
+		data, ok := files[fm.Name]
+		if !ok {
+			return nil, fmt.Errorf("manifest lists missing file %q", fm.Name)
+		}
+		sum := sha256.Sum256(data)
+		if got := hex.EncodeToString(sum[:]); got != fm.SHA256 {
+			return nil, fmt.Errorf("checksum mismatch for %q", fm.Name)
+		}
+		if int64(len(data)) != fm.Size {
+			return nil, fmt.Errorf("size mismatch for %q", fm.Name)
+		}
+		listed[fm.Name] = true
+	}
+	for name := range files {
+		if !listed[name] {
+			return nil, fmt.Errorf("snapshot contains unlisted file %q", name)
+		}
+	}
+	return &Snapshot{Manifest: manifest, Files: files}, nil
+}
+
+func sortedFileNames(files map[string][]byte) []string {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
