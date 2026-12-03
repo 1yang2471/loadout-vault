@@ -14,7 +14,7 @@ var assets embed.FS
 
 const appVersion = "0.1.0"
 
-//go:generate go-winres simply --arch amd64 --icon build/windows/icon.png --manifest gui --product-name LoadoutVault --file-description "LoadoutVault settings snapshot tool" --file-version 0.1.0 --product-version 0.1.0 --copyright MIT --original-filename LoadoutVault.exe --out rsrc
+//go:generate go-winres make --in build/windows/winres.json --arch amd64 --out rsrc
 
 func main() {
 	app := NewApp()

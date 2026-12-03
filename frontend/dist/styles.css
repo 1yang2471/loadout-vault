@@ -62,18 +62,10 @@ body {
   letter-spacing: 0;
 }
 .mark {
-  position: relative;
-  width: 18px;
-  height: 18px;
-  border: 1.5px solid var(--ink);
-  border-radius: 4px;
-}
-.mark::after {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  background: var(--accent);
-  border-radius: 1px;
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
 }
 .topbar-right { display: flex; align-items: center; gap: 12px; }
 .install-status {

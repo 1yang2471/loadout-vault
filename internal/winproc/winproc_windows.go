@@ -6,16 +6,23 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"syscall"
 )
+
+// createNoWindow keeps the console helper from flashing a window in the GUI app.
+const createNoWindow = 0x08000000
 
 // Running reports a running League process, if any.
 func Running() (string, bool) {
+	cmd := exec.Command("tasklist", "/NH")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+	out, err := cmd.Output()
+	if err != nil {
+		return "", false
+	}
+	lower := strings.ToLower(string(out))
 	for _, name := range []string{"LeagueClientUx.exe", "LeagueClient.exe", "League of Legends.exe"} {
-		out, err := exec.Command("tasklist", "/NH", "/FI", "IMAGENAME eq "+name).Output()
-		if err != nil {
-			continue
-		}
-		if strings.Contains(strings.ToLower(string(out)), strings.ToLower(name)) {
+		if strings.Contains(lower, strings.ToLower(name)) {
 			return name, true
 		}
 	}

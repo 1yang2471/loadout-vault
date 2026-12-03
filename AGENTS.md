@@ -25,6 +25,8 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - Riot 政策：非商业、不暗示官方；产品名不使用 Riot 商标；README 必须含 "Riot Games does not endorse or sponsor this project."。
 - 不碰 TP/ACE：不做 LCU 写入（v2 再评估）、不注入、不读内存。
 - Wails 构建必须带 `-tags "desktop,production"`，否则进程立刻退出（实测）；GUI 产物用 `-ldflags "-H windowsgui"`。
+- Wails 窗口图标从资源 ID **3** 读取；`go-winres make` 配 `build/windows/winres.json` 把图标放 `#3`。`simply` 默认写 ID 1，只改文件图标，标题栏仍是默认图标。
+- GUI 里 `exec.Command("tasklist")` 必须设 `SysProcAttr{HideWindow: true, CreationFlags: CREATE_NO_WINDOW}`，否则每次进程检测都会闪一下控制台窗口。
 - 前端无 `window.go` 时自动用 mock 数据，可直接浏览器预览：`python -m http.server --directory frontend/dist`。
 
 ## 结构
