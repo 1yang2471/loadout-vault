@@ -36,8 +36,6 @@
     modalTitle: $("modalTitle"),
     modalBody: $("modalBody"),
     modalNote: $("modalNote"),
-    lockAfterLabel: $("lockAfterLabel"),
-    lockAfter: $("lockAfter"),
     cancelBtn: $("cancelBtn"),
     confirmBtn: $("confirmBtn"),
     nameModal: $("nameModal"),
@@ -132,13 +130,11 @@
       demoInstall.locked = locked;
       return demoInstall;
     },
-    Restore: async (_path, _includeHardware, lockAfter, allowRunning) => {
-      const locked = allowRunning ? true : lockAfter;
-      demoInstall.locked = locked;
+    Restore: async (_path, _includeHardware, _allowRunning) => {
       return {
         written: ["game.cfg", "PersistedSettings.json"],
         backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
-        locked,
+        locked: demoInstall.locked,
       };
     },
   };
@@ -179,8 +175,8 @@
 
   function renderLock(locked) {
     els.lockText.textContent = locked
-      ? "本机账号设置已锁定，游戏不会改写这份配置"
-      : "本机账号设置未锁定，登录时可能被服务端设置覆盖";
+      ? "本机账号设置已锁定，游戏内调整不会保存"
+      : "本机账号设置未锁定，游戏内调整会正常保存";
     els.lockBtn.textContent = locked ? "解锁设置" : "锁定设置";
   }
 
@@ -248,7 +244,6 @@
     els.dupBtn.disabled = busy || !currentPlan;
     els.confirmBtn.disabled = busy;
     els.cancelBtn.disabled = busy;
-    els.lockAfter.disabled = busy;
     els.rescanBtn.disabled = busy;
     els.usePathBtn.disabled = busy;
     els.lockBtn.disabled = busy || !install;
@@ -256,7 +251,6 @@
     els.nameSaveBtn.disabled = busy;
     els.nameCancelBtn.disabled = busy;
     els.nameInput.disabled = busy;
-    els.lockAfter.disabled = busy || clientRunning;
   }
 
   function icon(name) {
@@ -506,7 +500,7 @@
   function renderClientHint() {
     els.clientHint.hidden = !clientRunning;
     if (clientRunning) {
-      els.clientHint.textContent = "客户端正在运行：应用会在下一局或重连后生效，并强制锁定本机账号设置";
+      els.clientHint.textContent = "客户端正在运行：应用后重启客户端生效，之后游戏内调整会正常保存";
     }
   }
 
@@ -634,21 +628,18 @@
     const targetAccount = currentAccount || "未识别到账号";
     let body = `将写入 ${currentPlan.updates + currentPlan.adds} 项，保留本机 ${currentPlan.kept} 项，跳过 ${currentPlan.skipped} 项。`;
     body += clientRunning
-      ? ` 客户端正在运行（${targetAccount}），下一局或重连后生效。`
+      ? ` 客户端正在运行（${targetAccount}），重启客户端后生效。`
       : " 客户端已关闭，写入立即生效。";
     if (currentPlan.snapshot.account && currentAccount && currentPlan.snapshot.account !== currentAccount) {
       body += ` 快照属于 ${currentPlan.snapshot.account}，将复制到 ${currentAccount}。`;
     }
     els.modalBody.textContent = body;
     els.modalNote.textContent = clientRunning
-      ? "运行时应用会强制锁定本机账号设置，否则客户端退出时可能覆盖；若下一局未生效，重启客户端。"
+      ? "写入前会自动备份当前设置。重启客户端后生效；之后游戏内调整会正常保存。"
       : "写入前会自动备份当前设置。";
     els.modalNote.classList.remove("is-error");
     els.modalTitle.textContent = clientRunning ? "应用这份快照？" : "还原这份快照？";
-    els.confirmBtn.textContent = clientRunning ? "应用并锁定" : "写入并备份";
-    els.lockAfterLabel.hidden = clientRunning;
-    els.lockAfter.checked = true;
-    els.lockAfter.disabled = clientRunning;
+    els.confirmBtn.textContent = clientRunning ? "应用设置" : "写入并备份";
     els.modal.hidden = false;
     els.cancelBtn.focus();
   }
@@ -664,8 +655,7 @@
     if (!restoreTarget || busy) return;
     setBusy(true);
     try {
-      const lockAfter = clientRunning ? true : els.lockAfter.checked;
-      const result = await api.Restore(restoreTarget.snapshot.path, els.includeHardware.checked, lockAfter, clientRunning);
+      const result = await api.Restore(restoreTarget.snapshot.path, els.includeHardware.checked, clientRunning);
       els.modal.hidden = true;
       restoreTarget = null;
       if (install) {

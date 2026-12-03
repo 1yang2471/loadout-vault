@@ -242,7 +242,7 @@ func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) 
 	return toPlanInfo(plan, snap, inst, snapshotPath), nil
 }
 
-func (a *App) Restore(snapshotPath string, includeHardware bool, lockAfter bool, allowRunning bool) (RestoreInfo, error) {
+func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bool) (RestoreInfo, error) {
 	plan, _, inst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
 		return RestoreInfo{}, err
@@ -253,9 +253,6 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, lockAfter bool,
 	ensureClosed := a.ensureClosed
 	if allowRunning {
 		ensureClosed = nil
-		// Writing while the client runs is only safe if it cannot rewrite the
-		// file on exit.
-		lockAfter = true
 	}
 	backup := filepath.Join(a.backupsDir(), time.Now().Format("20060102-150405"))
 	result, err := lolcfg.ApplyPlan(plan, inst.ConfigDir, lolcfg.ApplyOptions{
@@ -265,10 +262,11 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, lockAfter bool,
 	if err != nil {
 		return RestoreInfo{}, err
 	}
-	if err := lolcfg.SetLocked(inst.ConfigDir, lockAfter); err != nil {
-		return RestoreInfo{Written: result.Written, BackupDir: backup}, fmt.Errorf("设置已写入，但切换锁定状态失败：%w", err)
+	locked, err := lolcfg.IsLocked(inst.ConfigDir)
+	if err != nil {
+		return RestoreInfo{Written: result.Written, BackupDir: backup}, fmt.Errorf("设置已写入，但读取锁定状态失败：%w", err)
 	}
-	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: lockAfter}, nil
+	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked}, nil
 }
 
 func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan, *lolcfg.Snapshot, InstallInfo, error) {

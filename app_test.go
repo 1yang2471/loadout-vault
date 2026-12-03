@@ -142,21 +142,26 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	}
 
 	app.ensureClosed = func() error { return errors.New("client running") }
-	if _, err := app.Restore(snap.Path, false, true, false); err == nil {
+	if _, err := app.Restore(snap.Path, false, false); err == nil {
 		t.Fatal("Restore ignored the client-running guard")
 	}
-	result, err := app.Restore(snap.Path, false, false, true)
+	result, err := app.Restore(snap.Path, false, true)
 	if err != nil {
 		t.Fatalf("Restore allowRunning: %v", err)
 	}
-	if len(result.Written) == 0 || !result.Locked {
-		t.Fatalf("restore result = %+v; allowRunning must force the lock", result)
+	if len(result.Written) == 0 || result.Locked {
+		t.Fatalf("restore result = %+v; allowRunning must not lock", result)
 	}
-	locked, err := lolcfg.IsLocked(cfg)
-	if err != nil || !locked {
-		t.Fatalf("after restore locked=%v err=%v", locked, err)
+	if locked, err := lolcfg.IsLocked(cfg); err != nil || locked {
+		t.Fatalf("after restore locked=%v err=%v; want unlocked", locked, err)
 	}
 	app.ensureClosed = nil
+	if _, err := app.SetLocked(true); err != nil {
+		t.Fatalf("SetLocked(true): %v", err)
+	}
+	if locked, _ := lolcfg.IsLocked(cfg); !locked {
+		t.Fatal("SetLocked(true) did not lock")
+	}
 	if _, err := app.SetLocked(false); err != nil {
 		t.Fatalf("SetLocked(false): %v", err)
 	}

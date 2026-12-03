@@ -15,19 +15,20 @@ same machine — without touching the game process, memory, or match state.
 - **Preview** a key-level diff before restoring: what will be written, what is skipped,
   and which hardware-bound settings (resolution, window mode, vsync, frame cap) stay
   with the target machine.
-- **Restore safely**: automatic backup, atomic write, and read-only lock handling.
+- **Restore safely**: automatic backup and atomic write.
 - **Account detection**: reads the logged-in Riot account from the local Riot Client
   API (read-only) and uses it as the default snapshot name.
-- **Lock the local account settings**: keep `PersistedSettings.json` read-only so the
-  game cannot replace a restored configuration on the next login. The restore dialog
-  can set this in the same step.
+- **Optional lock**: make `PersistedSettings.json` read-only only if you want every
+  account on this PC to share one configuration. Off by default, so in-game changes
+  keep saving normally.
 - **Named snapshots**: rename or duplicate a snapshot to keep variants for different
   accounts; switching is selecting a snapshot and restoring it.
 - **Profiles** (next): automatic switching when the logged-in account changes.
 
 ## Safety model
 
-- Only file I/O, and only while the game client is closed.
+- Only file I/O. Writes are allowed while the client runs (the next restart or match
+  picks them up); the client does not hold the settings files open.
 - No process injection, no memory reads, no gameplay automation.
 - Every restore backs up the current files first and reports the exact changes.
 - Hardware-bound keys default to the target machine's values.
@@ -41,8 +42,8 @@ same machine — without touching the game process, memory, or match state.
 - [x] CN install detection and CLI
 - [x] Wails desktop UI
 - [x] Named snapshots, rename/duplicate, manual switching
-- [x] Account detection and optional lock-after-restore
-- [x] Apply while the client is running (forced lock, next match/reconnect)
+- [x] Account detection and optional read-only lock
+- [x] Apply while the client is running (takes effect on restart)
 - [ ] Automatic switching on account login
 
 ## Switching accounts
@@ -50,16 +51,16 @@ same machine — without touching the game process, memory, or match state.
 1. Log in to the target account. Open LoadoutVault; the current account is detected
    and shown in the top bar.
 2. Select the snapshot you want and click `应用到当前账号`.
-3. Keep the forced lock. The file is written and locked immediately; the next match
-   (or a reconnect/restart) uses it.
+3. Restart the client (or wait for the next match/reconnect). The settings are written
+   immediately, with no read-only lock, so you can keep adjusting them in-game and
+   they save normally.
 
-If the client is closed, the button becomes `还原到本机` and writes immediately; the
-lock is optional in that mode.
+If the client is closed, the button becomes `还原到本机` and writes immediately.
 
-The lock is what keeps the restored file from being replaced by the account's cloud
-settings. With the lock on, every account on this PC sees the same configuration;
-unlock it if you want the account's own cloud settings to win. Applying while the
-client is running changes settings for the next match, not the one in progress.
+Tested on the CN client: an unlocked write made while the client was running survived
+a full restart, and the client re-saved it as its own setting. The optional lock in the
+detail view is off by default; turn it on only if you want every account on this PC to
+use the same configuration (in-game changes will not save while it is on).
 
 ## Build
 
