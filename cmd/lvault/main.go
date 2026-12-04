@@ -10,6 +10,7 @@ import (
 
 	"loadout-vault/internal/lolcfg"
 	"loadout-vault/internal/osinput"
+	"loadout-vault/internal/riotclient"
 	"loadout-vault/internal/winproc"
 )
 
@@ -71,7 +72,17 @@ func cmdDetect(args []string) {
 		return
 	}
 	for _, inst := range installs {
-		fmt.Printf("root:   %s\nconfig: %s\nregion: %s\n\n", inst.Root, inst.ConfigDir, inst.Region)
+		fmt.Printf("root:    %s\nconfig:  %s\nregion:  %s（%s）\n", inst.Root, inst.ConfigDir, inst.Region, lolcfg.RegionName(inst.Region))
+		if acct, err := riotclient.CurrentAccount(inst.Root); err == nil {
+			line := "account: " + acct.Name
+			if acct.Platform != "" {
+				line += " · " + riotclient.PlatformName(acct.Platform) + "（" + acct.Platform + "）"
+			}
+			fmt.Println(line)
+		} else {
+			fmt.Printf("account: 读不到（%v）\n", err)
+		}
+		fmt.Println()
 	}
 }
 
