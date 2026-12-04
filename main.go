@@ -13,7 +13,7 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-const appVersion = "0.1.2"
+const appVersion = "0.2.0"
 
 //go:generate go-winres make --in build/windows/winres.json --arch amd64 --out rsrc
 
