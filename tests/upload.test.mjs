@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 import { parseAndSanitize, parseSettingsFiles } from "../functions/snapshot.js";
-import { buildMetadata, onRequestPost } from "../functions/api/upload.js";
+import { buildMetadata, onRequestPost, readBodyCapped, snapshotId } from "../functions/api/upload.js";
 import { readZip, writeZip } from "../functions/zip.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -38,6 +38,27 @@ test("a __proto__ INI section cannot pollute Object.prototype", async () => {
   const settings = parseSettingsFiles(result.files);
   assert.equal(settings["game.cfg"].General.GameMouseSpeed, "11");
   assert.equal(settings["game.cfg"]["__proto__"].pollutedByIni, "yes");
+});
+
+test("an empty game.cfg is rejected before storage", async () => {
+  const { files, manifest } = await sample();
+  await replaceEntry(files, manifest, "game.cfg", new TextEncoder().encode("   \n"));
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  await assert.rejects(() => parseAndSanitize(writeZip(files)), /game\.cfg/);
+});
+
+test("a game.cfg without a section is rejected", async () => {
+  const { files, manifest } = await sample();
+  await replaceEntry(files, manifest, "game.cfg", new TextEncoder().encode("GameMouseSpeed=11\n"));
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  await assert.rejects(() => parseAndSanitize(writeZip(files)), /section/);
+});
+
+test("PersistedSettings must be a JSON object", async () => {
+  const { files, manifest } = await sample();
+  await replaceEntry(files, manifest, "PersistedSettings.json", new TextEncoder().encode("[]"));
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  await assert.rejects(() => parseAndSanitize(writeZip(files)), /PersistedSettings/);
 });
 
 test("repeated manifest entries are rejected before hashing", async () => {
@@ -101,6 +122,128 @@ test("upload rejects an oversized Content-Length before parsing the form", async
   assert.equal(response.status, 413);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.match((await response.json()).error, /24MB/);
+  assert.equal(parsed, false);
+});
+
+test("upload ids sort newest-first and stay ahead of legacy keys", () => {
+  const older = snapshotId(Date.parse("2026-12-05T00:00:00.000Z"));
+  const newer = snapshotId(Date.parse("2026-12-05T00:01:00.000Z"));
+  const shape = /^0[a-z0-9]{11}-[a-z0-9]{8}$/;
+  assert.match(older, shape);
+  assert.match(newer, shape);
+  assert.ok(newer < older, "ascending key order lists the newer snapshot first");
+  assert.ok(`snapshots/${newer}.lvs` < `snapshots/${older}.lvs`);
+  assert.ok(`snapshots/${newer}.lvs` < "snapshots/m5k2p1qz-a1b2c3d4.lvs", "legacy m... keys sort last");
+  // The download/settings route check must keep accepting the new ids.
+  assert.match(newer, /^[a-z0-9-]+$/i);
+});
+
+test("a new upload stores the id-shaped key and returns the same id", async () => {
+  const stored = [];
+  const response = await onRequestPost({
+    env: {
+      SNAPSHOTS: {
+        put: async (key, value, options) => { stored.push({ key, value, options }); },
+      },
+    },
+    request: {
+      headers: new Headers(),
+      formData: async () => uploadForm(await sampleFile(), ""),
+    },
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.match(data.id, /^0[a-z0-9]{11}-[a-z0-9]{8}$/);
+  assert.ok(data.id.startsWith("0"));
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].key, `snapshots/${data.id}.lvs`);
+  assert.ok(stored[0].key.startsWith("snapshots/0"));
+});
+
+test("a chunked upload without Content-Length is cut off at the cap", async () => {
+  const chunk = new Uint8Array(1024 * 1024);
+  let pulled = 0;
+  let cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      pulled += 1;
+      // Stop on its own after 30MB so a broken cap cannot hang the test.
+      if (pulled > 30) controller.close();
+      else controller.enqueue(chunk);
+    },
+    cancel() { cancelled = true; },
+  });
+  let parsed = false;
+  const response = await onRequestPost({
+    env: { SNAPSHOTS: { put: async () => {} } },
+    request: {
+      headers: new Headers({ "Content-Type": "multipart/form-data; boundary=x" }),
+      body,
+      formData: async () => {
+        parsed = true;
+        throw new Error("formData must not run");
+      },
+    },
+  });
+  assert.equal(response.status, 413);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.match((await response.json()).error, /24MB/);
+  assert.equal(parsed, false);
+  assert.equal(cancelled, true, "the over-cap stream is cancelled, not drained");
+  assert.ok(pulled < 30, `stopped after ${pulled} MB`);
+});
+
+test("a small chunked upload without Content-Length still parses", async () => {
+  const raw = new Uint8Array(await readFile(samplePath("mid-55")));
+  const form = new FormData();
+  form.set("file", new Blob([raw]), "snap.lvs");
+  const built = new Response(form);
+  assert.equal(built.headers.get("content-length"), null, "the fixture has no Content-Length");
+
+  const stored = [];
+  const response = await onRequestPost({
+    env: {
+      SNAPSHOTS: {
+        put: async (key, value, options) => { stored.push({ key, value, options }); },
+      },
+    },
+    request: {
+      headers: new Headers({ "Content-Type": built.headers.get("Content-Type") }),
+      body: built.body,
+      formData: async () => { throw new Error("formData must not run"); },
+    },
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].key, `snapshots/${data.id}.lvs`);
+  assert.ok(stored[0].key.startsWith("snapshots/0"));
+});
+
+test("readBodyCapped leaves fake requests without a body on formData", async () => {
+  let parsed = false;
+  const result = await readBodyCapped({
+    headers: new Headers(),
+    formData: async () => {
+      parsed = true;
+      return uploadForm(await sampleFile(), "");
+    },
+  }, 1024);
+  assert.equal(parsed, true);
+  assert.equal((await result.form.get("file")).name, "snap.lvs");
+});
+
+test("readBodyCapped rejects an oversized Content-Length without reading the body", async () => {
+  let parsed = false;
+  const result = await readBodyCapped({
+    headers: new Headers({ "Content-Length": String(25 * 1024 * 1024) }),
+    body: new Response(new Uint8Array(1)).body,
+    formData: async () => {
+      parsed = true;
+      throw new Error("formData must not run");
+    },
+  }, 24 * 1024 * 1024);
+  assert.equal(result.tooLarge, true);
   assert.equal(parsed, false);
 });
 
