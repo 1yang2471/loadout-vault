@@ -1,12 +1,14 @@
 // POST /api/upload — validate, sanitize and store an uploaded .lvs snapshot.
 //
 // The stored copy is the sanitized one: only the three core files, account
-// identity stripped. Gallery metadata goes into R2 custom metadata so listing
-// never has to unzip anything.
+// identity stripped. Gallery metadata goes into KV metadata so listing never
+// has to unzip anything.
 
 import { parseAndSanitize } from "../snapshot.js";
 
-const MAX_UPLOAD = 32 * 1024 * 1024;
+// KV caps one value at 25 MiB, and the sanitized archive stores files
+// uncompressed, so keep a little headroom below that.
+const MAX_UPLOAD = 24 * 1024 * 1024;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -16,8 +18,8 @@ function json(body, status = 200) {
 }
 
 export async function onRequestPost(context) {
-  const bucket = context.env.SNAPSHOTS;
-  if (!bucket) return json({ error: "服务端未配置存储（缺少 R2 绑定 SNAPSHOTS）" }, 500);
+  const store = context.env.SNAPSHOTS;
+  if (!store) return json({ error: "服务端未配置存储（缺少 KV 绑定 SNAPSHOTS）" }, 500);
 
   let form;
   try {
@@ -28,7 +30,7 @@ export async function onRequestPost(context) {
   const file = form.get("file");
   if (!file || typeof file === "string") return json({ error: "请选择 .lvs 快照文件" }, 400);
   if (!file.name.toLowerCase().endsWith(".lvs")) return json({ error: "只接受 .lvs 快照文件" }, 400);
-  if (file.size > MAX_UPLOAD) return json({ error: "文件超过 32MB" }, 413);
+  if (file.size > MAX_UPLOAD) return json({ error: "文件超过 24MB" }, 413);
 
   let result;
   try {
@@ -36,11 +38,14 @@ export async function onRequestPost(context) {
   } catch (err) {
     return json({ error: (err && err.message) || String(err) }, 400);
   }
+  // The archive is written uncompressed, so the stored size is the sum of the
+  // three core files and can exceed the upload size.
+  if (result.bytes.length > MAX_UPLOAD) return json({ error: "清洗后的快照超过 24MB" }, 413);
 
   const id = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
   try {
-    await bucket.put(`snapshots/${id}.lvs`, result.bytes, {
-      customMetadata: {
+    await store.put(`snapshots/${id}.lvs`, result.bytes, {
+      metadata: {
         name: result.profile.title,
         region: result.profile.region,
         role: result.profile.role,

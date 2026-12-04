@@ -7,3 +7,4 @@ loadout-backups/
 rsrc_windows_*.syso
 .idea/
 .vscode/
+.wrangler/

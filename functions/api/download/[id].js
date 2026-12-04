@@ -5,16 +5,16 @@ export async function onRequestGet(context) {
   if (!id || !/^[a-z0-9-]+$/i.test(id)) {
     return new Response("无效的快照 ID", { status: 400 });
   }
-  const bucket = context.env.SNAPSHOTS;
-  if (!bucket) return new Response("服务端未配置存储", { status: 500 });
+  const store = context.env.SNAPSHOTS;
+  if (!store) return new Response("服务端未配置存储", { status: 500 });
 
-  const obj = await bucket.get(`snapshots/${id}.lvs`);
-  if (!obj) return new Response("快照不存在", { status: 404 });
+  const bytes = await store.get(`snapshots/${id}.lvs`, "arrayBuffer");
+  if (!bytes) return new Response("快照不存在", { status: 404 });
 
   const headers = new Headers();
   headers.set("Content-Type", "application/zip");
   headers.set("Content-Disposition", `attachment; filename="loadout-${id}.lvs"`);
   headers.set("Cache-Control", "public, max-age=3600");
   headers.set("X-Content-Type-Options", "nosniff");
-  return new Response(obj.body, { headers });
+  return new Response(new Uint8Array(bytes), { headers });
 }

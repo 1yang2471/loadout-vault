@@ -18,9 +18,10 @@
 ### 网站（0.1.0 发布后追加）
 
 - 设置库支持上传与下载：上传的 `.lvs` 先经服务端校验（ZIP 结构、SHA-256、核心文件），
-  再剥离账号信息、只保留三个核心设置文件后存入 Cloudflare R2。
+  再剥离账号信息、只保留三个核心设置文件后存入 Cloudflare Workers KV。
 - 画廊合并内置示例与用户上传的配置，支持按区服、位置、分辨率、关键词筛选。
-- 部署方式见 `docs/站点部署.md`（Cloudflare Pages + R2，免费额度可用）。
+- 线上地址 https://loadout-vault.pages.dev（Cloudflare Pages + Workers KV）。
+- 部署方式见 `docs/站点部署.md`（Cloudflare Pages + Workers KV，免费额度可用，无需绑定银行卡）。
 
 ### 已知限制
 
