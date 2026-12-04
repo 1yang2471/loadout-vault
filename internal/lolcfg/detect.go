@@ -12,6 +12,16 @@ type Install struct {
 	Region    string
 }
 
+// layouts lists the client families this tool understands, in match order: the
+// config directory sits below the install root at these segments.
+var layouts = []struct {
+	region string
+	path   []string
+}{
+	{"TENCENT", []string{"Game", "Config"}}, // 国服 / WeGame
+	{"RIOT", []string{"Config"}},            // 国际服 / Riot Client
+}
+
 // DetectInstalls looks at known CN client locations. extra paths are treated
 // like additional candidates (either an install root or a parent directory).
 func DetectInstalls(extra ...string) ([]Install, error) {
@@ -59,11 +69,57 @@ func detectInstalls(candidates []string, extra ...string) ([]Install, error) {
 }
 
 func installAt(root string) (Install, bool) {
-	cfg := filepath.Join(root, "Game", "Config")
-	if _, err := os.Stat(filepath.Join(cfg, FileGameCFG)); err != nil {
+	for _, layout := range layouts {
+		cfg := filepath.Join(append([]string{root}, layout.path...)...)
+		if _, err := os.Stat(filepath.Join(cfg, FileGameCFG)); err != nil {
+			continue
+		}
+		return Install{Root: root, ConfigDir: cfg, Region: layout.region}, true
+	}
+	return Install{}, false
+}
+
+// RegionOf names the client family that owns an already resolved config
+// directory. It is the single place the CN/Riot layout rule lives.
+func RegionOf(configDir string) string {
+	if strings.EqualFold(filepath.Base(filepath.Dir(filepath.Clean(configDir))), "Game") {
+		return "TENCENT"
+	}
+	return "RIOT"
+}
+
+// ResolveConfigDir accepts either a config directory or an install root of any
+// known layout and returns the directory that holds game.cfg.
+func ResolveConfigDir(path string) (string, bool) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	candidates := []string{abs}
+	for _, layout := range layouts {
+		candidates = append(candidates, filepath.Join(append([]string{abs}, layout.path...)...))
+	}
+	for _, cfg := range candidates {
+		if info, err := os.Stat(filepath.Join(cfg, FileGameCFG)); err == nil && info.Mode().IsRegular() {
+			return cfg, true
+		}
+	}
+	return "", false
+}
+
+// InstallForConfigDir resolves an already chosen config directory into an
+// install, deriving the root and region from the layout.
+func InstallForConfigDir(configDir string) (Install, bool) {
+	info, err := os.Stat(filepath.Join(configDir, FileGameCFG))
+	if err != nil || !info.Mode().IsRegular() {
 		return Install{}, false
 	}
-	return Install{Root: root, ConfigDir: cfg, Region: "TENCENT"}, true
+	region := RegionOf(configDir)
+	root := filepath.Dir(configDir)
+	if region == "TENCENT" {
+		root = filepath.Dir(root)
+	}
+	return Install{Root: root, ConfigDir: configDir, Region: region}, true
 }
 
 func defaultCandidates() []string {
@@ -73,11 +129,14 @@ func defaultCandidates() []string {
 	}
 	for _, drive := range []string{"C:", "D:", "E:", "F:"} {
 		out = append(out, filepath.Join(drive+`\`, "WeGameApps"))
+		out = append(out, filepath.Join(drive+`\`, "Riot Games", "League of Legends"))
 	}
 	out = append(out,
 		`C:\Program Files (x86)\英雄联盟`,
 		`C:\Program Files\英雄联盟`,
 		`C:\英雄联盟`,
+		`C:\Program Files\Riot Games\League of Legends`,
+		`C:\Program Files (x86)\Riot Games\League of Legends`,
 	)
 	return out
 }

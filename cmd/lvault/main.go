@@ -54,7 +54,11 @@ func cmdDetect(args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		installs = []lolcfg.Install{{Root: filepath.Dir(filepath.Dir(cfg)), ConfigDir: cfg, Region: "TENCENT"}}
+		inst, ok := lolcfg.InstallForConfigDir(cfg)
+		if !ok {
+			fatal(fmt.Errorf("not a League config directory: %s", cfg))
+		}
+		installs = []lolcfg.Install{inst}
 	} else {
 		installs, err = lolcfg.DetectInstalls()
 		if err != nil {
@@ -62,7 +66,7 @@ func cmdDetect(args []string) {
 		}
 	}
 	if len(installs) == 0 {
-		fmt.Println("no CN client install found; pass --dir <install root>")
+		fmt.Println("no League client install found; pass --dir <install root>")
 		return
 	}
 	for _, inst := range installs {
@@ -167,7 +171,7 @@ func findInstall(dir string) (string, string) {
 		if err != nil {
 			fatal(err)
 		}
-		return cfg, "TENCENT"
+		return cfg, lolcfg.RegionOf(cfg)
 	}
 	installs, err := lolcfg.DetectInstalls()
 	if err != nil {
@@ -175,7 +179,7 @@ func findInstall(dir string) (string, string) {
 	}
 	switch len(installs) {
 	case 0:
-		fatal(fmt.Errorf("no CN client install found; pass --dir <install root>"))
+		fatal(fmt.Errorf("no League client install found; pass --dir <install root>"))
 	case 1:
 		return installs[0].ConfigDir, installs[0].Region
 	default:
@@ -189,18 +193,11 @@ func findInstall(dir string) (string, string) {
 }
 
 func resolveConfigDir(p string) (string, error) {
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return "", err
+	cfg, ok := lolcfg.ResolveConfigDir(p)
+	if !ok {
+		return "", fmt.Errorf("not a League config directory: %s", p)
 	}
-	if _, err := os.Stat(filepath.Join(abs, "game.cfg")); err == nil {
-		return abs, nil
-	}
-	cfg := filepath.Join(abs, "Game", "Config")
-	if _, err := os.Stat(filepath.Join(cfg, "game.cfg")); err == nil {
-		return cfg, nil
-	}
-	return "", fmt.Errorf("not a League config directory: %s", abs)
+	return cfg, nil
 }
 
 func fileSetFromSnapshot(s *lolcfg.Snapshot) lolcfg.FileSet {

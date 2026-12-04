@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Reject a commit that adds or changes a text file above 20 KB (~5,000 tokens).
+# Split the file by feature instead of raising the limit.
+set -u
+
+limit=20480
+allowlist=".githooks/size-allowlist.txt"
+
+allowed() {
+    [ -f "$allowlist" ] || return 1
+    grep -v '^[[:space:]]*#' "$allowlist" | grep -qxF "$1"
+}
+
+binary() {
+    case "$1" in
+        *.png|*.jpg|*.jpeg|*.gif|*.ico|*.webp|*.zip|*.exe|*.dll|*.syso|*.woff|*.woff2|*.ttf|*.isl|*.pdf) return 0 ;;
+    esac
+    return 1
+}
+
+status=0
+while IFS= read -r -d '' file; do
+    [ -f "$file" ] || continue
+    binary "$file" && continue
+    allowed "$file" && continue
+    size=$(wc -c < "$file" | tr -d ' ')
+    if [ "$size" -gt "$limit" ]; then
+        echo "pre-commit: $file is $size bytes (> $limit)." >&2
+        echo "            拆分这个文件，或把相关内容挪进 docs/。" >&2
+        status=1
+    fi
+done < <(git diff --cached --name-only --diff-filter=ACM -z)
+
+if [ "$status" -ne 0 ]; then
+    echo "pre-commit: 提交被拒绝（文件过大）。" >&2
+fi
+exit "$status"

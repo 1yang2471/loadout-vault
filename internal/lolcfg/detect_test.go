@@ -43,6 +43,125 @@ func TestDetectInstallsFindsCNLayoutAndDedupes(t *testing.T) {
 	}
 }
 
+func TestDetectInstallsFindsRiotLayout(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "League of Legends")
+	cfg := filepath.Join(root, "Config")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, FileGameCFG), []byte(sourceGameCFG), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	installs, err := detectInstalls([]string{root})
+	if err != nil {
+		t.Fatalf("detectInstalls: %v", err)
+	}
+	if len(installs) != 1 {
+		t.Fatalf("found %d installs; want 1: %+v", len(installs), installs)
+	}
+	got := installs[0]
+	if got.Root != root {
+		t.Fatalf("Root = %q; want %q", got.Root, root)
+	}
+	if got.ConfigDir != cfg {
+		t.Fatalf("ConfigDir = %q; want %q", got.ConfigDir, cfg)
+	}
+	if got.Region != "RIOT" {
+		t.Fatalf("Region = %q; want RIOT", got.Region)
+	}
+}
+
+func TestDetectInstallsReportsBothFamilies(t *testing.T) {
+	base := t.TempDir()
+	cnRoot := filepath.Join(base, "英雄联盟（含经典模式）")
+	riotRoot := filepath.Join(base, "League of Legends")
+	for _, cfg := range []string{
+		filepath.Join(cnRoot, "Game", "Config"),
+		filepath.Join(riotRoot, "Config"),
+	} {
+		if err := os.MkdirAll(cfg, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cfg, FileGameCFG), []byte(sourceGameCFG), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	installs, err := detectInstalls([]string{base})
+	if err != nil {
+		t.Fatalf("detectInstalls: %v", err)
+	}
+	if len(installs) != 2 {
+		t.Fatalf("found %d installs; want 2: %+v", len(installs), installs)
+	}
+}
+
+func TestResolveConfigDirAcceptsBothLayouts(t *testing.T) {
+	base := t.TempDir()
+	cnRoot := filepath.Join(base, "cn")
+	riotRoot := filepath.Join(base, "riot")
+	cnCfg := filepath.Join(cnRoot, "Game", "Config")
+	riotCfg := filepath.Join(riotRoot, "Config")
+	for _, cfg := range []string{cnCfg, riotCfg} {
+		if err := os.MkdirAll(cfg, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cfg, FileGameCFG), []byte(sourceGameCFG), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cases := map[string]string{
+		cnRoot:   cnCfg,
+		cnCfg:    cnCfg,
+		riotRoot: riotCfg,
+		riotCfg:  riotCfg,
+	}
+	for in, want := range cases {
+		got, ok := ResolveConfigDir(in)
+		if !ok {
+			t.Fatalf("ResolveConfigDir(%q) found nothing", in)
+		}
+		if got != want {
+			t.Fatalf("ResolveConfigDir(%q) = %q; want %q", in, got, want)
+		}
+	}
+	if _, ok := ResolveConfigDir(filepath.Join(base, "nope")); ok {
+		t.Fatal("ResolveConfigDir accepted a directory without game.cfg")
+	}
+}
+
+func TestInstallForConfigDirDerivesRootPerLayout(t *testing.T) {
+	base := t.TempDir()
+	cnRoot := filepath.Join(base, "cn")
+	riotRoot := filepath.Join(base, "riot")
+	cnCfg := filepath.Join(cnRoot, "Game", "Config")
+	riotCfg := filepath.Join(riotRoot, "Config")
+	for _, cfg := range []string{cnCfg, riotCfg} {
+		if err := os.MkdirAll(cfg, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cfg, FileGameCFG), []byte(sourceGameCFG), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, want := range []Install{
+		{Root: cnRoot, ConfigDir: cnCfg, Region: "TENCENT"},
+		{Root: riotRoot, ConfigDir: riotCfg, Region: "RIOT"},
+	} {
+		got, ok := InstallForConfigDir(want.ConfigDir)
+		if !ok {
+			t.Fatalf("InstallForConfigDir(%q) failed", want.ConfigDir)
+		}
+		if got != want {
+			t.Fatalf("InstallForConfigDir(%q) = %+v; want %+v", want.ConfigDir, got, want)
+		}
+	}
+}
+
 func TestDetectInstallsIgnoresIncompleteDirectories(t *testing.T) {
 	base := t.TempDir()
 	root := filepath.Join(base, "no-config")

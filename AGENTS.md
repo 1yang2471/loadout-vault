@@ -5,6 +5,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 ## 测试约定
 
 - `go test ./...`（提交前必须全绿；工作区提交测试门自动探测 `go.mod`）
+- **提交前钩子**：`.githooks/pre-commit` 拒绝新增/修改大于 20KB 的文本文件（`core.hooksPath` 已指向 `.githooks`）。被拒就按报错拆文件，不要往 `size-allowlist.txt` 里加。
 - `node --test tests/functions.test.mjs`（Cloudflare 云函数；没有自动门，提交前手动跑，零依赖）
 - 云函数与 Go 的核心逻辑是两份实现，`site/files/*.lvs` 是双方共用的黄金样例；改 `.lvs` 格式必须两边测试都过，规范见 `docs/snapshot-format.md`
 - 用本机真实配置做只读验证：`go run ./cmd/lvault detect`；**禁止**把任何用户配置样本提交进仓库
@@ -16,6 +17,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - `GameMouseSpeed` 存的是 **0–20 档位**，游戏内滑块是 0–100、步进 5（文件值 ×5 = 界面值；默认 10 = 50）。别把它当百分比直接写，30 这种越界值会出问题。
 - 游戏退出会重写 `PersistedSettings.json`：写前自动备份、原子写、恢复原只读状态。
 - 国服路径：`<root>/Game/Config/{game.cfg,input.ini,PersistedSettings.json}`；客户端另有 `<root>/LeagueClient/Config/LeagueClientSettings.yaml`（含 accountId，**禁止**纳入快照）。
+- **布局与区服的判断只有一处**：`internal/lolcfg/detect.go` 的 `layouts` / `RegionOf` / `ResolveConfigDir` / `InstallForConfigDir`。国服 `<root>/Game/Config`、国际服 `<root>/Config` 都由它识别；app.go 和 CLI 不要再写一份路径拼接或 `"TENCENT"` 字面量。
 - 只读锁不是必需：2026-12-03 实测国服（客户端运行中写入鼠标速度 9=界面 45%，不锁，重启后 UI 仍为 45%，客户端重写文件也保留该值）。跨账号也实测通过（艾欧尼亚快照应用到战争学院账号，训练模式全部生效）。默认不加锁，游戏内调整可正常保存；锁只作为“全机共用一份设置”的可选开关，切换要求客户端关闭。
 - 应用到别的账号前会自动给当前账号存一份快照（该账号已有快照则跳过），避免覆盖后无法回退；UI 按当前账号自动选中同名快照。
 - 快照存在 `%APPDATA%\LoadoutVault\snapshots`；显示名在 manifest 的 `name` 字段（为空回退文件名）。App 绑定只接受该目录内的 `.lvs`，防止路径穿越。

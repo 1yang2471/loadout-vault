@@ -201,7 +201,9 @@
   }
 
   function regionLabel(region) {
-    return region === "TENCENT" ? "国服" : (region || "未知区服");
+    if (region === "TENCENT") return "国服";
+    if (region === "RIOT") return "国际服";
+    return region || "未知区服";
   }
 
   function renderLock(locked) {

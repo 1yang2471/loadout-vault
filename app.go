@@ -189,7 +189,7 @@ func (a *App) UseInstall(path string) (InstallInfo, error) {
 	if err != nil {
 		return InstallInfo{}, err
 	}
-	inst, err := infoForConfigDir(cfg, "TENCENT")
+	inst, err := infoForConfigDir(cfg)
 	if err != nil {
 		return InstallInfo{}, err
 	}
@@ -213,7 +213,7 @@ func (a *App) SetLocked(locked bool) (InstallInfo, error) {
 	if err := lolcfg.SetLocked(inst.ConfigDir, locked); err != nil {
 		return InstallInfo{}, err
 	}
-	return infoForConfigDir(inst.ConfigDir, inst.Region)
+	return infoForConfigDir(inst.ConfigDir)
 }
 
 func (a *App) ListSnapshots() ([]SnapshotInfo, error) {
@@ -635,7 +635,7 @@ func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan
 
 func (a *App) installInfo() (InstallInfo, error) {
 	if a.installOverride != "" {
-		return infoForConfigDir(a.installOverride, "TENCENT")
+		return infoForConfigDir(a.installOverride)
 	}
 	installs, err := lolcfg.DetectInstalls()
 	if err != nil {
@@ -643,9 +643,9 @@ func (a *App) installInfo() (InstallInfo, error) {
 	}
 	switch len(installs) {
 	case 0:
-		return InstallInfo{}, fmt.Errorf("未找到国服客户端")
+		return InstallInfo{}, fmt.Errorf("未找到英雄联盟客户端")
 	case 1:
-		return infoForConfigDir(installs[0].ConfigDir, installs[0].Region)
+		return infoForConfigDir(installs[0].ConfigDir)
 	default:
 		return InstallInfo{}, fmt.Errorf("检测到 %d 个客户端安装，请手动指定一个", len(installs))
 	}
@@ -658,7 +658,11 @@ func (a *App) resolveInstall(root string) (InstallInfo, error) {
 	return a.UseInstall(root)
 }
 
-func infoForConfigDir(cfg, region string) (InstallInfo, error) {
+func infoForConfigDir(cfg string) (InstallInfo, error) {
+	inst, ok := lolcfg.InstallForConfigDir(cfg)
+	if !ok {
+		return InstallInfo{}, fmt.Errorf("不是有效的英雄联盟配置目录：%s", cfg)
+	}
 	data, err := os.ReadFile(filepath.Join(cfg, lolcfg.FileGameCFG))
 	if err != nil {
 		return InstallInfo{}, fmt.Errorf("读取 game.cfg 失败：%w", err)
@@ -667,26 +671,20 @@ func infoForConfigDir(cfg, region string) (InstallInfo, error) {
 	version, _ := ini.Get("General", "CfgVersion")
 	locked, _ := lolcfg.IsLocked(cfg)
 	return InstallInfo{
-		Root:       filepath.Dir(filepath.Dir(cfg)),
+		Root:       inst.Root,
 		ConfigDir:  cfg,
-		Region:     region,
+		Region:     inst.Region,
 		CfgVersion: version,
 		Locked:     locked,
 	}, nil
 }
 
 func resolveConfigDir(p string) (string, error) {
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return "", err
+	cfg, ok := lolcfg.ResolveConfigDir(p)
+	if !ok {
+		return "", fmt.Errorf("不是有效的英雄联盟配置目录：%s", p)
 	}
-	for _, cfg := range []string{abs, filepath.Join(abs, "Game", "Config")} {
-		info, err := os.Stat(filepath.Join(cfg, lolcfg.FileGameCFG))
-		if err == nil && info.Mode().IsRegular() {
-			return cfg, nil
-		}
-	}
-	return "", fmt.Errorf("不是有效的英雄联盟配置目录：%s", abs)
+	return cfg, nil
 }
 
 func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {

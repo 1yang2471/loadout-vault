@@ -133,7 +133,11 @@ export async function parseAndSanitize(input) {
   const mouseSpeed = mouseRaw ? Number(mouseRaw) * 5 : 0;
   const attackMove = iniValue(iniEntries, "General", "EnableLeftMouseButtonAttackMove") === "1" ? "左键" : "右键";
 
-  const region = outManifest.region === "TENCENT" ? "国服" : (outManifest.region || "未知区服");
+  const region = outManifest.region === "TENCENT"
+    ? "国服"
+    : outManifest.region === "RIOT"
+      ? "国际服"
+      : (outManifest.region || "未知区服");
   const profile = {
     title: outManifest.name,
     region,
