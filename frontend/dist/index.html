@@ -72,7 +72,7 @@
           <ol class="empty-steps">
             <li data-i18n="empty.step1">登录要保存设置的账号</li>
             <li data-i18n="empty.step2">点「新建快照」</li>
-            <li data-i18n="empty.step3">换号后选中快照，点「应用到当前账号」</li>
+            <li data-i18n="empty.step3">换号后选中快照，点「还原到本机」</li>
           </ol>
           <button id="emptyCreateBtn" class="btn btn-primary" type="button" data-i18n="empty.create">创建第一个快照</button>
         </div>
@@ -143,9 +143,10 @@
     </main>
 
     <footer class="statusbar">
-      <span data-i18n="footer.note">非官方项目 · 写入前自动备份 · 运行时应用重启后生效</span>
+      <span class="statusbar-note" data-i18n="footer.note">非官方项目 · 写入前自动备份 · 运行时应用重启后生效</span>
       <span class="statusbar-right">
         <button id="updateBtn" class="link-btn" type="button" hidden></button>
+        <button id="guideBtn" class="link-btn" type="button" data-i18n="footer.guide">使用指南</button>
         <button id="openDataBtn" class="link-btn" type="button" data-i18n="footer.dataDir">数据目录</button>
         <span id="appVersion" class="version"></span>
         <span id="lastAction" class="last-action" role="status" aria-live="polite"></span>
@@ -186,6 +187,61 @@
       <div class="modal-actions">
         <button id="nameCancelBtn" class="btn" type="button" data-i18n="name.cancel">取消</button>
         <button id="nameSaveBtn" class="btn btn-primary" type="button" data-i18n="name.create">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="guideModal" class="modal guide-modal" hidden>
+    <div class="modal-panel guide-panel" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+      <p class="guide-kicker" data-i18n="guide.kicker">首次使用 · 四步上手</p>
+      <h2 id="guideTitle" data-i18n="guide.title">使用指南</h2>
+      <div class="guide-progress">
+        <span id="guideDots" class="guide-dots" aria-hidden="true"></span>
+        <span id="guideStepLabel" class="guide-step-label" aria-live="polite"></span>
+      </div>
+      <div class="guide-body">
+        <section class="guide-step" data-guide-step="0">
+          <h3 data-i18n="guide.step1.title">识别客户端与账号</h3>
+          <p data-i18n="guide.step1.body">启动后会自动查找英雄联盟安装位置；检测到客户端后，顶部状态栏会显示区服、大区、配置版本和当前账号。</p>
+          <ul>
+            <li data-i18n="guide.step1.point1">国服目录在 Game/Config，国际服在 Config；装了两个客户端时会列出候选让你选择，不会替你猜。</li>
+            <li data-i18n="guide.step1.point2">账号从 Riot Client 本地接口只读获取；客户端没登录或读不到时，会按「状态未知」处理。</li>
+            <li data-i18n="guide.step1.point3">检测结果不对，可以点「重新检测」，或手动填写安装目录。</li>
+          </ul>
+        </section>
+        <section class="guide-step" data-guide-step="1" hidden>
+          <h3 data-i18n="guide.step2.title">新建快照</h3>
+          <p data-i18n="guide.step2.body">登录要保存设置的账号，点「新建快照」。快照收录三个设置文件：game.cfg、input.ini 和 PersistedSettings.json。</p>
+          <ul>
+            <li data-i18n="guide.step2.point1">名称、常用位置、鼠标 DPI 和桌面分辨率等参考信息只做记录，不会写入游戏。</li>
+            <li data-i18n="guide.step2.point2">分辨率、窗口模式、帧率上限和画质属于本机硬件项，默认保留本机；需要时再勾选「同时迁移画面设置」。</li>
+            <li data-i18n="guide.step2.point3">同一账号可以保存多份快照，按版本、位置或手感区分。</li>
+          </ul>
+        </section>
+        <section class="guide-step" data-guide-step="2" hidden>
+          <h3 data-i18n="guide.step3.title">换号还原</h3>
+          <p data-i18n="guide.step3.body">选中快照先看键级差异：对勾会写入，锁形保留本机，减号跳过；顶部汇总会写入、保留和跳过的数量。</p>
+          <ul>
+            <li data-i18n="guide.step3.point1">点「还原到本机」。写入前自动备份当前设置；跨账号还原且目标账号还没有快照时，会先自动保存一份。已有同名备份则整体拒绝，不覆盖旧文件。</li>
+            <li data-i18n="guide.step3.point2">写入中断也能恢复：下次启动会出现恢复提示，按备份还原到应用前的状态。</li>
+            <li data-i18n="guide.step3.point3">客户端运行中也可以写入，重启客户端或下一局生效；之后游戏内调整会正常保存。</li>
+          </ul>
+        </section>
+        <section class="guide-step" data-guide-step="3" hidden>
+          <h3 data-i18n="guide.step4.title">分享与导入</h3>
+          <p data-i18n="guide.step4.body">「导出分享」会生成 .lvs 文件，账号名与账号 ID 会被剥离；对方用「导入快照」即可读取。</p>
+          <ul>
+            <li data-i18n="guide.step4.point1">设置库支持下载别人分享的快照，也可以上传自己的；上传时服务端会再次脱敏和校验。</li>
+            <li data-i18n="guide.step4.point2">还原只写三个设置文件；位置、DPI、指针与桌面等信息只是参考档案，永远不会写入系统。</li>
+            <li data-i18n="guide.step4.point3">非官方项目：不注入进程、不读内存、不操作对局，所有写入都有备份可回退。</li>
+          </ul>
+        </section>
+      </div>
+      <div class="modal-actions guide-actions">
+        <button id="guideSkipBtn" class="btn btn-quiet" type="button" data-i18n="guide.skip">跳过</button>
+        <span class="guide-spacer" aria-hidden="true"></span>
+        <button id="guidePrevBtn" class="btn" type="button" data-i18n="guide.prev">上一步</button>
+        <button id="guideNextBtn" class="btn btn-primary" type="button" data-i18n="guide.next">下一步</button>
       </div>
     </div>
   </div>

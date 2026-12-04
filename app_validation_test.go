@@ -14,6 +14,49 @@ import (
 	"loadout-vault/internal/riotclient"
 )
 
+func TestValidUpdateURL(t *testing.T) {
+	valid := []string{
+		"https://github.com/sunrise2471/loadout-vault/releases/",
+		"https://github.com/sunrise2471/loadout-vault/releases/latest",
+		"https://github.com/sunrise2471/loadout-vault/releases/tag/v0.2.1",
+		"https://github.com/sunrise2471/loadout-vault/releases/download/v0.2.1/LoadoutVault-Setup.exe",
+	}
+	for _, raw := range valid {
+		if !validUpdateURL(raw) {
+			t.Fatalf("validUpdateURL(%q) rejected a project release URL", raw)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"not a url",
+		"http://github.com/sunrise2471/loadout-vault/releases/tag/v0.2.1",
+		"https://evil.example/sunrise2471/loadout-vault/releases/tag/v0.2.1",
+		"https://github.com.evil.example/sunrise2471/loadout-vault/releases/tag/v0.2.1",
+		"https://github.com@evil.example/sunrise2471/loadout-vault/releases/tag/v0.2.1",
+		"https://github.com:443/sunrise2471/loadout-vault/releases/tag/v0.2.1",
+		"https://github.com/sunrise2471/other-project/releases/tag/v0.2.1",
+		"https://github.com/sunrise2471/loadout-vault/releases-archive/x",
+		"https://github.com/sunrise2471/loadout-vault/releases/../evil",
+		"https://github.com/sunrise2471/loadout-vault/releases/../../other/repo",
+		"https://github.com/sunrise2471/loadout-vault/releases/%2e%2e/evil",
+		"https://github.com/sunrise2471/loadout-vault/releases/%2F%2Fevil.example",
+		"https://github.com/sunrise2471/loadout-vault/releases/\\..\\..\\login",
+	}
+	for _, raw := range invalid {
+		if validUpdateURL(raw) {
+			t.Fatalf("validUpdateURL(%q) accepted a non-release URL", raw)
+		}
+	}
+}
+
+func TestOpenUpdatePageRejectsForeignURL(t *testing.T) {
+	app := NewApp()
+	if err := app.OpenUpdatePage("https://evil.example/releases/tag/v1"); err == nil {
+		t.Fatal("OpenUpdatePage accepted a foreign URL")
+	}
+}
+
 func TestCleanNameFiltersBeforeFallback(t *testing.T) {
 	now := time.Date(2026, 12, 5, 9, 8, 7, 0, time.UTC)
 	if got := cleanName("\x01\x02", "备用", now); got != "备用" {

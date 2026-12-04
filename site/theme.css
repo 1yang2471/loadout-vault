@@ -440,3 +440,16 @@ body { background: var(--bg); }
   .brand-name { display: none; }
   .brand-sub { display: inline; font-size: 12px; }
 }
+
+/* Disabled controls must not look clickable. */
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.btn:disabled:hover, .btn[aria-disabled="true"]:hover {
+  background: #0C1522;
+  border-color: rgba(200, 170, 110, 0.3);
+  color: var(--ink);
+}
+.btn-primary:disabled:hover, .btn-primary[aria-disabled="true"]:hover {
+  background: linear-gradient(180deg, #E2C68C 0%, #C8AA6E 48%, #A8874C 100%);
+  border-color: #D9BC82;
+  color: #11161D;
+}

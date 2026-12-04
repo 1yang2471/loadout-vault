@@ -2,6 +2,7 @@ package lolcfg
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -110,13 +111,6 @@ func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, 
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
-		if name == FilePersisted {
-			// A half-written file (the client may still be writing it) would
-			// produce a snapshot that cannot be applied; reject it here.
-			if _, err := ParsePersisted(data); err != nil {
-				return nil, fmt.Errorf("%s is not valid JSON (the client may be writing it right now): %w", name, err)
-			}
-		}
 		files[name] = data
 	}
 	optional := []string{FileInputINI}
@@ -129,6 +123,11 @@ func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, 
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
 		files[name] = data
+	}
+	// A half-written file (the client may still be writing it) or an empty
+	// one would produce a snapshot that can never apply; reject it here.
+	if err := validateCoreFiles(files); err != nil {
+		return nil, err
 	}
 
 	m := Manifest{
@@ -189,6 +188,12 @@ func (s *Snapshot) Save(path string) error {
 		}
 	}
 	if err := zw.Close(); err != nil {
+		tmp.Close()
+		return err
+	}
+	// Flush before rename: otherwise a power loss can leave a renamed snapshot
+	// with empty or partial content on disk. Same contract as writeFileAtomic.
+	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -268,14 +273,71 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 			return nil, fmt.Errorf("snapshot contains unlisted file %q", name)
 		}
 	}
-	// Without the core files the merge would silently produce an empty plan,
-	// so require them instead of loading a snapshot that can never apply.
-	for _, name := range []string{FileGameCFG, FilePersisted} {
-		if _, ok := files[name]; !ok {
-			return nil, fmt.Errorf("snapshot is missing core file %q", name)
-		}
+	// Without usable core files the merge would silently produce an empty plan,
+	// so reject the snapshot instead of loading one that can never apply.
+	if err := validateCoreFiles(files); err != nil {
+		return nil, err
 	}
 	return &Snapshot{Manifest: manifest, Files: files}, nil
+}
+
+// validateCoreFiles rejects snapshots whose settings files are missing, empty
+// or structurally broken. game.cfg and PersistedSettings.json are required;
+// input.ini is optional because not every install has one, but when it is
+// present it must not be empty either.
+func validateCoreFiles(files map[string][]byte) error {
+	for _, name := range []string{FileGameCFG, FilePersisted} {
+		if _, ok := files[name]; !ok {
+			return fmt.Errorf("快照缺少核心文件 %q", name)
+		}
+	}
+	for _, name := range []string{FileGameCFG, FileInputINI, FilePersisted} {
+		data, ok := files[name]
+		if !ok {
+			continue
+		}
+		if len(bytes.TrimSpace(data)) == 0 {
+			return fmt.Errorf("核心文件 %s 为空，快照可能不完整", name)
+		}
+		switch name {
+		case FileGameCFG:
+			if !hasINISection(data) {
+				return fmt.Errorf("核心文件 %s 不含任何 [section] 行，不是有效的配置文件", name)
+			}
+		case FilePersisted:
+			if _, err := ParsePersisted(data); err != nil {
+				return fmt.Errorf("核心文件 %s 不是合法的 JSON 对象（客户端可能正在写入）: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// hasINISection reports whether data contains at least one non-empty
+// [section] line. It tolerates a UTF-8 BOM and trailing inline comments.
+func hasINISection(data []byte) bool {
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	// Scan bytes instead of strings.Split: a 32MB file of newlines would
+	// otherwise allocate tens of millions of string headers before the
+	// first section line.
+	for len(data) > 0 {
+		nl := bytes.IndexByte(data, '\n')
+		var line []byte
+		if nl < 0 {
+			line = data
+			data = nil
+		} else {
+			line = data[:nl]
+			data = data[nl+1:]
+		}
+		line = bytes.TrimSpace(line)
+		if len(line) > 1 && line[0] == '[' {
+			if end := bytes.IndexByte(line, ']'); end > 1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // LoadManifest reads only manifest.json. The snapshot library uses it so one

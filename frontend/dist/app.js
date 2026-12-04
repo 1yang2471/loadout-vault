@@ -61,7 +61,14 @@
     lastAction: $("lastAction"),
     updateBtn: $("updateBtn"),
     openDataBtn: $("openDataBtn"),
+    guideBtn: $("guideBtn"),
     appVersion: $("appVersion"),
+    guideModal: $("guideModal"),
+    guideDots: $("guideDots"),
+    guideStepLabel: $("guideStepLabel"),
+    guideSkipBtn: $("guideSkipBtn"),
+    guidePrevBtn: $("guidePrevBtn"),
+    guideNextBtn: $("guideNextBtn"),
     modal: $("modal"),
     modalTitle: $("modalTitle"),
     modalBody: $("modalBody"),
@@ -87,7 +94,7 @@
 
   // The preview mock tracks the shipped desktop version. Keep it in one place
   // instead of letting a stale literal drift from main.go.
-  const PREVIEW_APP_VERSION = "0.2.1";
+  const PREVIEW_APP_VERSION = "0.2.2";
   const demoSnapshot = {
     name: "夜战 · 中单",
     account: "叶的事业#33827",
@@ -229,6 +236,10 @@
   const isPreview = new URLSearchParams(location.search).has("preview");
   const api = hasRuntime ? window.go.main.App : (isPreview ? mockApi : null);
 
+  const GUIDE_STEPS = 4;
+  const GUIDE_SEEN_KEY = "lv.guideSeen";
+  const GUIDE_AUTO_DELAY = 600;
+
   let snapshots = [];
   let selectedPath = null;
   let currentPlan = null;
@@ -258,6 +269,8 @@
   let installOptions = [];
   let i18n = null;
   let lang = "zh-CN";
+  let guideStep = 0;
+  let guideTrigger = null;
 
   function t(key, vars) {
     const dict = (i18n && (i18n[lang] || i18n["zh-CN"])) || {};
@@ -566,6 +579,92 @@
     }
   }
 
+  // First-run guide. The marker is written only when the guide is actually
+  // closed (finish, skip or dismiss), so a launch that never shows it retries.
+  function markGuideSeen() {
+    try { localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch {}
+  }
+
+  function renderGuideDots() {
+    if (!els.guideDots) return;
+    els.guideDots.textContent = "";
+    for (let index = 0; index < GUIDE_STEPS; index++) {
+      const dot = document.createElement("span");
+      dot.className = "guide-dot";
+      els.guideDots.append(dot);
+    }
+  }
+
+  function renderGuide() {
+    const steps = els.guideModal.querySelectorAll("[data-guide-step]");
+    steps.forEach((node, index) => { node.hidden = index !== guideStep; });
+    const body = els.guideModal.querySelector(".guide-body");
+    if (body) body.scrollTop = 0;
+    const dots = [...els.guideDots.children];
+    dots.forEach((dot, index) => {
+      dot.classList.toggle("is-active", index === guideStep);
+      dot.classList.toggle("is-done", index < guideStep);
+    });
+    els.guideStepLabel.textContent = t("guide.progress", { current: guideStep + 1, total: GUIDE_STEPS });
+    els.guidePrevBtn.disabled = guideStep === 0;
+    els.guideNextBtn.textContent = guideStep === GUIDE_STEPS - 1 ? t("guide.finish") : t("guide.next");
+  }
+
+  function openGuide() {
+    if (!els.guideModal.hidden) return;
+    const active = document.activeElement;
+    guideTrigger = active && active !== document.body ? active : null;
+    guideStep = 0;
+    els.guideModal.hidden = false;
+    renderGuide();
+    els.guideNextBtn.focus();
+  }
+
+  function closeGuide() {
+    if (els.guideModal.hidden) return;
+    els.guideModal.hidden = true;
+    markGuideSeen();
+    const trigger = guideTrigger;
+    guideTrigger = null;
+    if (trigger && document.contains(trigger) && !trigger.disabled) trigger.focus();
+    else if (els.guideBtn) els.guideBtn.focus();
+  }
+
+  function guidePrev() {
+    if (guideStep <= 0) return;
+    guideStep--;
+    renderGuide();
+    if (els.guidePrevBtn.disabled) els.guideNextBtn.focus();
+  }
+
+  function guideNext() {
+    if (guideStep >= GUIDE_STEPS - 1) {
+      closeGuide();
+      return;
+    }
+    guideStep++;
+    renderGuide();
+  }
+
+  function scheduleGuide() {
+    let seen = false;
+    try { seen = !!localStorage.getItem(GUIDE_SEEN_KEY); } catch {}
+    if (seen) return;
+    if (new URLSearchParams(location.search).get("noguide") === "1") return;
+    setTimeout(() => {
+      let seenNow = false;
+      try { seenNow = !!localStorage.getItem(GUIDE_SEEN_KEY); } catch {}
+      if (seenNow) return;
+      if (!els.guideModal.hidden) return;
+      // Never stack the guide over a confirmation that opened during startup,
+      // and never steal focus from someone already typing in a field.
+      if (!els.modal.hidden || !els.nameModal.hidden) return;
+      const active = document.activeElement;
+      if (active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) return;
+      openGuide();
+    }, GUIDE_AUTO_DELAY);
+  }
+
   function renderRoleChips() {
     if (!els.roleChips) return;
     els.roleChips.textContent = "";
@@ -648,8 +747,11 @@
 
   async function selectSnapshot(path) {
     if (busy) return;
+    const changed = path !== selectedPath;
     selectedPath = path;
     currentPlan = null;
+    // A restart/write notice belongs to the snapshot that produced it.
+    if (changed) setActionNotice("");
     renderSnapshots();
     const selectedRow = [...els.snapshotList.querySelectorAll(".snapshot-row")].find((row) => row.dataset.path === path);
     if (selectedRow) selectedRow.focus();
@@ -702,6 +804,10 @@
     } catch (err) {
       if (seq !== planSeq || path !== selectedPath) return;
       currentPlan = null;
+      // Never leave the previous snapshot's diff/summary on screen as if it
+      // described the snapshot that just failed to load.
+      els.diff.textContent = "";
+      els.summary.hidden = true;
       handleError(err);
     }
     if (seq === planSeq) updateControls();
@@ -738,7 +844,7 @@
     const meta = [plan.snapshot.createdAt];
     if (plan.snapshot.platformName) meta.push(platformLabel(plan.snapshot.platform, plan.snapshot.platformName));
     if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
-    const versionTail = `${t("plan.version", { version: formatVersion(plan.snapshot.cfgVersion) })} · ${t("plan.files", { count: plan.snapshot.fileCount })}`
+    const versionTail = `${t("plan.version", { version: formatVersion(plan.snapshot.cfgVersion) })} · ${t(countKey("plan.files", plan.snapshot.fileCount), { count: plan.snapshot.fileCount })}`
       .replace(/ /g, "\u00a0");
     meta.push(plan.snapshot.resolution, versionTail);
     els.snapshotMeta.textContent = meta.filter(Boolean).join(" · ");
@@ -768,9 +874,7 @@
     els.sumSkipped.textContent = String(plan.skipped);
 
     renderDiff(plan);
-    els.restoreBtn.textContent = !plan.hasWrites
-      ? t("plan.same")
-      : (clientRunning ? t("plan.applyAccount") : t("plan.restoreLocal"));
+    els.restoreBtn.textContent = !plan.hasWrites ? t("plan.same") : t("plan.restoreLocal");
     renderClientHint();
     updateControls();
   }
@@ -936,17 +1040,32 @@
     els.installHint.textContent = t("install.multipleHint");
     els.installChoices.hidden = false;
     for (const option of installOptions) {
+      const failed = !!option.error;
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "btn install-choice";
+      button.className = "btn install-choice" + (failed ? " is-error" : "");
       const title = document.createElement("span");
       title.className = "install-choice-title";
-      title.textContent = `${regionLabel(option.region, option.regionName)} · ${formatVersion(option.cfgVersion)}`;
+      const region = regionLabel(option.region, option.regionName);
+      // A detected install whose details cannot be read stays visible, with the
+      // read error rendered here, but cannot be selected.
+      title.textContent = failed
+        ? `${region} · ${t("install.cannotRead")}`
+        : `${region} · ${formatVersion(option.cfgVersion)}`;
       const path = document.createElement("span");
       path.className = "install-choice-path";
       path.textContent = option.configDir;
       button.append(title, path);
-      button.addEventListener("click", () => chooseInstall(option));
+      if (failed) {
+        button.disabled = true;
+        button.title = localizeError(option.error);
+        const error = document.createElement("span");
+        error.className = "install-choice-error";
+        error.textContent = localizeError(option.error);
+        button.append(error);
+      } else {
+        button.addEventListener("click", () => chooseInstall(option));
+      }
       els.installChoices.append(button);
     }
   }
@@ -1033,6 +1152,7 @@
     const valid = snapshots.filter((snapshot) => !isInvalidSnapshot(snapshot));
     // Never auto-select a damaged snapshot when a readable one exists; it is
     // still listed so the player can delete it.
+    const previousSelected = selectedPath;
     if (preferredPath && snapshots.some((snapshot) => snapshot.path === preferredPath)) {
       selectedPath = preferredPath;
     } else if (currentAccount && valid.some((snapshot) => snapshot.account === currentAccount)) {
@@ -1041,6 +1161,7 @@
       const fallback = valid[0] || snapshots[0];
       selectedPath = fallback ? fallback.path : null;
     }
+    if (selectedPath !== previousSelected) setActionNotice("");
     renderSnapshots();
     if (!install) {
       currentPlan = null;
@@ -1340,7 +1461,8 @@
 
   function renderRestoreModal(plan) {
     const targetAccount = currentAccount || t("common.unknown");
-    let body = t("modal.body", { writes: plan.updates + plan.adds, kept: plan.kept, skipped: plan.skipped });
+    const writes = plan.updates + plan.adds;
+    let body = t(countKey("modal.body", writes), { writes, kept: plan.kept, skipped: plan.skipped });
     if (clientStateUnknown) {
       body += " " + t("modal.statusUnknown", { account: targetAccount });
     } else if (clientRunning) {
@@ -1599,6 +1721,10 @@
       }
     });
     els.lockBtn.addEventListener("click", toggleLock);
+    els.guideBtn.addEventListener("click", openGuide);
+    els.guideSkipBtn.addEventListener("click", closeGuide);
+    els.guidePrevBtn.addEventListener("click", guidePrev);
+    els.guideNextBtn.addEventListener("click", guideNext);
     els.openDataBtn.addEventListener("click", async () => {
       try {
         await api.OpenDataFolder();
@@ -1649,6 +1775,22 @@
       if (event.key !== "Tab") return;
       trapFocus(els.nameModal, event);
     });
+    els.guideModal.addEventListener("click", (event) => {
+      if (event.target === els.guideModal) closeGuide();
+    });
+    // The guide can lose activeElement when the user clicks its body text.
+    // A document-level handler keeps Esc/Tab working there; the other modals
+    // keep their own handlers because they are always focused on open.
+    document.addEventListener("keydown", (event) => {
+      if (els.guideModal.hidden) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeGuide();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      trapFocus(els.guideModal, event);
+    });
   }
 
   function renderUpdate() {
@@ -1698,6 +1840,7 @@
       else if (restoreTarget) renderRestoreModal(restoreTarget);
       else if (recoveryTarget) renderRecoveryModal(recoveryTarget);
     }
+    if (!els.guideModal.hidden) renderGuide();
     refreshRecovery();
     renderUpdate();
     if (lastActionRender) els.lastAction.textContent = lastActionRender();
@@ -1724,6 +1867,7 @@
     bindEvents();
     if (els.langSelect) els.langSelect.addEventListener("change", (event) => setLang(event.target.value));
     renderRoleChips();
+    renderGuideDots();
     updateControls();
     try {
       const version = await api.Version();
@@ -1734,6 +1878,7 @@
     await refreshClientState();
     await refreshRecovery();
     await refreshSnapshots();
+    scheduleGuide();
     checkUpdate();
   }
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 import { parseAndSanitize } from "../functions/snapshot.js";
-import { buildMetadata } from "../functions/api/upload.js";
+import { buildMetadata, snapshotId } from "../functions/api/upload.js";
 import { onRequestGet as listSnapshots } from "../functions/api/snapshots.js";
 import { onRequestGet as readSettings } from "../functions/api/settings/[id].js";
 import {

@@ -3,10 +3,13 @@ package lolcfg
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -252,6 +255,130 @@ func TestCreateSnapshotRejectsBrokenJSON(t *testing.T) {
 	writeTestFile(t, dir, FilePersisted, []byte(`{"files":[{"name":"Game.cfg","sec`))
 	if _, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{}); err == nil {
 		t.Fatal("CreateSnapshot accepted a half-written PersistedSettings.json")
+	}
+}
+
+func TestCreateSnapshotRejectsEmptyOrBrokenCoreFiles(t *testing.T) {
+	cases := []struct {
+		name      string
+		gameCFG   string
+		persisted string
+	}{
+		{"empty game.cfg", "", targetPersisted},
+		{"whitespace game.cfg", " \r\n\t", targetPersisted},
+		{"game.cfg without section", "CfgVersion=16.23.840.6595\nGameMouseSpeed=7\n", targetPersisted},
+		{"empty persisted", sourceGameCFG, ""},
+		{"whitespace persisted", sourceGameCFG, "  \n"},
+		{"persisted is null", sourceGameCFG, "null"},
+		{"persisted is not an object", sourceGameCFG, `[1,2,3]`},
+		{"persisted has trailing garbage", sourceGameCFG, targetPersisted + "x"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeTestFile(t, dir, FileGameCFG, []byte(tc.gameCFG))
+			writeTestFile(t, dir, FilePersisted, []byte(tc.persisted))
+			if _, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{}); err == nil {
+				t.Fatal("CreateSnapshot accepted a broken core file")
+			}
+		})
+	}
+}
+
+func TestCreateSnapshotRejectsEmptyInputINI(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
+	writeTestFile(t, dir, FileInputINI, []byte(" \n"))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+	if _, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{}); err == nil {
+		t.Fatal("CreateSnapshot accepted an empty input.ini")
+	}
+}
+
+func TestValidateCoreFilesAcceptsRealShape(t *testing.T) {
+	files := map[string][]byte{
+		// A BOM and CRLF are what the client writes; a section with a trailing
+		// comment must still count.
+		FileGameCFG:   []byte("\xEF\xBB\xBF[General] ; client\r\nCfgVersion=16.23.840.6595\r\n"),
+		FileInputINI:  []byte("[GameEvents]\nevtSysMenu=[Esc]\n"),
+		FilePersisted: []byte(targetPersisted),
+	}
+	if err := validateCoreFiles(files); err != nil {
+		t.Fatalf("valid core files were rejected: %v", err)
+	}
+}
+
+// rewriteSnapshotFile changes one file and keeps the manifest checksum/size in
+// sync, so LoadSnapshot gets past the integrity checks and reaches validation.
+func rewriteSnapshotFile(t *testing.T, s *Snapshot, name string, data []byte) {
+	t.Helper()
+	s.Files[name] = data
+	sum := sha256.Sum256(data)
+	for i := range s.Manifest.Files {
+		if s.Manifest.Files[i].Name == name {
+			s.Manifest.Files[i].SHA256 = hex.EncodeToString(sum[:])
+			s.Manifest.Files[i].Size = int64(len(data))
+			return
+		}
+	}
+	t.Fatalf("manifest has no entry for %s", name)
+}
+
+func TestLoadSnapshotRejectsEmptyOrBrokenCoreFiles(t *testing.T) {
+	cases := []struct {
+		name string
+		file string
+		data []byte
+	}{
+		{"empty game.cfg", FileGameCFG, nil},
+		{"game.cfg without section", FileGameCFG, []byte("CfgVersion=1\n")},
+		{"empty persisted", FilePersisted, []byte(" \n")},
+		{"persisted is not an object", FilePersisted, []byte("null")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
+			writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+			s, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{})
+			if err != nil {
+				t.Fatalf("CreateSnapshot: %v", err)
+			}
+			rewriteSnapshotFile(t, s, tc.file, tc.data)
+			path := filepath.Join(t.TempDir(), "broken.lvs")
+			if err := s.Save(path); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+			if _, err := LoadSnapshot(path); err == nil {
+				t.Fatal("LoadSnapshot accepted a broken core file")
+			}
+		})
+	}
+}
+
+func TestSnapshotSaveCleansTempOnRenameFailure(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+	s, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{})
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	target := filepath.Join(t.TempDir(), "occupied.lvs")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(target); err == nil {
+		t.Fatal("Save succeeded when the target was a directory")
+	}
+	entries, err := os.ReadDir(filepath.Dir(target))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".loadoutvault-") {
+			t.Fatalf("failed Save left temp file %q behind", e.Name())
+		}
 	}
 }
 

@@ -269,6 +269,33 @@ function sanitizeRole(raw) {
   return cleanText(raw, MAX_ROLE_RUNES);
 }
 
+// A structurally empty/broken core file would store a gallery entry the
+// desktop app then refuses to import (go/lolcfg validates the same rules).
+// Keep both sides in sync so a shared snapshot is always importable.
+function validateCoreContent(files) {
+  const game = new TextDecoder()
+    .decode(files.get("game.cfg"))
+    .replace(new RegExp("^" + String.fromCharCode(0xFEFF)), "");
+  const hasSection = game.split(String.fromCharCode(10)).some((raw) => {
+    const line = raw.trim();
+    return line.startsWith("[") && line.indexOf("]") > 1;
+  });
+  if (!hasSection) throw new Error("核心文件 game.cfg 不含任何 [section] 行");
+  const persistedText = new TextDecoder().decode(files.get("PersistedSettings.json"));
+  let persisted;
+  try {
+    persisted = JSON.parse(persistedText);
+  } catch {
+    throw new Error("核心文件 PersistedSettings.json 不是合法 JSON 对象");
+  }
+  if (!persisted || typeof persisted !== "object" || Array.isArray(persisted)) {
+    throw new Error("核心文件 PersistedSettings.json 不是 JSON 对象");
+  }
+  if (files.has("input.ini") && files.get("input.ini").length === 0) {
+    throw new Error("核心文件 input.ini 为空");
+  }
+}
+
 /**
  * Validate an uploaded .lvs and return the sanitized snapshot plus gallery data.
  * Throws an Error with a user-facing message when the file is not acceptable.
@@ -320,6 +347,7 @@ export async function parseAndSanitize(input, options = {}) {
   for (const core of ["game.cfg", "PersistedSettings.json"]) {
     if (!files.has(core)) throw new Error(`快照缺少核心文件：${core}`);
   }
+  validateCoreContent(files);
 
   // Rebuild with only the core files and identity stripped.
   const outFiles = new Map();

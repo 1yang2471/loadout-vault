@@ -17,11 +17,12 @@ LoadoutVault 使用说明
    顺手选一下常用位置，填一下鼠标 DPI 和型号（可选）：只做记录，方便别人参考，不会写进游戏。
    桌面分辨率、刷新率和 DPI 缩放也会自动记录，同样只作参考。
 3. 退出登录，换成另一个账号。
-4. 在左侧选中刚才的快照，点「应用到当前账号」。
+4. 在左侧选中刚才的快照，点「还原到本机」。客户端运行中也能写入，重启客户端或下一局生效。
 5. 重启客户端，设置生效。
    之后在游戏里继续调整设置，也会正常保存，不会被工具挡住。
 
 右上角的语言选择可以在 中文 / English 之间切换，不需要重启。
+第一次打开会自动显示四步使用指南；关掉后可以在底部「使用指南」重新打开。
 
 
 它改了什么
@@ -106,11 +107,13 @@ First run
    Desktop resolution, refresh rate and DPI scale are captured automatically
    for reference as well.
 3. Log out and switch to the other account.
-4. Select the snapshot in the sidebar and click Apply to current account.
+4. Select the snapshot in the sidebar and click Restore to this PC. Writing
+   works while the client is running; restart it or finish the game to apply.
 5. Restart the client. Settings apply, and later in-game changes save normally.
 
 Use the language selector in the top-right to switch between 中文 and English
-without restarting.
+without restarting. On first launch a four-step guide opens automatically;
+reopen it later with the User guide button in the status bar.
 
 What it changes
 ---------------

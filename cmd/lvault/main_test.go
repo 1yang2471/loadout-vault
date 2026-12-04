@@ -4,11 +4,15 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
 func TestReorderArgsMovesFlagsBeforePositional(t *testing.T) {
-	got := reorderArgs([]string{"settings.lvs", "--dir", `D:\WeGameApps\英雄联盟`, "--yes"}, map[string]bool{"dir": true})
+	got, err := reorderArgs([]string{"settings.lvs", "--dir", `D:\WeGameApps\英雄联盟`, "--yes"}, map[string]bool{"dir": true})
+	if err != nil {
+		t.Fatalf("reorderArgs: %v", err)
+	}
 	want := []string{"--dir", `D:\WeGameApps\英雄联盟`, "--yes", "settings.lvs"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("reorderArgs = %#v; want %#v", got, want)
@@ -16,8 +20,39 @@ func TestReorderArgsMovesFlagsBeforePositional(t *testing.T) {
 }
 
 func TestReorderArgsKeepsEqualsForm(t *testing.T) {
-	got := reorderArgs([]string{"settings.lvs", "--dir=C:\\Game"}, map[string]bool{"dir": true})
+	got, err := reorderArgs([]string{"settings.lvs", "--dir=C:\\Game"}, map[string]bool{"dir": true})
+	if err != nil {
+		t.Fatalf("reorderArgs: %v", err)
+	}
 	want := []string{"--dir=C:\\Game", "settings.lvs"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reorderArgs = %#v; want %#v", got, want)
+	}
+}
+
+func TestReorderArgsRejectsAFlagAsAValue(t *testing.T) {
+	valueFlags := map[string]bool{"dir": true, "out": true, "dpi": true, "backup": true}
+	cases := [][]string{
+		{"snapshot", "--out", "--force"},
+		{"--dir", "--yes", "settings.lvs"},
+		{"--dpi", "-1"},
+		{"--backup", "--yes", "settings.lvs"},
+	}
+	for _, args := range cases {
+		got, err := reorderArgs(args, valueFlags)
+		if err == nil {
+			t.Fatalf("reorderArgs(%v) accepted %q as a value and returned %v", args, args[1], got)
+		}
+		if !strings.Contains(err.Error(), args[1]) {
+			t.Fatalf("reorderArgs(%v) error %q does not name the flag", args, err)
+		}
+	}
+	// A lone "-" is a positional/value separator, not a flag.
+	got, err := reorderArgs([]string{"--out", "-", "settings.lvs"}, valueFlags)
+	if err != nil {
+		t.Fatalf("reorderArgs: %v", err)
+	}
+	want := []string{"--out", "-", "settings.lvs"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("reorderArgs = %#v; want %#v", got, want)
 	}

@@ -50,10 +50,13 @@ Usage:
 func cmdDetect(args []string) {
 	fs := flag.NewFlagSet("detect", flag.ExitOnError)
 	dir := fs.String("dir", "", "extra install root or Game/Config directory")
-	fs.Parse(reorderArgs(args, map[string]bool{"dir": true}))
+	ordered, err := reorderArgs(args, map[string]bool{"dir": true})
+	if err != nil {
+		fatal(err)
+	}
+	fs.Parse(ordered)
 
 	var installs []lolcfg.Install
-	var err error
 	if *dir != "" {
 		cfg, err := resolveConfigDir(*dir)
 		if err != nil {
@@ -96,7 +99,11 @@ func cmdSnapshot(args []string) {
 	dpi := fs.Int("dpi", 0, "mouse DPI (optional, metadata only)")
 	mouse := fs.String("mouse", "", "mouse model (optional, metadata only)")
 	force := fs.Bool("force", false, "overwrite an existing output file")
-	fs.Parse(reorderArgs(args, map[string]bool{"dir": true, "out": true, "dpi": true, "mouse": true}))
+	ordered, err := reorderArgs(args, map[string]bool{"dir": true, "out": true, "dpi": true, "mouse": true})
+	if err != nil {
+		fatal(err)
+	}
+	fs.Parse(ordered)
 
 	if err := validateDPI(*dpi); err != nil {
 		fatal(err)
@@ -169,7 +176,11 @@ func cmdPlan(args []string) {
 	fs := flag.NewFlagSet("plan", flag.ExitOnError)
 	dir := fs.String("dir", "", "install root or Game/Config directory")
 	includeHardware := fs.Bool("include-hardware", false, "also migrate resolution/window/quality keys")
-	fs.Parse(reorderArgs(args, map[string]bool{"dir": true}))
+	ordered, err := reorderArgs(args, map[string]bool{"dir": true})
+	if err != nil {
+		fatal(err)
+	}
+	fs.Parse(ordered)
 	if fs.NArg() != 1 {
 		usage()
 		os.Exit(2)
@@ -196,7 +207,11 @@ func cmdRestore(args []string) {
 	includeHardware := fs.Bool("include-hardware", false, "also migrate resolution/window/quality keys")
 	backupDir := fs.String("backup", "", "backup directory (default: loadout-backups/<timestamp>)")
 	yes := fs.Bool("yes", false, "actually write; without it this is a dry run")
-	fs.Parse(reorderArgs(args, map[string]bool{"dir": true, "backup": true}))
+	ordered, err := reorderArgs(args, map[string]bool{"dir": true, "backup": true})
+	if err != nil {
+		fatal(err)
+	}
+	fs.Parse(ordered)
 	if fs.NArg() != 1 {
 		usage()
 		os.Exit(2)
@@ -312,7 +327,9 @@ func fatal(err error) {
 
 // reorderArgs moves flags (and their values) before positional arguments,
 // because the standard flag package stops parsing at the first positional.
-func reorderArgs(args []string, valueFlags map[string]bool) []string {
+// A value flag followed by another flag is reported as a missing value: after
+// reordering, flag.Parse would otherwise consume "--force" as --out's value.
+func reorderArgs(args []string, valueFlags map[string]bool) ([]string, error) {
 	var flags, positional []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -327,13 +344,12 @@ func reorderArgs(args []string, valueFlags map[string]bool) []string {
 		}
 		if !strings.Contains(a, "=") && valueFlags[name] && i+1 < len(args) {
 			next := args[i+1]
-			// A following flag must not be swallowed as a value; let flag.Parse
-			// report the missing value instead of silently eating the flag.
-			if !strings.HasPrefix(next, "-") || next == "-" {
-				i++
-				flags = append(flags, args[i])
+			if strings.HasPrefix(next, "-") && next != "-" {
+				return nil, fmt.Errorf("%s requires a value, got the flag %q", a, next)
 			}
+			i++
+			flags = append(flags, args[i])
 		}
 	}
-	return append(flags, positional...)
+	return append(flags, positional...), nil
 }

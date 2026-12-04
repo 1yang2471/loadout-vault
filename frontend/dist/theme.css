@@ -248,3 +248,13 @@ body { background: var(--bg); }
 .role-chip { border-radius: 2px; border-color: rgba(200, 170, 110, 0.26); background: #0A121D; }
 .role-chip:hover { border-color: rgba(200, 170, 110, 0.55); }
 .loading-row, .empty-state p, .install-prompt p { color: var(--ink-2); }
+
+/* first-run guide */
+.guide-panel h2 { font-family: var(--display); color: #F4E8CD; }
+.guide-kicker { color: var(--accent); }
+.guide-dot { background: rgba(200, 170, 110, 0.22); }
+.guide-dot.is-done { background: rgba(200, 170, 110, 0.55); }
+.guide-step h3 { color: #F4E8CD; }
+.guide-step li::before { background: var(--accent); }
+.guide-actions { border-top-color: var(--hairline); }
+.install-choice.is-error:disabled { border-color: rgba(224, 133, 117, 0.42); }

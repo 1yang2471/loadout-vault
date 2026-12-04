@@ -316,3 +316,41 @@ func TestRestoreBackupRefusesTruncatedBackup(t *testing.T) {
 		t.Fatal("refused recovery modified the target files")
 	}
 }
+
+func TestRestoreBackupVerifiesAllBeforeWriting(t *testing.T) {
+	dir := t.TempDir()
+	writeFileSet(t, dir, recoveryOrigin())
+	backup := filepath.Join(t.TempDir(), "backup")
+	if err := os.MkdirAll(backup, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	origin := recoveryOrigin()
+	journal := applyJournal{
+		StartedAt: "2026-12-05T00:00:00Z",
+		ConfigDir: dir,
+		Files: []journalEntry{
+			{Name: FileGameCFG, Perm: 0o644, Size: int64(len(origin.GameCFG)), SHA256: sha256Hex(origin.GameCFG)},
+			{Name: FileInputINI, Perm: 0o644, Size: int64(len(origin.InputINI)), SHA256: sha256Hex(origin.InputINI)},
+		},
+	}
+	data, err := json.Marshal(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(backup, applyJournalName), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(backup, FileGameCFG), origin.GameCFG, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The second backup is short: the first file must not be written at all.
+	if err := os.WriteFile(filepath.Join(backup, FileInputINI), origin.InputINI[:2], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RestoreBackup(backup, dir); err == nil {
+		t.Fatal("RestoreBackup accepted a corrupt second backup")
+	}
+	if got := readFileSet(t, dir); !sameFileSet(got, recoveryOrigin()) {
+		t.Fatal("partial recovery wrote the first file before detecting the corrupt second")
+	}
+}

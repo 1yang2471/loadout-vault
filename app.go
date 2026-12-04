@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -199,11 +201,42 @@ func (a *App) CheckUpdate() UpdateInfo {
 	return UpdateInfo{Available: true, Version: release.Version, URL: release.URL}
 }
 
+// updateReleasesPrefix is the only path this build may open in a browser.
+// Keep it in sync with update.RepoReleases and the site's download link.
+const updateReleasesPrefix = "/sunrise2471/loadout-vault/releases/"
+
+// validUpdateURL reports whether raw points at this project's release pages.
+// The URL comes from the frontend, so parsing it is not optional: a plain
+// string prefix would accept https://github.com.evil.example/... and paths that
+// climb out with "..". Escaped characters are rejected outright because they
+// can hide either.
+func validUpdateURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil {
+		return false
+	}
+	if u.RawPath != "" || strings.Contains(raw, "%") || strings.Contains(raw, `\`) {
+		return false
+	}
+	if !strings.HasPrefix(u.Path, updateReleasesPrefix) {
+		return false
+	}
+	clean := path.Clean(u.Path)
+	// The release root ("/releases/") cleans to a path without the trailing
+	// slash; both it and anything below it are allowed.
+	if clean != strings.TrimSuffix(updateReleasesPrefix, "/") && !strings.HasPrefix(clean, updateReleasesPrefix) {
+		return false
+	}
+	return true
+}
+
 func (a *App) OpenUpdatePage(url string) error {
 	// The URL comes from the frontend, so only a project release page may open.
-	if !update.IsReleaseURL(url) {
+	if !validUpdateURL(url) {
 		return fmt.Errorf("不是项目的发布页")
 	}
+	// Wails v2's runtime.BrowserOpenURL has no return value, so there is no
+	// browser error to propagate here.
 	runtime.BrowserOpenURL(a.ctx, url)
 	return nil
 }

@@ -10,4 +10,6 @@ func RunningErr() (string, bool, error) {
 	return "", false, errors.New("进程检测仅支持 Windows")
 }
 
-func CheckClosed() error { return nil }
+// CheckClosed fails closed: without process detection the client state is
+// unknown, and an unknown state must never authorize a write.
+func CheckClosed() error { return errors.New("当前平台不支持客户端状态检查") }

@@ -93,37 +93,47 @@ func RestoreBackup(backupDir, configDir string) ([]string, error) {
 	if !strings.EqualFold(want, got) {
 		return nil, fmt.Errorf("这份备份属于另一个客户端安装，不能恢复到当前目录")
 	}
-	written := []string{}
+	type restoreItem struct {
+		name string
+		data []byte
+		perm os.FileMode
+	}
+	// Verify every backup before writing any of them: a corrupt later entry
+	// must not leave the first file already rolled back.
+	items := make([]restoreItem, 0, len(j.Files))
 	for _, f := range j.Files {
 		// The journal is written by us, but a name outside the three known files
 		// would still let a tampered file redirect a write anywhere.
 		if f.Name != FileGameCFG && f.Name != FileInputINI && f.Name != FilePersisted {
-			return written, fmt.Errorf("写入记录包含未知文件: %s", f.Name)
+			return nil, fmt.Errorf("写入记录包含未知文件: %s", f.Name)
 		}
 		orig, err := os.ReadFile(filepath.Join(backupDir, f.Name))
 		if os.IsNotExist(err) {
 			continue
 		}
 		if err != nil {
-			return written, err
+			return nil, err
 		}
 		// A crash during the backup write leaves a short file. Never copy that
 		// over the target; the journal records what the backup must contain.
 		if f.SHA256 != "" && (int64(len(orig)) != f.Size || sha256Hex(orig) != f.SHA256) {
-			return written, fmt.Errorf("备份 %s 与写入记录不一致，拒绝恢复", f.Name)
+			return nil, fmt.Errorf("备份 %s 与写入记录不一致，拒绝恢复", f.Name)
 		}
-		path := filepath.Join(configDir, f.Name)
-		perm := journalPerm(f.Perm)
-		if err := os.Chmod(path, perm|0o200); err != nil && !os.IsNotExist(err) {
-			return written, fmt.Errorf("解锁 %s: %w", f.Name, err)
+		items = append(items, restoreItem{name: f.Name, data: orig, perm: journalPerm(f.Perm)})
+	}
+	written := []string{}
+	for _, item := range items {
+		path := filepath.Join(configDir, item.name)
+		if err := os.Chmod(path, item.perm|0o200); err != nil && !os.IsNotExist(err) {
+			return written, fmt.Errorf("解锁 %s: %w", item.name, err)
 		}
-		if err := writeFileAtomic(path, orig, perm|0o200); err != nil {
-			return written, fmt.Errorf("还原 %s: %w", f.Name, err)
+		if err := writeFileAtomic(path, item.data, item.perm|0o200); err != nil {
+			return written, fmt.Errorf("还原 %s: %w", item.name, err)
 		}
-		if err := os.Chmod(path, perm); err != nil {
-			return written, fmt.Errorf("还原 %s 权限: %w", f.Name, err)
+		if err := os.Chmod(path, item.perm); err != nil {
+			return written, fmt.Errorf("还原 %s 权限: %w", item.name, err)
 		}
-		written = append(written, f.Name)
+		written = append(written, item.name)
 	}
 	if err := os.Remove(filepath.Join(backupDir, applyJournalName)); err != nil && !os.IsNotExist(err) {
 		return written, err

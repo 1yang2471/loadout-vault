@@ -150,7 +150,7 @@
   // The two modals share one backdrop lock: hide the page from AT and stop it
   // from scrolling or taking focus while a dialog is open.
   function setBackgroundInert(on) {
-    for (const node of document.querySelectorAll("body > header, body > main, body > footer")) {
+    for (const node of document.querySelectorAll("body > header, body > main, body > footer, body > .skip-link")) {
       if (on) {
         node.setAttribute("inert", "");
         node.setAttribute("aria-hidden", "true");

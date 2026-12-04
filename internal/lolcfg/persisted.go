@@ -3,6 +3,7 @@ package lolcfg
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -15,11 +16,24 @@ type PersistedSettings struct {
 }
 
 func ParsePersisted(data []byte) (*PersistedSettings, error) {
+	// The client has been seen writing a UTF-8 BOM in other config files; JSON
+	// parsers reject it. Strip it before validating so a valid document with a
+	// BOM is not reported as "the client is writing it right now".
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	// json.Valid rejects a truncated file that happens to end after a complete
+	// value, and anything trailing the first value.
+	if !json.Valid(data) {
+		return nil, errors.New("invalid JSON")
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var doc map[string]any
 	if err := dec.Decode(&doc); err != nil {
 		return nil, err
+	}
+	if doc == nil {
+		// "null" is valid JSON but not a settings document.
+		return nil, errors.New("top-level JSON value is not an object")
 	}
 	return &PersistedSettings{doc: doc}, nil
 }

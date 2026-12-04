@@ -1,9 +1,10 @@
 // GET /api/snapshots?limit=100&cursor=... — list uploaded snapshots for the gallery.
 //
-// KV lists keys in ascending lexicographic order and has no reverse mode, so
-// nextCursor walks from the oldest key towards the newest. Items inside one
-// page are sorted newest-first; callers that need a global newest-first order
-// must accumulate pages and sort the result themselves.
+// KV lists keys in ascending lexicographic order and has no reverse mode. New
+// uploads use a leading "0" plus an inverted timestamp, so they come first in
+// newest-first order; legacy `m...` keys follow. Items inside one page are
+// sorted newest-first by metadata createdAt, so callers should still accumulate
+// pages and sort the result themselves.
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;

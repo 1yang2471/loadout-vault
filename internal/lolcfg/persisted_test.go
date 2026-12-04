@@ -190,3 +190,10 @@ func TestBuildPlanSkipsIncompatiblePersistedType(t *testing.T) {
 func containsJSONField(data []byte, field string) bool {
 	return bytes.Contains(data, []byte(`"`+field+`"`))
 }
+
+func TestParsePersistedAcceptsUTF8BOM(t *testing.T) {
+	data := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"General":{"GameMouseSpeed":"11"}}`)...)
+	if _, err := ParsePersisted(data); err != nil {
+		t.Fatalf("ParsePersisted with BOM: %v", err)
+	}
+}
