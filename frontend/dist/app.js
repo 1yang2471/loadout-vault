@@ -236,6 +236,8 @@
   let nameMode = null;
   let nameTarget = null;
   let nameTrigger = null;
+  let lastActionRender = null;
+  let planStatusRender = null;
   let i18n = null;
   let lang = "zh-CN";
 
@@ -296,12 +298,13 @@
 
   function localizeError(text) {
     if (lang !== "en") return text;
+    const normalize = (tail) => tail.replace(/：/g, ": ").replace(/（/g, " (").replace(/）/g, ")");
     const multiple = text.match(/^检测到 (\d+) 个客户端安装/);
     if (multiple) return `Detected ${multiple[1]} client installs; choose one manually`;
     const running = text.match(/^(.+) 正在运行，请先关闭客户端$/);
     if (running) return `${running[1]} is running; close it first`;
     for (const [zh, en] of ERROR_MAP) {
-      if (text.startsWith(zh)) return en + text.slice(zh.length);
+      if (text.startsWith(zh)) return en + normalize(text.slice(zh.length));
     }
     return text;
   }
@@ -373,12 +376,16 @@
     renderLock(info.locked);
   }
 
-  function setLastAction(text) {
-    els.lastAction.textContent = text || "";
+  // Status messages accept either a ready string or a renderer so a language
+  // switch can re-run them instead of leaving the previous language behind.
+  function setLastAction(value) {
+    lastActionRender = typeof value === "function" ? value : null;
+    els.lastAction.textContent = typeof value === "function" ? value() : (value || "");
   }
 
-  function setPlanStatus(text, isError) {
-    els.planStatus.textContent = text || "";
+  function setPlanStatus(value, isError) {
+    planStatusRender = typeof value === "function" ? value : null;
+    els.planStatus.textContent = typeof value === "function" ? value() : (value || "");
     els.planStatus.classList.toggle("is-error", !!isError);
   }
 
@@ -583,7 +590,7 @@
   async function loadPlan(path = selectedPath) {
     if (!path || !install) return;
     const seq = ++planSeq;
-    setPlanStatus(t("plan.reading"));
+    setPlanStatus(() => t("plan.reading"));
     try {
       const plan = withCounts(await api.Plan(path, els.includeHardware.checked));
       if (seq !== planSeq || path !== selectedPath) return;
@@ -750,7 +757,7 @@
   }
 
   function handleError(err) {
-    setPlanStatus(message(err), true);
+    setPlanStatus(() => message(err), true);
     updateControls();
   }
 
@@ -811,7 +818,7 @@
       setInstall(install);
       els.installPrompt.hidden = true;
       els.installError.textContent = "";
-      setLastAction(t("action.installSelected", { region: regionLabel(option.region, option.regionName) }));
+      setLastAction(() => t("action.installSelected", { region: regionLabel(option.region, option.regionName) }));
       await refreshAccount();
       await refreshClientState();
       await refreshRecovery();
@@ -1021,10 +1028,10 @@
       els.nameModal.hidden = true;
       nameTarget = null;
       await refreshSnapshots(snapshot.path);
-      if (mode === "create") setLastAction(t("action.created", { name: snapshot.name }));
-      else if (mode === "feel") setLastAction(t("action.feelUpdated"));
-      else if (mode === "rename") setLastAction(t("action.renamed", { name: snapshot.name }));
-      else setLastAction(t("action.duplicated", { name: snapshot.name }));
+      if (mode === "create") setLastAction(() => t("action.created", { name: snapshot.name }));
+      else if (mode === "feel") setLastAction(() => t("action.feelUpdated"));
+      else if (mode === "rename") setLastAction(() => t("action.renamed", { name: snapshot.name }));
+      else setLastAction(() => t("action.duplicated", { name: snapshot.name }));
     } catch (err) {
       els.nameError.textContent = message(err);
     } finally {
@@ -1042,10 +1049,10 @@
     try {
       const snapshot = await api.ImportSnapshot();
       if (!snapshot || !snapshot.path) return;
-      setLastAction(t("action.imported", { name: snapshot.name || t("sidebar.title") }));
+      setLastAction(() => t("action.imported", { name: snapshot.name || t("sidebar.title") }));
       await refreshSnapshots(snapshot.path);
     } catch (err) {
-      setPlanStatus(message(err), true);
+      setPlanStatus(() => message(err), true);
     } finally {
       setBusy(false);
     }
@@ -1056,9 +1063,9 @@
     setBusy(true);
     try {
       const dest = await api.ExportSnapshot(currentPlan.snapshot.path);
-      if (dest) setLastAction(t("action.exported", { path: dest }));
+      if (dest) setLastAction(() => t("action.exported", { path: dest }));
     } catch (err) {
-      setPlanStatus(message(err), true);
+      setPlanStatus(() => message(err), true);
     } finally {
       setBusy(false);
     }
@@ -1126,8 +1133,8 @@
       els.recoveryNotice.hidden = true;
       recovery = null;
       recoveryTarget = null;
-      setLastAction(t(countKey("action.recoveredFiles", result.written.length), { count: result.written.length }));
-      if (result.clientRunning) setPlanStatus(t("status.recoveredRestart"), false);
+      setLastAction(() => t(countKey("action.recoveredFiles", result.written.length), { count: result.written.length }));
+      if (result.clientRunning) setPlanStatus(() => t("status.recoveredRestart"), false);
       await refreshRecovery();
       await refreshSnapshots(selectedPath);
       const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-selected="true"]');
@@ -1226,9 +1233,11 @@
         install.locked = !!result.locked;
         setInstall(install);
       }
-      const backupNote = result.autoBackup ? ` · ${t("action.backupSaved")}` : "";
-      setLastAction(t(countKey("action.appliedFiles", result.written.length), { count: result.written.length, path: result.backupDir }) + backupNote);
-      if (result.warning) setPlanStatus(localizeError(result.warning), true);
+      setLastAction(() => {
+        const backupNote = result.autoBackup ? ` · ${t("action.backupSaved")}` : "";
+        return t(countKey("action.appliedFiles", result.written.length), { count: result.written.length, path: result.backupDir }) + backupNote;
+      });
+      if (result.warning) setPlanStatus(() => localizeError(result.warning), true);
       await refreshSnapshots(appliedPath);
     } catch (err) {
       els.modalNote.textContent = message(err);
@@ -1249,7 +1258,7 @@
       install = await api.UseInstall(path);
       setInstall(install);
       els.installError.textContent = "";
-      setLastAction(t("action.installSelected", { region: regionLabel(install.region) }));
+      setLastAction(() => t("action.installSelected", { region: regionLabel(install.region) }));
       await refreshAccount();
       await refreshSnapshots();
     } catch (err) {
@@ -1266,10 +1275,10 @@
     try {
       install = await api.SetLocked(target);
       setInstall(install);
-      setLastAction(target ? t("action.locked") : t("action.unlocked"));
+      setLastAction(() => (target ? t("action.locked") : t("action.unlocked")));
       await loadPlan();
     } catch (err) {
-      setPlanStatus(message(err), true);
+      setPlanStatus(() => message(err), true);
     } finally {
       setBusy(false);
     }
@@ -1300,7 +1309,7 @@
       try {
         await api.OpenDataFolder();
       } catch (err) {
-        setLastAction(message(err));
+        setLastAction(() => message(err));
       }
     });
     els.installPath.addEventListener("keydown", (event) => {
@@ -1393,6 +1402,8 @@
     }
     refreshRecovery();
     renderUpdate();
+    if (lastActionRender) els.lastAction.textContent = lastActionRender();
+    if (planStatusRender) els.planStatus.textContent = planStatusRender();
   }
 
   async function init() {

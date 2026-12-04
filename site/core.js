@@ -316,8 +316,20 @@
 
   const UPLOAD_ERROR_MAP = [
     ["只接受 .lvs 快照文件", "Only .lvs snapshots are accepted"],
+    ["请选择 .lvs 快照文件", "Choose a .lvs snapshot file"],
     ["文件超过 24MB", "File exceeds 24MB"],
     ["清洗后的快照超过 24MB", "Sanitized snapshot exceeds 24MB"],
+    ["不是有效的 ZIP 文件", "Not a valid ZIP file"],
+    ["ZIP 目录损坏", "ZIP directory is corrupted"],
+    ["ZIP 文件头损坏", "ZIP header is corrupted"],
+    ["ZIP 文件被截断", "ZIP file is truncated"],
+    ["不支持的压缩方式", "Unsupported compression method"],
+    ["快照文件过多", "Too many files in the snapshot"],
+    ["快照内含不安全的路径", "Snapshot contains an unsafe path"],
+    ["快照内重复 manifest.json", "Duplicate manifest.json in the snapshot"],
+    ["快照内重复文件", "Duplicate file in the snapshot"],
+    ["快照过大", "Snapshot is too large"],
+    ["解压后过大", "Snapshot is too large after decompression"],
     ["快照缺少 manifest.json", "Snapshot is missing manifest.json"],
     ["manifest 过大", "manifest is too large"],
     ["manifest 不是合法 JSON", "manifest is not valid JSON"],
@@ -336,8 +348,9 @@
 
   function localizeUploadError(text) {
     if (core.lang !== "en") return text;
+    const normalize = (tail) => tail.replace(/：/g, ": ").replace(/（/g, " (").replace(/）/g, ")");
     for (const [zh, en] of UPLOAD_ERROR_MAP) {
-      if (text.startsWith(zh)) return en + text.slice(zh.length);
+      if (text.startsWith(zh)) return en + normalize(text.slice(zh.length));
     }
     return text;
   }
