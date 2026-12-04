@@ -190,7 +190,7 @@
     ListInstalls: async () => [],
     CheckUpdate: async () => ({ available: false, version: "", url: "" }),
     OpenUpdatePage: async () => {},
-    Version: async () => "0.1.1",
+    Version: async () => "0.1.2",
     OpenDataFolder: async () => {},
     ExportSnapshot: async () => "C:\\Users\\abc\\Desktop\\LoadoutVault-分享快照.lvs",
     ImportSnapshot: async () => {
