@@ -20,6 +20,50 @@
     return Math.min(11, Math.round(sensitivity / 2) + 1);
   }
 
+  // Role names are free text: only the five common lanes get a glyph. Anything
+  // else keeps its own wording and a neutral mark.
+  const ROLE_KEYS = [
+    ["上单", "top"], ["top", "top"],
+    ["打野", "jungle"], ["jungle", "jungle"], ["jg", "jungle"],
+    ["中单", "mid"], ["mid", "mid"], ["midlane", "mid"],
+    ["adc", "adc"], ["下路", "adc"], ["bot", "adc"], ["bottom", "adc"],
+    ["辅助", "support"], ["support", "support"], ["sup", "support"],
+  ];
+  const ROLE_ORDER = ["上单", "打野", "中单", "ADC", "辅助"];
+
+  function roleKey(role) {
+    const needle = String(role || "").trim().toLowerCase();
+    const hit = ROLE_KEYS.find(([name]) => name === needle);
+    return hit ? hit[1] : "";
+  }
+
+  function svgIcon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#i-" + name);
+    svg.append(use);
+    return svg;
+  }
+
+  function roleTag(role) {
+    const label = role || "未分类";
+    const key = roleKey(label);
+    const tag = el("span", "tag tag-role" + (key ? " role-" + key : ""));
+    tag.append(svgIcon(key ? "role-" + key : "role-any"));
+    tag.append(document.createTextNode(label));
+    return tag;
+  }
+
+  function platformTag(profile) {
+    const text = profile.platformName ? `${profile.region} · ${profile.platformName}` : profile.region;
+    const tag = el("span", "tag tag-platform");
+    tag.append(svgIcon("server"));
+    tag.append(document.createTextNode(text));
+    return tag;
+  }
+
   function fillSelect(select, values, label) {
     const current = select.value;
     select.textContent = "";
@@ -53,11 +97,14 @@
   function card(profile) {
     const button = el("button", "card");
     button.type = "button";
+    button.dataset.role = roleKey(profile.role) || "any";
     const summary = profile.summary || {};
     const title = el("span", "card-title", profile.title);
     const tags = el("span", "tags");
-    const regionText = profile.platformName ? `${profile.region} · ${profile.platformName}` : profile.region;
-    for (const text of [regionText, profile.role, "客户端 " + profile.cfgVersion]) tags.append(el("span", "tag", text));
+    tags.append(platformTag(profile), roleTag(profile.role));
+    const version = el("span", "tag", profile.cfgVersion);
+    version.title = "客户端版本";
+    tags.append(version);
     const community = profile.source === "community";
     tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? "玩家分享" : "示例"));
     const metaParts = [
@@ -95,7 +142,9 @@
     track.append(fill);
     const ticks = el("div", "scale-ticks");
     for (const tick of [0, 25, 50, 75, 100]) ticks.append(el("span", null, String(tick)));
-    container.append(head, track, ticks);
+    const ends = el("div", "scale-ends");
+    ends.append(el("span", null, "低敏"), el("span", null, "高敏"));
+    container.append(head, track, ticks, ends);
     container.hidden = false;
   }
 
@@ -109,8 +158,7 @@
     const summary = profile.summary || {};
     card.append(el("h2", "card-title", profile.title));
     const tags = el("div", "tags");
-    const where = [profile.region, profile.platformName].filter(Boolean).join(" · ");
-    tags.append(el("span", "tag", where), el("span", "tag", profile.role));
+    tags.append(platformTag(profile), roleTag(profile.role));
     tags.append(el("span", "tag tag-source is-sample", "示例"));
     card.append(tags);
     const scale = el("div", "hand-scale");
@@ -183,7 +231,6 @@
       kind,
       profile.region,
       profile.platformName,
-      profile.role,
       profile.resolution,
       profile.screenSize,
       profile.dpi ? `${profile.dpi} DPI` : "",
@@ -191,7 +238,10 @@
       profile.mouse,
       `客户端 ${profile.cfgVersion}`,
     ].filter(Boolean);
-    $("detailMeta").textContent = metaParts.join(" · ");
+    const detailMeta = $("detailMeta");
+    detailMeta.textContent = "";
+    detailMeta.append(roleTag(profile.role));
+    detailMeta.append(document.createTextNode(` · ${metaParts.join(" · ")}`));
     const summary = profile.summary || {};
     const grid = $("summaryGrid");
     grid.textContent = "";
@@ -256,13 +306,46 @@
     };
   }
 
+  function refreshRoleChips() {
+    const box = $("role");
+    if (!box) return;
+    const roles = [...new Set(allProfiles().map((profile) => profile.role).filter((role) => role && role !== "全部"))];
+    if (state.role !== "全部" && !roles.includes(state.role)) state.role = "全部";
+    roles.sort((a, b) => {
+      const ia = ROLE_ORDER.indexOf(a);
+      const ib = ROLE_ORDER.indexOf(b);
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? ROLE_ORDER.length : ia) - (ib === -1 ? ROLE_ORDER.length : ib);
+      return a.localeCompare(b, "zh-CN");
+    });
+    box.textContent = "";
+    for (const role of ["全部", ...roles]) {
+      const chip = el("button", "role-chip");
+      chip.type = "button";
+      chip.dataset.role = role;
+      const active = state.role === role;
+      chip.setAttribute("aria-pressed", active ? "true" : "false");
+      if (role !== "全部") {
+        const key = roleKey(role);
+        if (key) chip.classList.add("role-" + key);
+        chip.append(svgIcon(key ? "role-" + key : "role-any"));
+      }
+      chip.append(document.createTextNode(role));
+      chip.addEventListener("click", () => {
+        state.role = role;
+        refreshRoleChips();
+        render();
+      });
+      box.append(chip);
+    }
+  }
+
   function refreshFilters() {
     const all = allProfiles();
     const unique = (key) => [...new Set(all.map((profile) => profile[key]).filter(Boolean))];
     fillSelect($("region"), unique("region"), "区服");
     fillSelect($("platform"), unique("platformName"), "大区");
-    fillSelect($("role"), unique("role"), "位置");
     fillSelect($("resolution"), unique("resolution"), "分辨率");
+    refreshRoleChips();
   }
 
   async function loadUploads() {
@@ -363,7 +446,7 @@
       state.query = event.target.value.trim().toLowerCase();
       render();
     });
-    for (const [id, key] of [["region", "region"], ["platform", "platform"], ["role", "role"], ["resolution", "resolution"]]) {
+    for (const [id, key] of [["region", "region"], ["platform", "platform"], ["resolution", "resolution"]]) {
       $(id).addEventListener("change", (event) => {
         state[key] = event.target.value;
         render();

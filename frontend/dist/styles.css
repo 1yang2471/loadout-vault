@@ -18,9 +18,20 @@
   --shadow: rgba(31, 30, 27, .14);
   --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
   --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --role-top: #9E4F3B;
+  --role-jungle: #4B7548;
+  --role-mid: #46699E;
+  --role-adc: #A07324;
+  --role-support: #73558B;
   --r8: 8px;
   --r12: 12px;
 }
+
+.role-top { --role-color: var(--role-top); }
+.role-jungle { --role-color: var(--role-jungle); }
+.role-mid { --role-color: var(--role-mid); }
+.role-adc { --role-color: var(--role-adc); }
+.role-support { --role-color: var(--role-support); }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -150,7 +161,9 @@ body {
   background: var(--selected);
   border-color: var(--border-strong);
 }
-.snapshot-name { display: block; font-size: 14px; font-weight: 500; }
+.snapshot-name { display: block; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snapshot-name .role-mark { width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; color: var(--role-color, var(--muted)); }
+.snapshot-feel { display: block; margin-top: 1px; font-size: 11px; color: var(--ink-2); }
 .snapshot-meta {
   display: block;
   margin-top: 2px;
@@ -190,6 +203,7 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.title-row h2 .role-mark { width: 16px; height: 16px; margin-right: 7px; vertical-align: -2px; color: var(--role-color, var(--muted)); }
 .title-links { display: flex; gap: 12px; flex: none; }
 .link-quiet {
   border: 0;
@@ -209,6 +223,7 @@ body {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.feel-line { margin-top: 3px; color: var(--ink-2); }
 .detail-actions {
   display: flex;
   align-items: center;

@@ -145,7 +145,7 @@ func (a *App) CheckUpdate() UpdateInfo {
 
 func (a *App) OpenUpdatePage(url string) error {
 	// The URL comes from the frontend, so only a project release page may open.
-	if !strings.HasPrefix(url, "https://github.com/1yang2471/loadout-vault/releases/") {
+	if !strings.HasPrefix(url, "https://github.com/sunrise2471/loadout-vault/releases/") {
 		return fmt.Errorf("不是项目的发布页")
 	}
 	runtime.BrowserOpenURL(a.ctx, url)

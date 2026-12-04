@@ -14,10 +14,10 @@ import (
 	"time"
 )
 
-const repoReleases = "https://github.com/1yang2471/loadout-vault/releases/"
+const repoReleases = "https://github.com/sunrise2471/loadout-vault/releases/"
 
 // latestURL is a variable so tests can point it at a local server.
-var latestURL = "https://api.github.com/repos/1yang2471/loadout-vault/releases/latest"
+var latestURL = "https://api.github.com/repos/sunrise2471/loadout-vault/releases/latest"
 
 type Release struct {
 	Version string

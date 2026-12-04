@@ -2,6 +2,14 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
+  // Role names are free text: only the five common lanes get a glyph.
+  const ROLE_KEYS = [
+    ["上单", "top"], ["top", "top"],
+    ["打野", "jungle"], ["jungle", "jungle"], ["jg", "jungle"],
+    ["中单", "mid"], ["mid", "mid"], ["midlane", "mid"],
+    ["adc", "adc"], ["下路", "adc"], ["bot", "adc"], ["bottom", "adc"],
+    ["辅助", "support"], ["support", "support"], ["sup", "support"],
+  ];
   const els = {
     installStatus: $("installStatus"),
     installText: $("installText"),
@@ -15,6 +23,7 @@
     detailContent: $("detailContent"),
     snapshotTitle: $("snapshotTitle"),
     snapshotMeta: $("snapshotMeta"),
+    snapshotFeel: $("snapshotFeel"),
     renameBtn: $("renameBtn"),
     dupBtn: $("dupBtn"),
     includeHardware: $("includeHardware"),
@@ -74,6 +83,8 @@
     cfgVersion: "16.23.843",
     resolution: "1920x1080",
     fileCount: 3,
+    role: "中单",
+    dpi: 1600,
   };
   const demoSnapshots = [{ ...demoSnapshot }];
   let demoSeq = 0;
@@ -335,6 +346,19 @@
     return svg;
   }
 
+  function roleKey(role) {
+    const needle = String(role || "").trim().toLowerCase();
+    const hit = ROLE_KEYS.find(([name]) => name === needle);
+    return hit ? hit[1] : "";
+  }
+
+  function roleIcon(key) {
+    const svg = icon("role-" + (key || "any"));
+    svg.classList.add("role-mark");
+    if (key) svg.classList.add("role-" + key);
+    return svg;
+  }
+
   function renderSnapshots() {
     els.snapshotList.textContent = "";
     for (const snapshot of snapshots) {
@@ -346,7 +370,18 @@
 
       const name = document.createElement("span");
       name.className = "snapshot-name";
-      name.textContent = displayName(snapshot.name);
+      if (snapshot.role) name.append(roleIcon(roleKey(snapshot.role)), document.createTextNode(displayName(snapshot.name)));
+      else name.textContent = displayName(snapshot.name);
+
+      const feelBits = [];
+      if (snapshot.role) feelBits.push(snapshot.role);
+      if (snapshot.dpi) feelBits.push(`${snapshot.dpi} DPI`);
+      let feel = null;
+      if (feelBits.length) {
+        feel = document.createElement("span");
+        feel.className = "snapshot-feel";
+        feel.textContent = feelBits.join(" · ");
+      }
 
       const meta = document.createElement("span");
       meta.className = "snapshot-meta";
@@ -355,7 +390,9 @@
         : shortVersion(snapshot.cfgVersion);
       meta.textContent = `${snapshot.createdAt} · ${accountOrVersion}`;
 
-      row.append(name, meta);
+      row.append(name);
+      if (feel) row.append(feel);
+      row.append(meta);
       row.addEventListener("click", () => selectSnapshot(snapshot.path));
       els.snapshotList.append(row);
     }
@@ -406,16 +443,21 @@
   function renderPlan(plan) {
     showDetail();
     renderLock(install ? install.locked : plan.install.locked);
-    els.snapshotTitle.textContent = displayName(plan.snapshot.name);
+    els.snapshotTitle.textContent = "";
+    if (plan.snapshot.role) els.snapshotTitle.append(roleIcon(roleKey(plan.snapshot.role)), document.createTextNode(displayName(plan.snapshot.name)));
+    else els.snapshotTitle.textContent = displayName(plan.snapshot.name);
     const meta = [plan.snapshot.createdAt];
     if (plan.snapshot.platformName) meta.push(plan.snapshot.platformName);
     if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
     meta.push(plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`);
-    if (plan.snapshot.role) meta.push(plan.snapshot.role);
-    if (plan.snapshot.dpi) meta.push(`${plan.snapshot.dpi} DPI`);
-    if (plan.snapshot.osPointerSpeed) meta.push(`桌面指针 ${pointerNotch(plan.snapshot.osPointerSpeed)}/11`);
-    if (plan.snapshot.mouse) meta.push(plan.snapshot.mouse);
     els.snapshotMeta.textContent = meta.filter(Boolean).join(" · ");
+    const feel = [];
+    if (plan.snapshot.role) feel.push(plan.snapshot.role);
+    if (plan.snapshot.dpi) feel.push(`${plan.snapshot.dpi} DPI`);
+    if (plan.snapshot.osPointerSpeed) feel.push(`桌面指针 ${pointerNotch(plan.snapshot.osPointerSpeed)}/11`);
+    if (plan.snapshot.mouse) feel.push(plan.snapshot.mouse);
+    els.snapshotFeel.textContent = feel.join(" · ");
+    els.snapshotFeel.hidden = feel.length === 0;
 
     const source = shortVersion(plan.sourceVersion);
     const target = shortVersion(plan.targetVersion);

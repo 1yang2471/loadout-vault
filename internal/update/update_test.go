@@ -22,7 +22,7 @@ func serve(t *testing.T, status int, body string) {
 }
 
 func TestCheckReportsANewerRelease(t *testing.T) {
-	serve(t, 200, `{"tag_name":"v0.1.1","html_url":"https://github.com/1yang2471/loadout-vault/releases/tag/v0.1.1"}`)
+	serve(t, 200, `{"tag_name":"v0.1.1","html_url":"https://github.com/sunrise2471/loadout-vault/releases/tag/v0.1.1"}`)
 	release, err := Check("0.1.0", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -33,14 +33,14 @@ func TestCheckReportsANewerRelease(t *testing.T) {
 	if release.Version != "0.1.1" {
 		t.Fatalf("version = %q", release.Version)
 	}
-	if release.URL != "https://github.com/1yang2471/loadout-vault/releases/tag/v0.1.1" {
+	if release.URL != "https://github.com/sunrise2471/loadout-vault/releases/tag/v0.1.1" {
 		t.Fatalf("url = %q", release.URL)
 	}
 }
 
 func TestCheckIgnoresSameOrOlderReleases(t *testing.T) {
 	for _, tag := range []string{"v0.1.0", "0.1.0", "v0.0.9"} {
-		serve(t, 200, `{"tag_name":"`+tag+`","html_url":"https://github.com/1yang2471/loadout-vault/releases/tag/x"}`)
+		serve(t, 200, `{"tag_name":"`+tag+`","html_url":"https://github.com/sunrise2471/loadout-vault/releases/tag/x"}`)
 		release, err := Check("0.1.0", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -52,7 +52,7 @@ func TestCheckIgnoresSameOrOlderReleases(t *testing.T) {
 }
 
 func TestCheckIgnoresUnparsableTags(t *testing.T) {
-	serve(t, 200, `{"tag_name":"nightly","html_url":"https://github.com/1yang2471/loadout-vault/releases/tag/nightly"}`)
+	serve(t, 200, `{"tag_name":"nightly","html_url":"https://github.com/sunrise2471/loadout-vault/releases/tag/nightly"}`)
 	release, err := Check("0.1.0", nil)
 	if err != nil {
 		t.Fatal(err)
