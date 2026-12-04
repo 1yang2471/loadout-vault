@@ -4,27 +4,26 @@ package winproc
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"fmt"
 	"io"
 	"os/exec"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // createNoWindow keeps the console helper from flashing a window in the GUI app.
 const createNoWindow = 0x08000000
 
+// tasklistTimeout bounds the helper: a hung tasklist must not hang the UI
+// thread that asks whether the client is closed.
+const tasklistTimeout = 5 * time.Second
+
 var tasklistCommand = "tasklist"
 
 var leagueProcesses = []string{"LeagueClientUx.exe", "LeagueClient.exe", "League of Legends.exe"}
-
-// Running reports a running League process, if any. Errors are ignored for
-// callers that only need a best-effort signal; use CheckClosed for guards.
-func Running() (string, bool) {
-	name, ok, _ := RunningErr()
-	return name, ok
-}
 
 // RunningErr reports a running League process and an error when the process
 // list could not be read.
@@ -47,10 +46,15 @@ func CheckClosed() error {
 }
 
 func running() (string, bool, error) {
-	cmd := exec.Command(tasklistCommand, "/FO", "CSV", "/NH")
+	ctx, cancel := context.WithTimeout(context.Background(), tasklistTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, tasklistCommand, "/FO", "CSV", "/NH")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	out, err := cmd.Output()
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", false, fmt.Errorf("tasklist 超时")
+		}
 		return "", false, err
 	}
 	name, ok, err := parseTasklist(out)

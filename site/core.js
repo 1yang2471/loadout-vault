@@ -218,6 +218,7 @@
   function card(profile, onOpen) {
     const button = el("button", "card");
     button.type = "button";
+    if (profile.id) button.dataset.id = profile.id;
     const summary = profile.summary || {};
     const title = el("span", "card-title", displayTitle(profile));
     const tags = el("span", "tags");
@@ -340,6 +341,8 @@
     }
   }
 
+  // `createdAt` is only used to order the list before mapping and `osAccel`
+  // is not shown anywhere, so neither is carried into the rendered profile.
   function toProfile(snapshot) {
     return {
       id: snapshot.id,
@@ -352,7 +355,6 @@
       dpi: snapshot.dpi || 0,
       mouse: snapshot.mouse || "",
       osPointerSpeed: snapshot.osPointerSpeed || 0,
-      osAccel: typeof snapshot.osAccel === "boolean" ? snapshot.osAccel : null,
       desktop: snapshot.desktop || null,
       desktopResolution: snapshot.desktopResolution || "",
       desktopRefresh: snapshot.desktopRefresh || 0,

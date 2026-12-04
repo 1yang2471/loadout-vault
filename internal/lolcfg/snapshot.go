@@ -199,12 +199,8 @@ func (s *Snapshot) Save(path string) error {
 }
 
 func LoadSnapshot(path string) (*Snapshot, error) {
-	info, err := os.Stat(path)
-	if err != nil {
+	if err := checkSnapshotFileSize(path); err != nil {
 		return nil, err
-	}
-	if info.Size() > maxSnapshotFileSize {
-		return nil, fmt.Errorf("snapshot file is too large")
 	}
 	zr, err := zip.OpenReader(path)
 	if err != nil {
@@ -212,38 +208,15 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 	}
 	defer zr.Close()
 
-	var manifest Manifest
-	haveManifest := false
-	files := map[string][]byte{}
-	if len(zr.File) > maxSnapshotFiles {
-		return nil, fmt.Errorf("snapshot has too many files (%d)", len(zr.File))
+	manifest, err := readManifest(&zr.Reader)
+	if err != nil {
+		return nil, err
 	}
+	files := map[string][]byte{}
 	var total int64
 	for _, zf := range zr.File {
-		if zf.UncompressedSize64 > maxSnapshotBytes {
-			return nil, fmt.Errorf("snapshot file %q is too large", zf.Name)
-		}
 		name := filepath.ToSlash(zf.Name)
 		if name == "manifest.json" {
-			if haveManifest {
-				return nil, fmt.Errorf("duplicate manifest.json in snapshot")
-			}
-			rc, err := zf.Open()
-			if err != nil {
-				return nil, err
-			}
-			raw, err := io.ReadAll(io.LimitReader(rc, maxManifestBytes+1))
-			rc.Close()
-			if err != nil {
-				return nil, err
-			}
-			if int64(len(raw)) > maxManifestBytes {
-				return nil, fmt.Errorf("snapshot manifest is too large")
-			}
-			if err := json.Unmarshal(raw, &manifest); err != nil {
-				return nil, fmt.Errorf("manifest: %w", err)
-			}
-			haveManifest = true
 			continue
 		}
 		if strings.Contains(name, "..") || strings.HasPrefix(name, "/") {
@@ -275,12 +248,6 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 		}
 		files[name] = data
 	}
-	if !haveManifest {
-		return nil, fmt.Errorf("snapshot has no manifest.json")
-	}
-	if manifest.FormatVersion != snapshotFormatVersion {
-		return nil, fmt.Errorf("unsupported snapshot format %d (this build reads %d)", manifest.FormatVersion, snapshotFormatVersion)
-	}
 	listed := map[string]bool{}
 	for _, fm := range manifest.Files {
 		data, ok := files[fm.Name]
@@ -309,6 +276,75 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 		}
 	}
 	return &Snapshot{Manifest: manifest, Files: files}, nil
+}
+
+// LoadManifest reads only manifest.json. The snapshot library uses it so one
+// damaged file cannot make the whole list disappear, and listing does not pay
+// for hashing every settings file.
+func LoadManifest(path string) (*Manifest, error) {
+	if err := checkSnapshotFileSize(path); err != nil {
+		return nil, err
+	}
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	manifest, err := readManifest(&zr.Reader)
+	if err != nil {
+		return nil, err
+	}
+	return &manifest, nil
+}
+
+func checkSnapshotFileSize(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if info.Size() > maxSnapshotFileSize {
+		return fmt.Errorf("snapshot file is too large")
+	}
+	return nil
+}
+
+func readManifest(zr *zip.Reader) (Manifest, error) {
+	var manifest Manifest
+	haveManifest := false
+	if len(zr.File) > maxSnapshotFiles {
+		return manifest, fmt.Errorf("snapshot has too many files (%d)", len(zr.File))
+	}
+	for _, zf := range zr.File {
+		if filepath.ToSlash(zf.Name) != "manifest.json" {
+			continue
+		}
+		if haveManifest {
+			return manifest, fmt.Errorf("duplicate manifest.json in snapshot")
+		}
+		rc, err := zf.Open()
+		if err != nil {
+			return manifest, err
+		}
+		raw, err := io.ReadAll(io.LimitReader(rc, maxManifestBytes+1))
+		rc.Close()
+		if err != nil {
+			return manifest, err
+		}
+		if int64(len(raw)) > maxManifestBytes {
+			return manifest, fmt.Errorf("snapshot manifest is too large")
+		}
+		if err := json.Unmarshal(raw, &manifest); err != nil {
+			return manifest, fmt.Errorf("manifest: %w", err)
+		}
+		haveManifest = true
+	}
+	if !haveManifest {
+		return manifest, fmt.Errorf("snapshot has no manifest.json")
+	}
+	if manifest.FormatVersion != snapshotFormatVersion {
+		return manifest, fmt.Errorf("unsupported snapshot format %d (this build reads %d)", manifest.FormatVersion, snapshotFormatVersion)
+	}
+	return manifest, nil
 }
 
 func sortedFileNames(files map[string][]byte) []string {

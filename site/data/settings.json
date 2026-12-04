@@ -1,6 +1,5 @@
 {
   "updatedAt": "2026-12-04",
-  "sample": true,
   "profiles": [
     {
       "id": "mid-55",
@@ -14,7 +13,6 @@
       "dpi": 1600,
       "mouse": "G Pro X Superlight",
       "osPointerSpeed": 10,
-      "osAccel": false,
       "summary": {
         "mouseSpeed": 55,
         "cameraSpeed": 50,
@@ -55,7 +53,6 @@
       "dpi": 800,
       "mouse": "Viper V3 Pro",
       "osPointerSpeed": 10,
-      "osAccel": false,
       "summary": {
         "mouseSpeed": 45,
         "cameraSpeed": 50,
@@ -96,7 +93,6 @@
       "dpi": 1200,
       "mouse": "EC2-CW",
       "osPointerSpeed": 12,
-      "osAccel": false,
       "summary": {
         "mouseSpeed": 40,
         "cameraSpeed": 50,
@@ -137,7 +133,6 @@
       "dpi": 800,
       "mouse": "Viper V3 Pro",
       "osPointerSpeed": 10,
-      "osAccel": false,
       "summary": {
         "mouseSpeed": 45,
         "cameraSpeed": 45,
@@ -178,7 +173,6 @@
       "dpi": 1200,
       "mouse": "EC2-CW",
       "osPointerSpeed": 12,
-      "osAccel": false,
       "summary": {
         "mouseSpeed": 40,
         "cameraSpeed": 50,

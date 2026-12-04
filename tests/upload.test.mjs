@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 import { parseAndSanitize, parseSettingsFiles } from "../functions/snapshot.js";
+import { buildMetadata, onRequestPost } from "../functions/api/upload.js";
 import { readZip, writeZip } from "../functions/zip.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -70,4 +71,99 @@ test("an oversized role is capped by the sanitizer", async () => {
     { role: "x".repeat(10000) },
   );
   assert.ok([...result.manifest.role].length <= 12);
+});
+
+function uploadForm(file, role) {
+  return { get: (key) => (key === "file" ? file : key === "role" ? role : null) };
+}
+
+async function sampleFile() {
+  const raw = new Uint8Array(await readFile(samplePath("mid-55")));
+  return {
+    name: "snap.lvs",
+    size: raw.length,
+    arrayBuffer: async () => raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
+  };
+}
+
+test("upload rejects an oversized Content-Length before parsing the form", async () => {
+  let parsed = false;
+  const response = await onRequestPost({
+    env: { SNAPSHOTS: { put: async () => {} } },
+    request: {
+      headers: new Headers({ "Content-Length": String(25 * 1024 * 1024) }),
+      formData: async () => {
+        parsed = true;
+        throw new Error("formData must not run");
+      },
+    },
+  });
+  assert.equal(response.status, 413);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.match((await response.json()).error, /24MB/);
+  assert.equal(parsed, false);
+});
+
+test("an overlong upload role is dropped and the file role wins", async () => {
+  const stored = [];
+  const response = await onRequestPost({
+    env: {
+      SNAPSHOTS: {
+        put: async (key, value, options) => { stored.push({ key, value, options }); },
+      },
+    },
+    request: {
+      headers: new Headers(),
+      formData: async () => uploadForm(await sampleFile(), "x".repeat(65)),
+    },
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.profile.role, "中单");
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].options.metadata.role, "中单");
+});
+
+test("a KV put failure returns a readable error and is logged", async () => {
+  const logs = [];
+  const original = console.error;
+  console.error = (...args) => { logs.push(args.join(" ")); };
+  try {
+    const response = await onRequestPost({
+      env: { SNAPSHOTS: { put: async () => { throw new Error("quota"); } } },
+      request: {
+        headers: new Headers(),
+        formData: async () => uploadForm(await sampleFile(), ""),
+      },
+    });
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal((await response.json()).error, "保存失败，请稍后重试");
+  } finally {
+    console.error = original;
+  }
+  assert.equal(logs.length, 1);
+});
+
+test("metadata trimming drops the summary whole, never the sources alone", () => {
+  const metadata = buildMetadata({
+    title: "名字",
+    region: "国服",
+    platform: "HN1",
+    platformName: "艾欧尼亚",
+    role: "中单",
+    resolution: "1920x1080",
+    cfgVersion: "1.0",
+    dpi: 800,
+    mouse: "m",
+    osPointerSpeed: 12,
+    osAccel: false,
+    // Force the summary itself over the KV limit: optional fields cannot save it.
+    summary: { mouseSpeed: 55, attackMove: "x".repeat(5000), sources: { mouseSpeed: "cache" } },
+  });
+  const bytes = new TextEncoder().encode(JSON.stringify(metadata)).length;
+  assert.ok(bytes <= 1024, `metadata is ${bytes} bytes`);
+  assert.equal(metadata.summary, "{}", "cached values are not kept without their sources");
+  assert.deepEqual(JSON.parse(metadata.summary), {});
+  assert.equal(metadata.sources, undefined);
 });

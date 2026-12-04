@@ -114,8 +114,15 @@ func BuildPlan(source, target FileSet, opts Options) (*Plan, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse target input.ini: %w", err)
 	}
-	if srcInput != nil && tgtInput != nil {
+	switch {
+	case srcInput != nil && tgtInput != nil:
 		mergeINI(plan, FileInputINI, srcInput, tgtInput, opts)
+	case srcInput != nil:
+		// The target install has no input.ini: every captured key would be
+		// invisible in the plan, so report the whole file as skipped instead.
+		plan.skipFile(FileInputINI, srcInput.Entries(), "target file is missing")
+	case tgtInput != nil:
+		plan.add(FileInputINI, SettingEntry{}, "", ActionSkipSection, "source file is missing")
 	}
 
 	if len(source.Persisted) > 0 && len(target.Persisted) > 0 {
@@ -173,6 +180,11 @@ func mergeINI(plan *Plan, file string, src, tgt *INIFile, opts Options) {
 	for _, e := range src.Entries() {
 		old, exists := tgt.Get(e.Section, e.Key)
 		switch {
+		case (versionKeys[e.Key] || (hardwareKeys[e.Key] && !opts.IncludeHardware)) && !exists:
+			// A key the target does not have cannot be "kept": nothing is
+			// preserved by leaving it out, and counting it as kept would hide
+			// the gap in the diff.
+			plan.add(file, e, "", ActionSkipSection, "key missing")
 		case versionKeys[e.Key]:
 			plan.add(file, e, old, ActionKeepVersion, "schema version stays with the target")
 		case hardwareKeys[e.Key] && !opts.IncludeHardware:
@@ -196,12 +208,22 @@ func mergePersisted(plan *Plan, src, tgt *PersistedSettings, opts Options) {
 		file := FilePersisted + ":" + e.File
 		old, exists := tgt.Get(e.File, e.Section, e.Key)
 		switch {
+		case (versionKeys[e.Key] || (hardwareKeys[e.Key] && !opts.IncludeHardware)) && !exists:
+			plan.add(file, SettingEntry{Section: e.Section, Key: e.Key, Value: e.Value}, "", ActionSkipSection, "key missing")
 		case versionKeys[e.Key]:
 			plan.add(file, SettingEntry{Section: e.Section, Key: e.Key, Value: e.Value}, old, ActionKeepVersion, "schema version stays with the target")
 		case hardwareKeys[e.Key] && !opts.IncludeHardware:
 			plan.add(file, SettingEntry{Section: e.Section, Key: e.Key, Value: e.Value}, old, ActionKeepHardware, "hardware-bound key")
 		case exists && old == e.Value:
 			continue
+		case exists && !tgt.CanSet(e.File, e.Section, e.Key, e.Value):
+			// The target stores this setting as a bool/number and the snapshot's
+			// value cannot be converted without changing that type.
+			plan.add(file, SettingEntry{Section: e.Section, Key: e.Key, Value: e.Value}, old, ActionSkipSection, "target value type is incompatible")
+		case !exists && tgt.Has(e.File, e.Section, e.Key):
+			// The setting exists with a value this build cannot read (for
+			// example an object); adding it would create a duplicate key.
+			plan.add(file, SettingEntry{Section: e.Section, Key: e.Key, Value: e.Value}, "", ActionSkipSection, "target value type is unsupported")
 		case exists:
 			plan.add(file, SettingEntry{Section: e.Section, Key: e.Key, Value: e.Value}, old, ActionUpdate, "")
 		case !plan.AdditionsAllowed:
@@ -211,6 +233,16 @@ func mergePersisted(plan *Plan, src, tgt *PersistedSettings, opts Options) {
 		default:
 			plan.add(file, SettingEntry{Section: e.Section, Key: e.Key, Value: e.Value}, "", ActionAdd, "")
 		}
+	}
+}
+
+func (p *Plan) skipFile(file string, entries []SettingEntry, reason string) {
+	if len(entries) == 0 {
+		p.add(file, SettingEntry{}, "", ActionSkipSection, reason)
+		return
+	}
+	for _, e := range entries {
+		p.add(file, e, "", ActionSkipSection, reason)
 	}
 }
 

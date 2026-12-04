@@ -181,3 +181,35 @@ test("an unknown cached attack-move value stays empty", async () => {
   assert.equal(result.profile.summary.attackMove, "");
   assert.equal(result.profile.summary.sources, undefined);
 });
+
+test("game.cfg numeric keys reject hex, exponent, boolean and fractional text", async () => {
+  const cases = [
+    ["GameMouseSpeed", "0x10", 11, "mouseSpeed", 55],
+    ["GameMouseSpeed", "1e1", 11, "mouseSpeed", 55],
+    ["GameMouseSpeed", "true", 11, "mouseSpeed", 55],
+    ["GameMouseSpeed", "11.5", 11, "mouseSpeed", 55],
+    ["DynamicCameraSpeed", "5e-1", 0.8, "cameraSpeed", 80],
+    ["DynamicCameraSpeed", "0x1p-1", 0.8, "cameraSpeed", 80],
+  ];
+  for (const [key, raw, cached, field, expected] of cases) {
+    const summary = await summaryWith(`[General]\n${key}=${raw}\n`, {
+      files: [{
+        name: "Game.cfg",
+        sections: [{ name: "General", settings: [{ name: key, value: cached }] }],
+      }],
+    });
+    assert.equal(summary[field], expected, `${key}=${raw} falls back to the cache`);
+    assert.equal(summary.sources?.[field], "cache", `${key}=${raw} is marked as cached`);
+  }
+});
+
+test("a cached numeric setting rejects arrays", async () => {
+  const summary = await summaryWith("[General]\n", {
+    files: [{
+      name: "Game.cfg",
+      sections: [{ name: "General", settings: [{ name: "GameMouseSpeed", value: [7] }] }],
+    }],
+  });
+  assert.equal(summary.mouseSpeed, null);
+  assert.equal(summary.sources, undefined);
+});

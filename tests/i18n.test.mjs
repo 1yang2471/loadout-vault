@@ -84,6 +84,8 @@ test("site dictionary covers both languages and every HTML/script key", () => {
   assertHtmlKeys(messages, "site/index.html");
   assertScriptKeys(messages, "site/app.js");
   assertScriptKeys(messages, "site/core.js");
+  assertScriptKeys(messages, "site/upload.js");
+  assertScriptKeys(messages, "site/detail.js");
   assertSampleCoverage(messages, "site/data/settings.json");
 });
 

@@ -3,6 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Wails injects /wails/runtime.js and /wails/ipc.js as same-origin external
+       scripts at the top of <head>, before this tag, and talks to Go through the
+       WebView2 host object. No inline scripts or styles are used here, so 'self'
+       keeps the page working while blocking injected markup. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>LoadoutVault</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -50,7 +55,7 @@
           </button>
           <button id="importBtn" class="btn btn-quiet" type="button" data-i18n="sidebar.import">导入快照</button>
         </div>
-        <div id="snapshotList" class="snapshot-list" role="listbox" data-i18n-aria-label="sidebar.listLabel" aria-label="设置快照"></div>
+        <div id="snapshotList" class="snapshot-list" role="group" data-i18n-aria-label="sidebar.listLabel" aria-label="设置快照"></div>
       </aside>
 
       <section class="detail" data-i18n-aria-label="detail.aria" aria-label="快照详情">
@@ -99,6 +104,7 @@
             <span data-i18n="detail.hardwareNote">分辨率、窗口模式、帧率上限与画质默认保留本机</span><span id="versionNote"></span><span id="lockText"></span><button id="lockBtn" class="link-btn" type="button" data-i18n="detail.lock">锁定设置</button>
           </p>
           <p id="clientHint" class="hint" hidden></p>
+          <p id="actionNotice" class="status-line action-notice" role="status" hidden></p>
           <p id="planStatus" class="status-line" role="status"></p>
 
           <div id="summary" class="summary" hidden>
@@ -125,7 +131,7 @@
           <div id="installChoices" class="install-choices" hidden></div>
           <label class="field-label" for="installPath" data-i18n="install.path">安装目录</label>
           <div class="path-row">
-            <input id="installPath" type="text" data-i18n-aria-label="install.path" aria-label="安装目录" placeholder="D:\WeGameApps\英雄联盟（含经典模式）" spellcheck="false" autocomplete="off">
+            <input id="installPath" type="text" data-i18n-aria-label="install.path" aria-label="安装目录" data-i18n-placeholder="install.pathPlaceholder" placeholder="例如 D:\Games\英雄联盟\Game\Config" spellcheck="false" autocomplete="off">
             <button id="usePathBtn" class="btn" type="button" data-i18n="install.usePath">使用此路径</button>
             <button id="browsePathBtn" class="btn" type="button" data-i18n="install.browse">浏览…</button>
           </div>
@@ -182,6 +188,7 @@
     </div>
   </div>
 
+  <script src="i18n-en.js"></script>
   <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>

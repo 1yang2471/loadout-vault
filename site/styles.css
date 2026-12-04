@@ -94,7 +94,6 @@ body {
   cursor: pointer;
 }
 .link-quiet:hover { color: var(--accent-hover); }
-.soon { font-size: 12px; color: var(--muted); }
 
 .page {
   max-width: 1120px;
@@ -152,7 +151,6 @@ body {
   gap: 16px;
   margin-top: 24px;
 }
-.hero-hint { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* the one rich moment: a real snapshot card, drawn from real data */
 .hero-card {
@@ -275,9 +273,10 @@ body {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 14px;
 }
+.btn.load-more { display: flex; width: fit-content; margin: 16px auto 0; }
 .card {
   display: flex;
   flex-direction: column;
@@ -375,13 +374,17 @@ body {
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
 }
 .close {
-  position: absolute;
+  /* Sticky so the close target stays reachable while a long dialog scrolls. */
+  position: sticky;
   top: 10px;
-  right: 10px;
+  float: right;
+  z-index: 2;
   width: 40px;
   height: 40px;
+  margin: -18px -18px 0 8px;
   border: 0;
-  background: none;
+  border-radius: 8px;
+  background: var(--surface);
   font-size: 22px;
   line-height: 1;
   color: var(--muted);
@@ -468,7 +471,6 @@ body {
 .summary-cell-wide { flex-basis: 100%; }
 .summary-cell .stat-label { display: block; margin-top: 2px; }
 .cache-note { margin: -6px 0 14px; font-size: 12px; color: var(--muted); }
-.cache-note[hidden] { display: none; }
 
 .full-settings { border-top: 1px solid var(--border); padding-top: 14px; }
 .settings-note { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
@@ -511,6 +513,8 @@ body {
   .hero h1 { font-size: clamp(34px, 10vw, 44px); }
   .hero-card { padding: 20px; background-size: 200px; }
   .search, .select-wrap select { height: 44px; }
+  /* 16px keeps iOS Safari from zooming the page when a control is focused. */
+  .search, .select-wrap select, .lang-select, .panel input[type="text"] { font-size: 16px; }
   .filters .select-wrap { flex: 1 1 30%; }
   .filters .select-wrap select { width: 100%; min-width: 0; }
   .btn { height: 40px; }
@@ -526,7 +530,6 @@ body {
 
 @media (max-width: 380px) {
   .topbar { gap: 8px; padding: 0 12px; }
-  .brand-sub { display: none; }
   .top-actions { gap: 6px; }
   .btn-small { padding: 0 10px; }
 }

@@ -254,3 +254,34 @@ func TestCreateSnapshotRejectsBrokenJSON(t *testing.T) {
 		t.Fatal("CreateSnapshot accepted a half-written PersistedSettings.json")
 	}
 }
+
+func TestLoadManifestReadsOnlyMetadata(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, dir, FileGameCFG, []byte(sourceGameCFG))
+	writeTestFile(t, dir, FilePersisted, []byte(targetPersisted))
+	s, err := CreateSnapshot(dir, "TENCENT", SnapshotOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Manifest.Name = "只读清单"
+	path := filepath.Join(t.TempDir(), "manifest.lvs")
+	if err := s.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := LoadManifest(path)
+	if err != nil {
+		t.Fatalf("LoadManifest: %v", err)
+	}
+	if manifest.Name != "只读清单" || manifest.CreatedAt.IsZero() {
+		t.Fatalf("manifest = %+v", manifest)
+	}
+
+	// A corrupt archive must be reported, not silently skipped by the caller.
+	broken := filepath.Join(t.TempDir(), "broken.lvs")
+	if err := os.WriteFile(broken, []byte("not a zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadManifest(broken); err == nil {
+		t.Fatal("LoadManifest accepted a file that is not a zip")
+	}
+}

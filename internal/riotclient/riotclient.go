@@ -61,6 +61,9 @@ var client = &http.Client{
 }
 
 func readAccount(base, token string) (Account, error) {
+	// Every return path must release idle connections; several error branches
+	// leave before the final request.
+	defer transport.CloseIdleConnections()
 	var alias struct {
 		GameName string `json:"game_name"`
 		TagLine  string `json:"tag_line"`
@@ -98,7 +101,6 @@ func readAccount(base, token string) (Account, error) {
 		}
 		account.Platform = strings.TrimSpace(auth.CurrentPlatformID)
 	}
-	transport.CloseIdleConnections()
 	return account, nil
 }
 

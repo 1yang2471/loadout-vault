@@ -15,6 +15,11 @@ import (
 // hold a mix of old and new settings.
 const applyJournalName = ".applying.json"
 
+// applyJournalCompletedName is the journal after an apply finished but the
+// marker could not be removed. It is deliberately a different name: the
+// recovery scan must not report a completed apply as interrupted.
+const applyJournalCompletedName = ".applying.completed.json"
+
 type applyJournal struct {
 	StartedAt string `json:"startedAt"`
 	// ConfigDir is the install this apply targeted. Without it a recovery run
@@ -96,7 +101,7 @@ func RestoreBackup(backupDir, configDir string) ([]string, error) {
 			return written, err
 		}
 		path := filepath.Join(configDir, f.Name)
-		perm := os.FileMode(f.Perm)
+		perm := journalPerm(f.Perm)
 		if err := os.Chmod(path, perm|0o200); err != nil && !os.IsNotExist(err) {
 			return written, fmt.Errorf("解锁 %s: %w", f.Name, err)
 		}
@@ -114,6 +119,19 @@ func RestoreBackup(backupDir, configDir string) ([]string, error) {
 	return written, nil
 }
 
+// journalPerm keeps only permission bits a settings file can meaningfully
+// have. A corrupted journal must not chmod the target with setuid or execute
+// bits; an empty value falls back to a normal file mode.
+func journalPerm(raw uint32) os.FileMode {
+	perm := os.FileMode(raw) & 0o666
+	if perm&0o400 == 0 {
+		// No read bit: not a mode a settings file can be used with, and a
+		// corrupted journal must not leave the file unreadable.
+		return 0o644
+	}
+	return perm
+}
+
 type ApplyOptions struct {
 	// BackupDir receives the untouched originals before any write. Required.
 	BackupDir string
@@ -124,6 +142,9 @@ type ApplyOptions struct {
 type ApplyResult struct {
 	Written []string
 	Backups []string
+	// Warning carries a non-fatal problem after every write succeeded, such as
+	// a recovery marker that could not be removed.
+	Warning string
 }
 
 type pendingWrite struct {
@@ -133,6 +154,9 @@ type pendingWrite struct {
 	perm     os.FileMode
 	readonly bool
 }
+
+// removeFile is a variable so the journal-cleanup failure path can be tested.
+var removeFile = os.Remove
 
 // ApplyPlan writes only update/add changes. It backs up every touched file,
 // writes through a temporary file, and restores the original read-only state.
@@ -201,7 +225,16 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 		sort.Strings(innerNames)
 		for _, inner := range innerNames {
 			for _, c := range persistedChanges[inner] {
-				if !p.Set(inner, c.Section, c.Key, c.New) && !p.Add(inner, c.Section, c.Key, c.New) {
+				if p.Set(inner, c.Section, c.Key, c.New) {
+					continue
+				}
+				// Set fails for a missing setting and for a value whose type the
+				// target cannot hold. Only the former may fall back to Add; an
+				// Add on an existing key would create a duplicate entry.
+				if p.Has(inner, c.Section, c.Key) {
+					return nil, fmt.Errorf("cannot write %s/%s/%s/%s: value type is incompatible", FilePersisted, inner, c.Section, c.Key)
+				}
+				if !p.Add(inner, c.Section, c.Key, c.New) {
 					return nil, fmt.Errorf("cannot write %s/%s/%s/%s: section is missing", FilePersisted, inner, c.Section, c.Key)
 				}
 			}
@@ -291,7 +324,15 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 		}
 		result.Written = append(result.Written, pw.name)
 	}
-	_ = os.Remove(journalPath)
+	if err := removeFile(journalPath); err != nil && !os.IsNotExist(err) {
+		// The writes are already complete, so this must not turn into a failed
+		// restore. Renaming the marker keeps the recovery scan from reporting
+		// the finished apply as interrupted.
+		completed := filepath.Join(opts.BackupDir, applyJournalCompletedName)
+		if rerr := os.Rename(journalPath, completed); rerr != nil {
+			result.Warning = "写入已完成，但恢复标记未能清除：" + err.Error()
+		}
+	}
 	return result, nil
 }
 

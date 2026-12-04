@@ -238,6 +238,26 @@ func TestCompletedApplyLeavesNoJournal(t *testing.T) {
 	}
 }
 
+func TestRestoreBackupWithNoFilesWritten(t *testing.T) {
+	// A crash between the journal and the first backup leaves k=0: the journal
+	// exists, but there is nothing to restore. Recovery must still finish and
+	// clear the marker instead of reporting a permanent pending state.
+	dir, backup := crashState(t, 0, appliedSet(t))
+	written, err := RestoreBackup(backup, dir)
+	if err != nil {
+		t.Fatalf("RestoreBackup(k=0): %v", err)
+	}
+	if len(written) != 0 {
+		t.Fatalf("RestoreBackup(k=0) wrote %v", written)
+	}
+	if got := readFileSet(t, dir); !sameFileSet(got, recoveryOrigin()) {
+		t.Fatal("k=0 recovery changed the untouched files")
+	}
+	if pending, err := DetectInterruptedApply(backup); err != nil || pending != nil {
+		t.Fatalf("k=0 journal survived recovery: %+v %v", pending, err)
+	}
+}
+
 func TestFailedApplyLeavesNoJournalWhenNothingWasWritten(t *testing.T) {
 	dir := t.TempDir()
 	writeFileSet(t, dir, recoveryOrigin())

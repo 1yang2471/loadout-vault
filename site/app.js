@@ -12,56 +12,72 @@
     ROLE_ORDER,
     t,
     el,
-    safeFileStem,
-    pointerNotch,
     roleKey,
     roleLabel,
-    attackLabel,
     canonicalRegion,
     regionLabel,
     platformKey,
     platformLabel,
     displayTitle,
-    desktopParts,
     fillSelect,
-    roleTag,
     roleIconNode,
     card,
     paintHero,
-    cacheSources,
-    cacheMark,
-    summaryCell,
-    renderFullSettings,
-    downloadUrl,
     toProfile,
-    loadProfileSettings,
-    localizeUploadError,
     applyStatic,
   } = core;
 
-  const state = { region: ALL, platform: ALL, role: ALL, resolution: ALL, query: "", lang: "zh-CN" };
+  const PAGE_SIZE = 60;
+  const SEARCH_DELAY = 150;
+  const state = {
+    region: ALL,
+    platform: ALL,
+    role: ALL,
+    resolution: ALL,
+    query: "",
+    lang: "zh-CN",
+    limit: PAGE_SIZE,
+  };
+  const NO_OP = {
+    bind() {},
+    close() {},
+    isOpen: () => false,
+    refresh() {},
+    clearStatus() {},
+    setStatus() {},
+    isBusy: () => false,
+    localize() {},
+  };
+  let Upload = NO_OP;
+  let Detail = NO_OP;
   let sampleProfiles = [];
   let uploadedProfiles = [];
-  let lastFocus = null;
-  let activeProfile = null;
   let i18n = null;
   let updatedAt = "";
-  let uploadStatus = null;
   let samplesLoaded = false;
-  let uploadsAvailable = true;
+  let dataPending = true;
+  let uploadsFailed = false;
+  let uploadsPromise = null;
+  let searchTimer = null;
 
   function allProfiles() {
     return [...uploadedProfiles, ...sampleProfiles];
+  }
+
+  function roleUnclassified(profile) {
+    const raw = String(profile.role || "").trim().toLowerCase();
+    return !raw || raw === "未分类" || raw === "unclassified";
   }
 
   function matches(profile) {
     if (state.region !== ALL && canonicalRegion(profile.region) !== state.region) return false;
     if (state.platform !== ALL && platformKey(profile) !== state.platform) return false;
     if (state.role !== ALL) {
-      const key = roleKey(profile.role);
-      if (state.role === "other") {
-        if (key) return false;
-      } else if (key !== state.role) {
+      if (state.role === "unclassified") {
+        if (!roleUnclassified(profile)) return false;
+      } else if (state.role === "other") {
+        if (roleUnclassified(profile) || roleKey(profile.role)) return false;
+      } else if (roleKey(profile.role) !== state.role) {
         return false;
       }
     }
@@ -93,145 +109,93 @@
     return parts.join(" + ");
   }
 
+  function focusedCardId() {
+    const active = document.activeElement;
+    return active && active.classList.contains("card") && active.dataset.id ? active.dataset.id : "";
+  }
+
   function render() {
+    if (dataPending) return;
     const all = allProfiles();
     paintHero(sampleProfiles[0]);
     const list = all.filter(matches);
     const grid = $("grid");
+    const keepFocus = focusedCardId();
     grid.textContent = "";
-    for (const profile of list) grid.append(card(profile, openDetail));
-    $("count").textContent = list.length === all.length
+    const visible = list.slice(0, state.limit);
+    for (const profile of visible) grid.append(card(profile, (target) => Detail.open(target)));
+    const remaining = list.length - visible.length;
+    const more = $("loadMore");
+    more.hidden = remaining <= 0;
+    if (remaining > 0) more.textContent = t("pagination.more", { count: remaining });
+    const count = $("count");
+    const text = list.length === all.length
       ? t("count.all", { count: all.length })
       : t("count.filtered", { count: list.length, total: all.length });
+    if (count.textContent !== text) count.textContent = text;
     const empty = $("empty");
     empty.hidden = list.length > 0;
     if (!list.length) {
       const label = activeFilterLabel();
       $("emptyText").textContent = label ? t("empty.known", { value: label }) : t("empty.text");
-      $("clearFilters").hidden = !(label);
+      $("clearFilters").hidden = !label;
+    }
+    if (keepFocus) {
+      const next = [...grid.querySelectorAll(".card")].find((node) => node.dataset.id === keepFocus);
+      if (next) next.focus();
+    }
+  }
+
+  // The two modals share one backdrop lock: hide the page from AT and stop it
+  // from scrolling or taking focus while a dialog is open.
+  function setBackgroundInert(on) {
+    for (const node of document.querySelectorAll("body > header, body > main, body > footer")) {
+      if (on) {
+        node.setAttribute("inert", "");
+        node.setAttribute("aria-hidden", "true");
+      } else {
+        node.removeAttribute("inert");
+        node.removeAttribute("aria-hidden");
+      }
     }
   }
 
   function lockScroll() {
     document.body.classList.add("modal-open");
+    setBackgroundInert(true);
   }
 
   function unlockScroll() {
-    if ($("detail").hidden && $("uploadModal").hidden) document.body.classList.remove("modal-open");
-  }
-
-  function openDetail(profile, focus = true) {
-    if (focus) lastFocus = document.activeElement;
-    activeProfile = profile;
-    const kind = profile.source === "community" ? t("detail.community") : t("detail.sample");
-    $("detailTitle").textContent = displayTitle(profile);
-    const metaParts = [
-      kind,
-      regionLabel(profile.region),
-      platformLabel(platformKey(profile), profile.platformName),
-      profile.resolution,
-      profile.dpi ? `${profile.dpi} DPI` : "",
-      profile.osPointerSpeed ? t("card.pointer", { notch: pointerNotch(profile.osPointerSpeed) }) : "",
-      profile.mouse,
-      profile.cfgVersion ? t("detail.client", { version: profile.cfgVersion }) : "",
-    ].filter(Boolean);
-    const detailMeta = $("detailMeta");
-    detailMeta.textContent = "";
-    detailMeta.append(roleTag(profile.role));
-    detailMeta.append(document.createTextNode(` · ${metaParts.join(" · ")}`));
-    const summary = profile.summary || {};
-    const grid = $("summaryGrid");
-    grid.textContent = "";
-    const stat = (value, suffix = "") => (Number.isFinite(value) ? value + suffix : "—");
-    grid.append(
-      summaryCell(stat(summary.mouseSpeed) + cacheMark(summary, "mouseSpeed"), t("detail.mouse")),
-      summaryCell(stat(summary.cameraSpeed, "%") + cacheMark(summary, "cameraSpeed"), t("detail.camera")),
-      summaryCell(stat(summary.keyboardCamera, "%") + cacheMark(summary, "keyboardCamera"), t("detail.keyboard")),
-      summaryCell((attackLabel(summary.attackMove) || "—") + cacheMark(summary, "attackMove"), t("detail.attack")),
-      summaryCell(profile.resolution || "—", t("detail.resolution")),
-    );
-    const cacheNote = $("cacheNote");
-    if (cacheNote) cacheNote.hidden = !cacheSources(summary);
-    if (profile.dpi) grid.append(summaryCell(profile.dpi + " DPI", t("detail.dpi")));
-    const pointer = profile.osPointerSpeed
-      ? `${t("detail.pointer")} ${pointerNotch(profile.osPointerSpeed)}/11`
-      : "";
-    const desktop = desktopParts(profile);
-    if (desktop) {
-      const cell = summaryCell([desktop, pointer].filter(Boolean).join(" · "), t("detail.reference"));
-      cell.classList.add("summary-cell-wide");
-      grid.append(cell);
-    } else if (pointer) {
-      const cell = summaryCell(`${pointerNotch(profile.osPointerSpeed)}/11`, t("detail.pointer"));
-      cell.classList.add("summary-cell-wide");
-      grid.append(cell);
+    if ($("detail").hidden && $("uploadModal").hidden) {
+      document.body.classList.remove("modal-open");
+      setBackgroundInert(false);
     }
-    renderFullSettings(profile);
-    const details = document.querySelector(".full-settings");
-    if (details) details.hidden = false;
-    const hasSettings = profile.settings && Object.keys(profile.settings).length > 0;
-    if (!hasSettings && profile.source === "community") {
-      $("settingsBody").textContent = "";
-      $("settingsBody").append(el("p", "settings-note", t("detail.settingsLoading")));
-      loadProfileSettings(profile).then((settings) => {
-        if (activeProfile !== profile) return;
-        if (settings && Object.keys(settings).length) {
-          profile.settings = settings;
-          renderFullSettings(profile);
-        } else {
-          $("settingsBody").textContent = "";
-          $("settingsBody").append(el("p", "settings-note", t("detail.uploadOnly")));
-        }
-      }).catch(() => {
-        if (activeProfile !== profile) return;
-        $("settingsBody").textContent = "";
-        $("settingsBody").append(el("p", "settings-note", t("detail.uploadFailed")));
-      });
-    } else if (!hasSettings) {
-      $("settingsBody").textContent = "";
-      $("settingsBody").append(el("p", "settings-note", t("detail.uploadOnly")));
-    }
-    const download = $("downloadBtn");
-    const url = downloadUrl(profile);
-    if (url) {
-      download.href = url;
-      const fileName = profile.file
-        ? profile.file.split("/").pop()
-        : `loadout-${safeFileStem(displayTitle(profile) || profile.id)}.lvs`;
-      download.setAttribute("download", fileName);
-      download.removeAttribute("aria-disabled");
-      download.textContent = t("detail.download");
-    } else {
-      download.removeAttribute("href");
-      download.setAttribute("aria-disabled", "true");
-      download.textContent = t("detail.unavailable");
-    }
-    $("detail").hidden = false;
-    lockScroll();
-    if (focus) $("closeBtn").focus();
-  }
-
-  function closeDetail() {
-    $("detail").hidden = true;
-    unlockScroll();
-    activeProfile = null;
-    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
-    lastFocus = null;
   }
 
   function refreshRoleChips() {
     const box = $("role");
     if (!box) return;
-    const hasOther = allProfiles().some((profile) => !roleKey(profile.role));
-    const keys = [ALL, ...ROLE_ORDER, ...(hasOther ? ["other"] : [])];
+    const profiles = allProfiles();
+    const hasOther = profiles.some((profile) => !roleUnclassified(profile) && !roleKey(profile.role));
+    const hasUnclassified = profiles.some(roleUnclassified);
+    const keys = [
+      ALL,
+      ...ROLE_ORDER,
+      ...(hasOther ? ["other"] : []),
+      ...(hasUnclassified ? ["unclassified"] : []),
+    ];
     if (state.role !== ALL && !keys.includes(state.role)) state.role = ALL;
+    const active = document.activeElement;
+    const focused = active && active.classList.contains("role-chip") && box.contains(active)
+      ? active.dataset.role
+      : "";
     box.textContent = "";
     for (const key of keys) {
       const chip = el("button", "role-chip");
       chip.type = "button";
       chip.dataset.role = key;
-      const active = state.role === key;
-      chip.setAttribute("aria-pressed", active ? "true" : "false");
+      const isActive = state.role === key;
+      chip.setAttribute("aria-pressed", isActive ? "true" : "false");
       if (key !== ALL) {
         const icon = roleIconNode(key);
         if (icon) chip.append(icon);
@@ -239,12 +203,15 @@
       chip.append(document.createTextNode(key === ALL ? t("filters.all") : t(`roles.${key}`)));
       chip.addEventListener("click", () => {
         state.role = key;
+        state.limit = PAGE_SIZE;
         refreshRoleChips();
         render();
-        const activeChip = [...box.querySelectorAll(".role-chip")].find((node) => node.dataset.role === key);
-        if (activeChip) activeChip.focus();
       });
       box.append(chip);
+    }
+    if (focused) {
+      const next = [...box.querySelectorAll(".role-chip")].find((node) => node.dataset.role === focused);
+      if (next) next.focus();
     }
   }
 
@@ -280,113 +247,61 @@
     refreshRoleChips();
   }
 
-  async function loadUploads() {
+  function fetchSignal() {
+    return typeof AbortSignal !== "undefined" && AbortSignal.timeout
+      ? AbortSignal.timeout(8000)
+      : undefined;
+  }
+
+  async function loadSamples() {
     try {
-      const response = await fetch("api/snapshots", {
-        cache: "no-store",
-        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
-      });
+      const response = await fetch("data/settings.json", { cache: "no-store", signal: fetchSignal() });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
-      uploadedProfiles = (data.snapshots || []).map(toProfile);
-      setUploadAvailability(true);
+      sampleProfiles = (data.profiles || []).map((profile) => ({ ...profile, source: "sample" }));
+      updatedAt = data.updatedAt || "";
+      samplesLoaded = true;
     } catch {
-      uploadedProfiles = [];
-      setUploadAvailability(false);
-      setUploadStatus("upload.unavailable", null, true);
+      sampleProfiles = [];
     }
   }
 
-  function setUploadAvailability(available) {
-    uploadsAvailable = available;
-    const button = $("uploadBtn");
-    if (!button) return;
-    button.disabled = !available;
-    if (available) button.removeAttribute("aria-disabled");
-    else button.setAttribute("aria-disabled", "true");
-  }
-
-  function paintUploadStatus() {
-    const status = $("uploadStatus");
-    if (!status) return;
-    if (!uploadStatus) {
-      status.hidden = true;
-      status.textContent = "";
-      status.classList.remove("is-error");
-      return;
-    }
-    status.hidden = false;
-    status.textContent = t(uploadStatus.key, uploadStatus.vars);
-    status.classList.toggle("is-error", !!uploadStatus.isError);
-  }
-
-  function setUploadStatus(key, vars, isError) {
-    uploadStatus = key ? { key, vars, isError } : null;
-    paintUploadStatus();
-  }
-
-  async function uploadFile(file, role) {
-    if (!uploadsAvailable) return;
-    const fail = (key, vars) => {
-      if (!$("uploadModal").hidden) $("uploadError").textContent = t(key, vars);
-      else setUploadStatus(key, vars, true);
-    };
-    if (!file.name.toLowerCase().endsWith(".lvs")) {
-      fail("upload.invalid");
-      return;
-    }
-    $("uploadError").textContent = "";
-    setUploadStatus("upload.uploading", { name: file.name }, false);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      if (role) form.append("role", role);
-      const response = await fetch("api/upload", { method: "POST", body: form });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-      const profile = toProfile({ ...data.profile, id: data.id, downloadUrl: `/api/download/${data.id}` });
-      uploadedProfiles.unshift(profile);
-      refreshFilters();
-      render();
-      closeUpload();
-      setUploadStatus("upload.success", { title: displayTitle(profile) }, false);
-    } catch (err) {
-      const text = err && err.message ? err.message : String(err);
-      fail("upload.failed", { error: localizeUploadError(text) });
-    }
-  }
-
-  function openUpload() {
-    if (!uploadsAvailable) return;
-    $("uploadError").textContent = "";
-    $("uploadModal").hidden = false;
-    lockScroll();
-    $("uploadRole").focus();
-  }
-
-  function closeUpload() {
-    $("uploadModal").hidden = true;
-    unlockScroll();
-    $("uploadBtn").focus();
-  }
-
-  function renderUploadRoleChips() {
-    const box = $("uploadRoleChips");
-    const input = $("uploadRole");
-    if (!box || !input) return;
-    box.textContent = "";
-    for (const key of ROLE_ORDER) {
-      const chip = el("button", "role-chip");
-      chip.type = "button";
-      const icon = roleIconNode(key);
-      if (icon) chip.append(icon);
-      chip.append(document.createTextNode(t(`roles.${key}`)));
-      chip.addEventListener("click", () => {
-        input.value = t(`roles.${key}`);
-        input.focus();
-      });
-      box.append(chip);
-    }
+  // One list request at a time; a failed load is retried by reopening the
+  // upload modal (and is re-read after every successful upload).
+  // The API may answer with every snapshot at once or page through KV with
+  // nextCursor; both shapes end up in one newest-first array here.
+  const MAX_PAGES = 20;
+  function loadUploads() {
+    if (uploadsPromise) return uploadsPromise;
+    uploadsPromise = (async () => {
+      try {
+        const items = [];
+        const seen = new Set();
+        let cursor = "";
+        for (let page = 0; page < MAX_PAGES; page += 1) {
+          const params = new URLSearchParams({ limit: "200" });
+          if (cursor) params.set("cursor", cursor);
+          const response = await fetch(`api/snapshots?${params}`, { cache: "no-store", signal: fetchSignal() });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          const data = await response.json();
+          items.push(...(data.snapshots || []));
+          cursor = data.nextCursor || "";
+          if (!cursor || seen.has(cursor)) break;
+          seen.add(cursor);
+        }
+        items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+        uploadedProfiles = items.map(toProfile);
+        uploadsFailed = false;
+        Upload.clearStatus("upload.unavailable");
+      } catch {
+        uploadedProfiles = [];
+        uploadsFailed = true;
+        Upload.setStatus("upload.unavailable", null, true);
+      } finally {
+        uploadsPromise = null;
+      }
+    })();
+    return uploadsPromise;
   }
 
   function renderUpdated() {
@@ -420,11 +335,12 @@
       renderUpdated();
       refreshFilters();
       paintHero(sampleProfiles[0], true);
-      if (samplesLoaded || uploadedProfiles.length) render();
-      else $("count").textContent = t("count.failed");
-      paintUploadStatus();
-      renderUploadRoleChips();
-      if (activeProfile && !$("detail").hidden) openDetail(activeProfile, false);
+      if (!dataPending) {
+        if (samplesLoaded || uploadedProfiles.length) render();
+        else $("count").textContent = t("count.failed");
+      }
+      Upload.localize();
+      Detail.refresh();
       $("langSelect").value = lang;
     };
     const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -432,93 +348,56 @@
     else apply();
   }
 
-  function bindUpload() {
-    const button = $("uploadBtn");
-    if (!button) return;
-    renderUploadRoleChips();
-    button.addEventListener("click", openUpload);
-    $("uploadClose").addEventListener("click", closeUpload);
-    $("uploadCancel").addEventListener("click", closeUpload);
-    $("uploadModal").addEventListener("click", (event) => {
-      if (event.target === $("uploadModal")) closeUpload();
-    });
-    $("uploadPick").addEventListener("click", () => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = ".lvs";
-      input.onchange = () => {
-        if (input.files && input.files[0]) {
-          uploadFile(input.files[0], $("uploadRole").value.trim());
-        }
-      };
-      input.click();
-    });
-  }
-
-  async function init() {
-    i18n = window.LV_I18N || { "zh-CN": {} };
-    const saved = (() => { try { return localStorage.getItem("lv.lang"); } catch { return ""; } })();
-    const nav = (navigator.language || "zh-CN").toLowerCase();
-    state.lang = saved && i18n[saved] ? saved : (nav.startsWith("zh") ? "zh-CN" : "en");
-    if (!i18n[state.lang]) state.lang = "zh-CN";
-    core.lang = state.lang;
-    $("langSelect").value = state.lang;
-    document.documentElement.lang = state.lang;
-    applyStatic();
-    setMeta();
-
-    try {
-      const response = await fetch("data/settings.json", {
-        cache: "no-store",
-        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
-      });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const data = await response.json();
-      sampleProfiles = (data.profiles || []).map((profile) => ({ ...profile, source: "sample" }));
-      updatedAt = data.updatedAt || "";
-      renderUpdated();
-      samplesLoaded = true;
-    } catch {
-      $("count").textContent = t("count.failed");
-    }
-
-    await loadUploads();
-    refreshFilters();
-    if (samplesLoaded || uploadedProfiles.length) render();
-
+  function bindControls() {
     $("langSelect").addEventListener("change", (event) => setLang(event.target.value));
     $("search").addEventListener("input", (event) => {
-      state.query = event.target.value.trim().toLowerCase();
-      render();
+      const query = event.target.value.trim().toLowerCase();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        if (query === state.query) return;
+        state.query = query;
+        state.limit = PAGE_SIZE;
+        render();
+      }, SEARCH_DELAY);
     });
     $("region").addEventListener("change", (event) => {
       state.region = event.target.value;
       // A server from the previous region is never valid in the new one.
       state.platform = ALL;
+      state.limit = PAGE_SIZE;
       refreshFilters();
       render();
     });
     for (const id of ["platform", "resolution"]) {
       $(id).addEventListener("change", (event) => {
         state[id] = event.target.value;
+        state.limit = PAGE_SIZE;
         render();
       });
     }
     $("clearFilters").addEventListener("click", () => {
+      clearTimeout(searchTimer);
       state.region = ALL;
       state.platform = ALL;
       state.role = ALL;
       state.resolution = ALL;
       state.query = "";
+      state.limit = PAGE_SIZE;
       $("search").value = "";
       refreshFilters();
       render();
       $("search").focus();
     });
-    $("closeBtn").addEventListener("click", closeDetail);
-    $("detail").addEventListener("click", (event) => {
-      if (event.target === $("detail")) closeDetail();
+    $("loadMore").addEventListener("click", () => {
+      const before = $("grid").querySelectorAll(".card").length;
+      state.limit += PAGE_SIZE;
+      render();
+      const cards = $("grid").querySelectorAll(".card");
+      if (cards[before]) cards[before].focus();
     });
+  }
+
+  function bindModals() {
     const trapTab = (container, event) => {
       const focusables = [...container.querySelectorAll('button, a[href], input, summary, [tabindex]:not([tabindex="-1"])')]
         .filter((node) => !node.disabled && node.offsetParent !== null);
@@ -533,22 +412,72 @@
       }
     };
     document.addEventListener("keydown", (event) => {
-      const upload = $("uploadModal");
-      if (!upload.hidden) {
-        if (event.key === "Escape") closeUpload();
-        else if (event.key === "Tab") trapTab(upload, event);
+      if (!$("uploadModal").hidden) {
+        if (event.key === "Escape" && !Upload.isBusy()) Upload.close();
+        else if (event.key === "Tab") trapTab($("uploadModal"), event);
         return;
       }
-      if ($("detail").hidden) return;
+      if (!Detail.isOpen()) return;
       if (event.key === "Escape") {
-        closeDetail();
+        Detail.close();
         return;
       }
       if (event.key !== "Tab") return;
       trapTab($("detail"), event);
     });
-    bindUpload();
   }
 
-  init();
+  function bindUpload() {
+    Upload.bind({
+      onOpen() {
+        lockScroll();
+        // A failed list load disabled nothing: opening the modal retries it.
+        if (uploadsFailed) {
+          loadUploads().then(() => {
+            refreshFilters();
+            render();
+          });
+        }
+      },
+      onClose: unlockScroll,
+      async onUploaded() {
+        await loadUploads();
+        refreshFilters();
+        render();
+      },
+    });
+  }
+
+  async function init() {
+    Upload = window.LVUpload || NO_OP;
+    Detail = window.LVDetail || NO_OP;
+    i18n = window.LV_I18N || { "zh-CN": {} };
+    const saved = (() => { try { return localStorage.getItem("lv.lang"); } catch { return ""; } })();
+    const nav = (navigator.language || "zh-CN").toLowerCase();
+    state.lang = saved && i18n[saved] ? saved : (nav.startsWith("zh") ? "zh-CN" : "en");
+    if (!i18n[state.lang]) state.lang = "zh-CN";
+    core.lang = state.lang;
+    $("langSelect").value = state.lang;
+    document.documentElement.lang = state.lang;
+    applyStatic();
+    setMeta();
+    bindControls();
+    bindModals();
+    bindUpload();
+    Detail.bind({ onOpen: lockScroll, onClose: unlockScroll });
+
+    // Both requests run together; controls already work while they settle.
+    await Promise.allSettled([loadSamples(), loadUploads()]);
+    dataPending = false;
+    renderUpdated();
+    refreshFilters();
+    if (samplesLoaded || uploadedProfiles.length) render();
+    else $("count").textContent = t("count.failed");
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
 })();

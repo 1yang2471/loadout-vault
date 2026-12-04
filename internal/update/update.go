@@ -14,7 +14,14 @@ import (
 	"time"
 )
 
-const repoReleases = "https://github.com/sunrise2471/loadout-vault/releases/"
+// RepoReleases is the only release page this build may open. app.go and the
+// update check share it so a username change has one place to touch.
+const RepoReleases = "https://github.com/sunrise2471/loadout-vault/releases/"
+
+// IsReleaseURL reports whether raw points into this project's release pages.
+func IsReleaseURL(raw string) bool {
+	return strings.HasPrefix(raw, RepoReleases)
+}
 
 // latestURL is a variable so tests can point it at a local server.
 var latestURL = "https://api.github.com/repos/sunrise2471/loadout-vault/releases/latest"
@@ -58,8 +65,8 @@ func Check(current string, client *http.Client) (*Release, error) {
 	}
 	url := body.HTMLURL
 	// The URL is opened in a browser, so only accept a link into this repo.
-	if !strings.HasPrefix(url, repoReleases) {
-		url = repoReleases + "latest"
+	if !IsReleaseURL(url) {
+		url = RepoReleases + "latest"
 	}
 	return &Release{Version: version, URL: url}, nil
 }

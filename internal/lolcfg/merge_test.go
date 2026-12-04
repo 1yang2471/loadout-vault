@@ -140,3 +140,82 @@ func TestBuildPlanIncludeHardwareOverridesKeep(t *testing.T) {
 	}
 	t.Fatal("no Height change reported")
 }
+
+func TestBuildPlanReportsMissingInputFile(t *testing.T) {
+	source := FileSet{
+		GameCFG:   []byte(sourceGameCFG),
+		InputINI:  []byte("[GameEvents]\nevtSysMenu=[F1]\n"),
+		Persisted: []byte(sourcePersisted),
+	}
+	target := FileSet{
+		GameCFG:   []byte(targetGameCFG),
+		Persisted: []byte(targetPersisted),
+	}
+	plan, err := BuildPlan(source, target, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	found := false
+	for _, c := range plan.Changes {
+		if c.File == FileInputINI {
+			found = true
+			if c.Action != ActionSkipSection || c.Key != "evtSysMenu" || c.Reason != "target file is missing" {
+				t.Fatalf("missing target input.ini produced %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("missing target input.ini disappeared from the plan: %+v", plan.Changes)
+	}
+}
+
+func TestBuildPlanReportsMissingSourceInputFile(t *testing.T) {
+	source := FileSet{
+		GameCFG:   []byte(sourceGameCFG),
+		Persisted: []byte(sourcePersisted),
+	}
+	target := FileSet{
+		GameCFG:   []byte(targetGameCFG),
+		InputINI:  []byte("[GameEvents]\nevtSysMenu=[Esc]\n"),
+		Persisted: []byte(targetPersisted),
+	}
+	plan, err := BuildPlan(source, target, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	for _, c := range plan.Changes {
+		if c.File == FileInputINI {
+			if c.Action != ActionSkipSection || c.Reason != "source file is missing" {
+				t.Fatalf("missing source input.ini produced %+v", c)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing source input.ini disappeared from the plan: %+v", plan.Changes)
+}
+
+func TestBuildPlanDoesNotKeepKeysMissingFromTarget(t *testing.T) {
+	// The source has the hardware key and the version key; the target has
+	// neither. They must be reported as skipped, not kept.
+	source := FileSet{GameCFG: []byte("[General]\nCfgVersion=16.23.840.6595\nWidth=2560\nGameMouseSpeed=7\n")}
+	target := FileSet{GameCFG: []byte("[General]\nGameMouseSpeed=11\n")}
+	plan, err := BuildPlan(source, target, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	for _, key := range []string{"Width", "CfgVersion"} {
+		found := false
+		for _, c := range plan.Changes {
+			if c.Key != key {
+				continue
+			}
+			found = true
+			if c.Action != ActionSkipSection || c.Reason != "key missing" {
+				t.Fatalf("%s action = %s reason = %q; want skip for a missing key", key, c.Action, c.Reason)
+			}
+		}
+		if !found {
+			t.Fatalf("%s missing from the plan", key)
+		}
+	}
+}

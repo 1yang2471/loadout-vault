@@ -35,13 +35,16 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, `LoadoutVault - settings snapshots for League of Legends (CN client)
+	fmt.Fprintln(os.Stderr, `LoadoutVault - settings snapshots for League of Legends (CN / international client)
 
 Usage:
   lvault detect
-  lvault snapshot [--dir <install|Game/Config>] [--out file.lvs] [--dpi 800] [--mouse <模型>]
-  lvault plan     <file.lvs> [--dir <install|Game/Config>] [--include-hardware]
-  lvault restore  <file.lvs> [--dir <install|Game/Config>] [--include-hardware] [--backup dir] [--yes]`)
+  lvault snapshot [--dir <install|Game/Config|Config>] [--out file.lvs] [--dpi 800] [--mouse <model>] [--force]
+  lvault plan     <file.lvs> [--dir <install|Game/Config|Config>] [--include-hardware]
+  lvault restore  <file.lvs> [--dir <install|Game/Config|Config>] [--include-hardware] [--backup dir] [--yes]
+
+--dpi accepts 1-32000. --out refuses to overwrite an existing file unless
+--force is given. restore --backup defaults to loadout-backups/<timestamp>.`)
 }
 
 func cmdDetect(args []string) {
@@ -92,8 +95,12 @@ func cmdSnapshot(args []string) {
 	out := fs.String("out", "", "output snapshot (.lvs)")
 	dpi := fs.Int("dpi", 0, "mouse DPI (optional, metadata only)")
 	mouse := fs.String("mouse", "", "mouse model (optional, metadata only)")
+	force := fs.Bool("force", false, "overwrite an existing output file")
 	fs.Parse(reorderArgs(args, map[string]bool{"dir": true, "out": true, "dpi": true, "mouse": true}))
 
+	if err := validateDPI(*dpi); err != nil {
+		fatal(err)
+	}
 	cfg, region := findInstall(*dir)
 	ctx := lolcfg.SnapshotContext{DPI: *dpi, Mouse: *mouse}
 	if ptr, err := osinput.ReadPointer(); err == nil {
@@ -121,11 +128,41 @@ func cmdSnapshot(args []string) {
 	if name == "" {
 		name = "loadout-" + time.Now().Format("20060102-150405") + ".lvs"
 	}
+	if err := checkSnapshotOutput(name, *force); err != nil {
+		fatal(err)
+	}
 	if err := snap.Save(name); err != nil {
 		fatal(err)
 	}
 	fmt.Printf("snapshot: %s\nfiles:    %d\nversion:  %s\nresolution: %s\n",
 		name, len(snap.Files), snap.Manifest.CfgVersion, snap.Manifest.Resolution)
+}
+
+// validateDPI keeps the optional metadata inside the range the site and the
+// snapshot docs accept; 0 means "not provided".
+func validateDPI(dpi int) error {
+	if dpi != 0 && (dpi < 1 || dpi > 32000) {
+		return fmt.Errorf("--dpi must be 1-32000 (got %d)", dpi)
+	}
+	return nil
+}
+
+// checkSnapshotOutput refuses to replace an existing snapshot without --force.
+func checkSnapshotOutput(path string, force bool) error {
+	if force || path == "" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return fmt.Errorf("%s is a directory", path)
+	}
+	return fmt.Errorf("%s already exists; pass --force to overwrite", path)
 }
 
 func cmdPlan(args []string) {
@@ -194,6 +231,9 @@ func cmdRestore(args []string) {
 		fatal(err)
 	}
 	fmt.Printf("\nwritten: %v\nbackup:  %s\n", result.Written, backup)
+	if result.Warning != "" {
+		fmt.Fprintln(os.Stderr, "warning:", result.Warning)
+	}
 }
 
 // findInstall returns the config dir and region, or exits with a helpful list.

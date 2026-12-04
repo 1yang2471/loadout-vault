@@ -10,15 +10,27 @@ import (
 // back byte-for-byte.
 type INIFile struct {
 	lines []string
+	// bom remembers a UTF-8 byte order mark so Bytes can put it back. League
+	// files in the wild have one, and changing the first bytes changes the file
+	// the game reads.
+	bom bool
 }
 
+// ParseINI never fails: the League files are line-oriented and unknown lines are
+// preserved as-is. The error return is kept for callers that already handle it
+// and for a future format check.
 func ParseINI(data []byte) (*INIFile, error) {
+	bom := bytes.HasPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
-	return &INIFile{lines: splitKeepEOL(string(data))}, nil
+	return &INIFile{lines: splitKeepEOL(string(data)), bom: bom}, nil
 }
 
 func (f *INIFile) Bytes() []byte {
-	return []byte(strings.Join(f.lines, ""))
+	out := strings.Join(f.lines, "")
+	if f.bom {
+		return append([]byte{0xEF, 0xBB, 0xBF}, out...)
+	}
+	return []byte(out)
 }
 
 // Get returns the value of section/key. Section and key matching is exact.
@@ -34,17 +46,61 @@ func (f *INIFile) Get(section, key string) (string, bool) {
 
 // Set updates an existing section/key and reports whether it existed.
 // It never adds keys: restoring unknown keys is a deliberate, reported action.
+// The original line's leading whitespace, spacing around '=', and inline
+// comment are preserved; only the value changes.
 func (f *INIFile) Set(section, key, value string) bool {
 	i := f.find(section, key)
 	if i < 0 {
 		return false
 	}
-	eol := "\n"
-	if strings.HasSuffix(f.lines[i], "\r\n") {
+	raw := f.lines[i]
+	eol := ""
+	body := raw
+	switch {
+	case strings.HasSuffix(body, "\r\n"):
 		eol = "\r\n"
+		body = body[:len(body)-2]
+	case strings.HasSuffix(body, "\n"):
+		eol = "\n"
+		body = body[:len(body)-1]
 	}
-	f.lines[i] = key + "=" + value + eol
+	eq := strings.Index(body, "=")
+	if eq < 0 {
+		f.lines[i] = key + "=" + value + eol
+		return true
+	}
+	prefix := body[:eq+1]
+	rest := body[eq+1:]
+	lead := rest[:len(rest)-len(strings.TrimLeft(rest, " \t"))]
+	rest = rest[len(lead):]
+	trailing := rest[len(strings.TrimRight(rest, " \t")):]
+	rest = rest[:len(rest)-len(trailing)]
+	_, comment := splitInlineComment(rest)
+	if comment == "" {
+		comment = trailing
+	}
+	f.lines[i] = prefix + lead + value + comment + eol
 	return true
+}
+
+// splitInlineComment returns the value part and the trailing comment. A ';' or
+// '#' starts a comment only at the start of the value or after whitespace, so
+// values such as [;] and text containing #1 are left alone.
+func splitInlineComment(s string) (value, comment string) {
+	for i := 0; i < len(s); i++ {
+		if s[i] != ';' && s[i] != '#' {
+			continue
+		}
+		if i > 0 && s[i-1] != ' ' && s[i-1] != '\t' {
+			continue
+		}
+		j := i
+		for j > 0 && (s[j-1] == ' ' || s[j-1] == '\t') {
+			j--
+		}
+		return s[:j], s[j:]
+	}
+	return s, ""
 }
 
 type SettingEntry struct {

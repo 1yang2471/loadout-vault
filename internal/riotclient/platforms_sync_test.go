@@ -104,21 +104,21 @@ func TestPlatformTablesStayInSync(t *testing.T) {
 		t.Fatalf("functions/snapshot.js drifted from platforms.go (%s)", platformKeyDiff(platformNames, functions))
 	}
 
-	for _, file := range []string{
-		filepath.Join(root, "site", "i18n.js"),
-		filepath.Join(root, "frontend", "dist", "i18n.js"),
+	for _, pair := range []struct{ zh, en string }{
+		{filepath.Join(root, "site", "i18n.js"), filepath.Join(root, "site", "i18n.js")},
+		{filepath.Join(root, "frontend", "dist", "i18n.js"), filepath.Join(root, "frontend", "dist", "i18n-en.js")},
 	} {
-		zh := readPlatformBlock(t, file, "platforms: {", 1)
-		en := readPlatformBlock(t, file, "platforms: {", 2)
+		zh := readPlatformBlock(t, pair.zh, "platforms: {", 1)
+		en := readPlatformBlock(t, pair.en, "platforms: {", 1)
 		if !maps.Equal(platformNames, zh) {
-			t.Fatalf("%s: zh platform table drifted from platforms.go (%s)", file, platformKeyDiff(platformNames, zh))
+			t.Fatalf("%s: zh platform table drifted from platforms.go (%s)", pair.zh, platformKeyDiff(platformNames, zh))
 		}
 		if !samePlatformKeys(platformNames, en) {
-			t.Fatalf("%s: en platform keys drifted from platforms.go (%s)", file, platformKeyDiff(platformNames, en))
+			t.Fatalf("%s: en platform keys drifted from platforms.go (%s)", pair.en, platformKeyDiff(platformNames, en))
 		}
 		for id, name := range en {
 			if strings.TrimSpace(name) == "" {
-				t.Fatalf("%s: en platform %s has an empty name", file, id)
+				t.Fatalf("%s: en platform %s has an empty name", pair.en, id)
 			}
 		}
 	}

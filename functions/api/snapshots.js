@@ -1,57 +1,121 @@
-// GET /api/snapshots — list uploaded snapshots for the gallery.
+// GET /api/snapshots?limit=100&cursor=... — list uploaded snapshots for the gallery.
+//
+// KV lists keys in ascending lexicographic order and has no reverse mode, so
+// nextCursor walks from the oldest key towards the newest. Items inside one
+// page are sorted newest-first; callers that need a global newest-first order
+// must accumulate pages and sort the result themselves.
+
+const DEFAULT_LIMIT = 100;
+const MAX_LIMIT = 200;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
   });
+}
+
+function text(value) {
+  return typeof value === "string" ? value : "";
+}
+
+function integer(value) {
+  return typeof value === "number" && Number.isInteger(value) ? value : 0;
+}
+
+function optionalInteger(value) {
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+// KV metadata is written by us, but treat it as untrusted: an older or hand
+// edited entry must not put arrays/objects into fields the site renders.
+function parseSummary(raw) {
+  if (typeof raw !== "string") return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function normalizeDesktop(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  for (const key of ["width", "height", "refreshHz", "scalePercent"]) {
+    const value = optionalInteger(raw[key]);
+    if (value !== null) out[key] = value;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function readLimit(url) {
+  const parsed = Number.parseInt(url.searchParams.get("limit") || "", 10);
+  if (!Number.isInteger(parsed)) return DEFAULT_LIMIT;
+  return Math.min(Math.max(parsed, 1), MAX_LIMIT);
 }
 
 export async function onRequestGet(context) {
   const store = context.env.SNAPSHOTS;
-  if (!store) return json({ error: "服务端未配置存储（缺少 KV 绑定 SNAPSHOTS）" }, 500);
+  if (!store) {
+    console.error("snapshots: 缺少 KV 绑定 SNAPSHOTS");
+    return json({ error: "服务端未配置存储（缺少 KV 绑定 SNAPSHOTS）" }, 500);
+  }
+
+  const url = new URL(context.request?.url || "https://local/api/snapshots");
+  const limit = readLimit(url);
+  const cursor = url.searchParams.get("cursor") || undefined;
+
+  let list;
+  try {
+    list = await store.list({ prefix: "snapshots/", limit, cursor });
+  } catch (err) {
+    console.error("snapshots: KV list 失败：", (err && err.message) || err);
+    return json({ error: "列表暂时不可用，请稍后重试" }, 500);
+  }
+  if (!list || !Array.isArray(list.keys)) {
+    console.error("snapshots: KV list 返回了意外的结果");
+    return json({ error: "列表暂时不可用，请稍后重试" }, 500);
+  }
 
   const items = [];
-  let cursor;
-  do {
-    const list = await store.list({ prefix: "snapshots/", cursor, limit: 100 });
-    for (const entry of list.keys) {
-      if (!entry.name.endsWith(".lvs")) continue;
-      const id = entry.name.slice("snapshots/".length, -".lvs".length);
-      const md = entry.metadata || {};
-      let summary = {};
-      try {
-        summary = JSON.parse(md.summary || "{}");
-      } catch {
-        summary = {};
-      }
-      const desktop = md.desktop && typeof md.desktop === "object" ? md.desktop : null;
-      const hasSize = !!desktop && Number.isInteger(desktop.width) && Number.isInteger(desktop.height);
-      items.push({
-        id,
-        title: md.name || "",
-        region: md.region || "",
-        platform: md.platform || "",
-        platformName: md.platformName || "",
-        role: md.role || "",
-        resolution: md.resolution || "",
-        cfgVersion: md.cfgVersion || "",
-        createdAt: md.createdAt || "",
-        summary,
-        dpi: md.dpi || 0,
-        mouse: md.mouse || "",
-        osPointerSpeed: md.osPointerSpeed || 0,
-        osAccel: typeof md.osAccel === "boolean" ? md.osAccel : null,
-        desktop,
-        desktopResolution: hasSize ? `${desktop.width}x${desktop.height}` : "",
-        desktopRefresh: desktop && Number.isInteger(desktop.refreshHz) ? desktop.refreshHz : 0,
-        desktopScale: desktop && Number.isInteger(desktop.scalePercent) ? desktop.scalePercent : 0,
-        downloadUrl: `/api/download/${id}`,
-      });
-    }
-    cursor = list.list_complete ? undefined : list.cursor;
-  } while (cursor);
+  for (const entry of list.keys) {
+    if (!entry || typeof entry.name !== "string" || !entry.name.endsWith(".lvs")) continue;
+    const id = entry.name.slice("snapshots/".length, -".lvs".length);
+    if (!id) continue;
+    const md = entry.metadata && typeof entry.metadata === "object" && !Array.isArray(entry.metadata)
+      ? entry.metadata
+      : {};
+    const desktop = normalizeDesktop(md.desktop);
+    const hasSize = !!desktop && Number.isInteger(desktop.width) && Number.isInteger(desktop.height);
+    items.push({
+      id,
+      title: text(md.name),
+      region: text(md.region),
+      platform: text(md.platform),
+      platformName: text(md.platformName),
+      role: text(md.role),
+      resolution: text(md.resolution),
+      cfgVersion: text(md.cfgVersion),
+      createdAt: text(md.createdAt),
+      summary: parseSummary(md.summary),
+      dpi: integer(md.dpi),
+      mouse: text(md.mouse),
+      osPointerSpeed: integer(md.osPointerSpeed),
+      osAccel: typeof md.osAccel === "boolean" ? md.osAccel : null,
+      desktop,
+      desktopResolution: hasSize ? `${desktop.width}x${desktop.height}` : "",
+      desktopRefresh: desktop ? integer(desktop.refreshHz) : 0,
+      desktopScale: desktop ? integer(desktop.scalePercent) : 0,
+      downloadUrl: `/api/download/${id}`,
+    });
+  }
 
-  items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  return json({ snapshots: items });
+  items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const nextCursor = list.list_complete ? null : list.cursor || null;
+  return json({ snapshots: items, nextCursor });
 }

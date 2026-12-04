@@ -1,6 +1,6 @@
 // Snapshot validation and share-safe sanitization for uploads.
 //
-// This is the browser-side port of the desktop app's checks:
+// This is the JS/Workers port of the desktop app's checks:
 //   - LoadSnapshot: manifest format, checksums, sizes, core files
 //   - sanitizeForShare: keep only the three core files, strip account identity
 // The output is what gets stored in Workers KV and offered for download.
@@ -17,15 +17,17 @@ const MAX_RESOLUTION_RUNES = 20;
 const MAX_CREATED_AT_RUNES = 40;
 
 function cleanText(value, max) {
-  return [...stripControl(String(value ?? ""))].slice(0, max).join("").trim();
+  return [...stripControl(String(value ?? "").normalize("NFC"))].slice(0, max).join("").trim();
 }
 
 function percentValue(value) {
-  if (value === "") return null;
+  // Same decimal-only rule as parseMouseSpeed: hex and exponent notation are
+  // not values the game writes.
+  if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
   const number = Number(value);
   // The game stores these as 0..1; anything outside that is not a percentage
   // we can trust, so leave it empty instead of clamping it to 0/100.
-  if (!Number.isFinite(number) || number < 0 || number > 1) return null;
+  if (number < 0 || number > 1) return null;
   return Math.round(number * 100);
 }
 
@@ -101,9 +103,12 @@ function summaryParsed(doc, iniEntries, section, key, parse) {
 }
 
 function parseMouseSpeed(value) {
-  if (value === "") return null;
+  // game.cfg only writes plain decimal steps. Number() alone would also accept
+  // hex ("0x10"), exponents ("1e1") and booleans, silently turning malformed
+  // values into a plausible speed.
+  if (!/^\d+$/.test(value)) return null;
   const steps = Number(value);
-  return Number.isInteger(steps) && steps >= 0 && steps <= 20 ? steps * 5 : null;
+  return steps >= 0 && steps <= 20 ? steps * 5 : null;
 }
 
 function parseAttackMove(value) {
@@ -136,11 +141,13 @@ export function parseSettingsFiles(files) {
   return out;
 }
 
+// C0 controls plus Unicode format characters: zero-width spaces/joiners, bidi
+// overrides/isolates, the BOM and line/paragraph separators can make display
+// text render differently from its bytes.
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f\u2028\u2029\p{Cf}]/gu;
+
 function stripControl(text) {
-  return [...text].filter((ch) => {
-    const code = ch.codePointAt(0);
-    return code >= 0x20 && code !== 0x7f;
-  }).join("");
+  return String(text).replace(UNSAFE_TEXT, "");
 }
 
 // Same policy as the desktop app's sanitizeForShare + cleanName.
@@ -214,24 +221,25 @@ function sanitizeDesktop(raw) {
 function sanitizeContext(raw) {
   if (!raw || typeof raw !== "object") return null;
   const out = {};
-  const dpi = Number(raw.dpi);
-  if (Number.isInteger(dpi) && dpi >= 1 && dpi <= 32000) out.dpi = dpi;
+  // Numbers only: Number(true) is 1 and Number("800") is 800, so coercing here
+  // would accept booleans and numeric strings as DPI/pointer speed.
+  if (typeof raw.dpi === "number" && Number.isInteger(raw.dpi) && raw.dpi >= 1 && raw.dpi <= 32000) {
+    out.dpi = raw.dpi;
+  }
   if (typeof raw.mouse === "string") {
     const mouse = stripControl(raw.mouse).trim();
     if (mouse) out.mouse = [...mouse].slice(0, MAX_NAME_RUNES).join("");
   }
-  const speed = Number(raw.osPointerSpeed);
-  if (Number.isInteger(speed) && speed >= 1 && speed <= 20) out.osPointerSpeed = speed;
+  if (typeof raw.osPointerSpeed === "number"
+    && Number.isInteger(raw.osPointerSpeed) && raw.osPointerSpeed >= 1 && raw.osPointerSpeed <= 20) {
+    out.osPointerSpeed = raw.osPointerSpeed;
+  }
   if (typeof raw.osAccel === "boolean") out.osAccel = raw.osAccel;
   const desktop = sanitizeDesktop(raw.desktop);
   if (desktop) out.desktop = desktop;
   return Object.keys(out).length ? out : null;
 }
 
-/**
- * Validate an uploaded .lvs and return the sanitized snapshot plus gallery data.
- * Throws an Error with a user-facing message when the file is not acceptable.
- */
 /**
  * Position is free text on purpose: players use their own vocabulary, so the
  * only rules are "no control characters" and a length cap.
@@ -241,6 +249,10 @@ function sanitizeRole(raw) {
   return cleanText(raw, MAX_ROLE_RUNES);
 }
 
+/**
+ * Validate an uploaded .lvs and return the sanitized snapshot plus gallery data.
+ * Throws an Error with a user-facing message when the file is not acceptable.
+ */
 export async function parseAndSanitize(input, options = {}) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const files = await readZip(bytes);

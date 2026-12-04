@@ -71,7 +71,7 @@ func TestCheckRejectsALinkOutsideTheRepo(t *testing.T) {
 	if release == nil {
 		t.Fatal("newer release was not reported")
 	}
-	if release.URL != repoReleases+"latest" {
+	if release.URL != RepoReleases+"latest" {
 		t.Fatalf("foreign url was not replaced: %q", release.URL)
 	}
 }
@@ -84,5 +84,21 @@ func TestCheckFailsLoudlyOnlyToItsCaller(t *testing.T) {
 	serve(t, 200, `not json`)
 	if _, err := Check("0.1.0", nil); err == nil {
 		t.Fatal("malformed json returned no error")
+	}
+}
+
+func TestIsReleaseURL(t *testing.T) {
+	if !IsReleaseURL(RepoReleases + "tag/v1.0.0") {
+		t.Fatal("project release URL was rejected")
+	}
+	for _, raw := range []string{
+		"https://evil.example/loadout-vault/releases/",
+		"https://github.com/sunrise2471/loadout-vault",
+		"javascript:alert(1)",
+		"",
+	} {
+		if IsReleaseURL(raw) {
+			t.Fatalf("IsReleaseURL(%q) = true", raw)
+		}
 	}
 }

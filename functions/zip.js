@@ -1,9 +1,10 @@
 // Minimal ZIP reader/writer for .lvs snapshots.
 //
-// Read supports store (method 0) and deflate (method 8). Write uses store: the
-// snapshots are a few KB, so trading compression for zero dependencies is fine.
-// This runs in Cloudflare Workers (Pages Functions), which provides
-// DecompressionStream but no ZIP library.
+// Read supports store (method 0) and deflate (method 8). Write uses store: a
+// snapshot is normally small but may approach 24 MB, so trading compression
+// for zero dependencies is still the right trade here. This runs in Cloudflare
+// Workers (Pages Functions), which provides DecompressionStream but no ZIP
+// library.
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -29,11 +30,15 @@ const MAX_FILES = 64;
 const MAX_TOTAL = 32 * 1024 * 1024;
 
 function findEOCD(bytes) {
+  if (bytes.length < 22) return -1;
   const min = Math.max(0, bytes.length - 22 - 0xffff);
   for (let i = bytes.length - 22; i >= min; i--) {
-    if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 0x05 && bytes[i + 3] === 0x06) {
-      return i;
-    }
+    if (bytes[i] !== 0x50 || bytes[i + 1] !== 0x4b || bytes[i + 2] !== 0x05 || bytes[i + 3] !== 0x06) continue;
+    // The archive comment is the final field, so the only real EOCD is the one
+    // whose comment length reaches the end of the buffer. A "PK\x05\x06" inside
+    // file data or inside the comment itself must not be mistaken for one.
+    const commentLen = bytes[i + 20] | (bytes[i + 21] << 8);
+    if (i + 22 + commentLen === bytes.length) return i;
   }
   return -1;
 }
@@ -84,7 +89,15 @@ export async function readZip(input) {
     if (method === 0) {
       content = bytes.slice(dataStart, dataEnd);
     } else if (method === 8) {
-      content = await inflateRaw(bytes.subarray(dataStart, dataEnd), MAX_TOTAL);
+      // A deflate entry may expand far past its central-directory size (and far
+      // past the whole-archive budget). Bound the output by whichever limit is
+      // smaller and abort as soon as it is crossed.
+      const budget = MAX_TOTAL - total;
+      if (budget <= 0) throw new Error("快照过大");
+      const declaredLimit = size + 1;
+      const limit = Math.min(budget, declaredLimit);
+      const overflow = declaredLimit <= budget ? `文件大小不符：${name}` : "快照过大";
+      content = await inflateRaw(bytes.subarray(dataStart, dataEnd), limit, overflow);
     } else {
       throw new Error(`不支持的压缩方式：${method}`);
     }
@@ -97,7 +110,7 @@ export async function readZip(input) {
   return files;
 }
 
-async function inflateRaw(data, limit) {
+async function inflateRaw(data, limit, overflowMessage) {
   const stream = new ReadableStream({
     start(controller) {
       controller.enqueue(data);
@@ -109,14 +122,22 @@ async function inflateRaw(data, limit) {
   const chunks = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    let result;
+    try {
+      result = await reader.read();
+    } catch {
+      // A corrupt deflate stream rejects with a TypeError that often has an
+      // empty message; surface a readable error instead.
+      throw new Error("快照解压失败");
+    }
+    const { done, value } = result;
     if (done) break;
     total += value.length;
     // Stop a decompression bomb before it fills memory: a tiny deflate stream
     // can expand to gigabytes, so bound the output while reading it.
     if (total > limit) {
-      await reader.cancel();
-      throw new Error("解压后过大");
+      await reader.cancel().catch(() => {});
+      throw new Error(overflowMessage);
     }
     chunks.push(value);
   }
@@ -130,6 +151,11 @@ async function inflateRaw(data, limit) {
 }
 
 export function writeZip(files) {
+  // DOS date 0 means month 0 / day 0, which some unzip tools reject. Use
+  // 1980-01-01 (year 0, month 1, day 1) instead; it is valid and deterministic,
+  // and does not affect the CRC or contents.
+  const dosTime = 0;
+  const dosDate = (1 << 5) | 1;
   const names = [...files.keys()].sort();
   const localParts = [];
   const centralParts = [];
@@ -145,8 +171,8 @@ export function writeZip(files) {
     lv.setUint16(4, 20, true);
     lv.setUint16(6, 0, true);
     lv.setUint16(8, 0, true);
-    lv.setUint16(10, 0, true);
-    lv.setUint16(12, 0, true);
+    lv.setUint16(10, dosTime, true);
+    lv.setUint16(12, dosDate, true);
     lv.setUint32(14, crc, true);
     lv.setUint32(18, content.length, true);
     lv.setUint32(22, content.length, true);
@@ -162,8 +188,8 @@ export function writeZip(files) {
     cv.setUint16(6, 20, true);
     cv.setUint16(8, 0, true);
     cv.setUint16(10, 0, true);
-    cv.setUint16(12, 0, true);
-    cv.setUint16(14, 0, true);
+    cv.setUint16(12, dosTime, true);
+    cv.setUint16(14, dosDate, true);
     cv.setUint32(16, crc, true);
     cv.setUint32(20, content.length, true);
     cv.setUint32(24, content.length, true);

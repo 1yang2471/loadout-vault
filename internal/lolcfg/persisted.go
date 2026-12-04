@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"strconv"
+	"strings"
 )
 
 // PersistedSettings is League's local cache of account-level settings.
@@ -56,27 +57,77 @@ func valueString(v any) (string, bool) {
 	}
 }
 
-// Set updates an existing setting and reports whether it existed. The original
-// JSON type is preserved when it is a boolean or number.
+// Set updates an existing setting and reports whether it existed and could be
+// written. The target's JSON type is preserved: a bool only accepts the
+// canonical "true"/"false" text, a number only accepts a valid JSON number, and
+// a value of another type is never silently replaced with a string.
 func (p *PersistedSettings) Set(file, section, key, value string) bool {
 	s, ok := p.findSetting(file, section, key)
 	if !ok {
 		return false
 	}
 	switch s["value"].(type) {
+	case string:
+		s["value"] = value
+		return true
 	case bool:
-		if b, err := strconv.ParseBool(value); err == nil {
-			s["value"] = b
+		switch strings.TrimSpace(value) {
+		case "true":
+			s["value"] = true
+			return true
+		case "false":
+			s["value"] = false
 			return true
 		}
+		return false
 	case json.Number:
-		if _, err := strconv.ParseFloat(value, 64); err == nil {
-			s["value"] = json.Number(value)
+		if !validJSONNumber(value) {
+			return false
+		}
+		s["value"] = json.Number(value)
+		return true
+	}
+	return false
+}
+
+// CanSet reports whether Set would accept value for an existing setting. A
+// missing setting returns false: the caller must Add instead.
+func (p *PersistedSettings) CanSet(file, section, key, value string) bool {
+	s, ok := p.findSetting(file, section, key)
+	if !ok {
+		return false
+	}
+	switch s["value"].(type) {
+	case string:
+		return true
+	case bool:
+		switch strings.TrimSpace(value) {
+		case "true", "false":
 			return true
 		}
+		return false
+	case json.Number:
+		return validJSONNumber(value)
 	}
-	s["value"] = value
-	return true
+	return false
+}
+
+// Has reports whether the setting exists, regardless of whether its value can
+// be represented as text.
+func (p *PersistedSettings) Has(file, section, key string) bool {
+	_, ok := p.findSetting(file, section, key)
+	return ok
+}
+
+// validJSONNumber accepts only a JSON number token. strconv.ParseFloat alone is
+// too permissive (NaN, hex floats) and json.Valid alone also accepts objects,
+// arrays, strings and bools.
+func validJSONNumber(value string) bool {
+	if !json.Valid([]byte(value)) {
+		return false
+	}
+	_, err := strconv.ParseFloat(value, 64)
+	return err == nil
 }
 
 type PersistedEntry struct {

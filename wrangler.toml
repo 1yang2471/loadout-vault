@@ -2,9 +2,16 @@ name = "loadout-vault"
 pages_build_output_dir = "site"
 compatibility_date = "2026-12-01"
 
+# Workers Logs: page through function errors (console.error) in the dashboard.
+[observability]
+enabled = true
+
 # Uploaded snapshots live in this KV namespace. Create it once with:
 #   wrangler kv namespace create SNAPSHOTS
 # and paste the returned id below.
 [[kv_namespaces]]
 binding = "SNAPSHOTS"
 id = "720a4e706faa4be8b73d05eec18e15a4"
+# preview_id cannot be derived from the production id above. Fill it with the
+# id of a separate namespace only if remote KV is wanted during `wrangler pages dev`:
+# preview_id = "<preview KV namespace id>"

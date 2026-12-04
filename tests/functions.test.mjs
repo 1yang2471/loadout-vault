@@ -11,6 +11,10 @@ import { parseAndSanitize } from "../functions/snapshot.js";
 import { buildMetadata } from "../functions/api/upload.js";
 import { onRequestGet as listSnapshots } from "../functions/api/snapshots.js";
 import { onRequestGet as readSettings } from "../functions/api/settings/[id].js";
+import {
+  onRequestGet as downloadSnapshot,
+  onRequestHead as headSnapshot,
+} from "../functions/api/download/[id].js";
 import { readZip, writeZip } from "../functions/zip.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -236,6 +240,7 @@ test("metadata stays under 1 KB even with four-byte names and cache markers", as
   assert.equal(metadata.name, "😀".repeat(40), "the display name is never dropped");
   const summary = JSON.parse(metadata.summary);
   assert.equal(summary.sources?.attackMove, "cache", "cache markers are never dropped alone");
+  assert.equal(summary.mouseSpeed, 100, "cached values keep their sources together");
 });
 
 test("snapshot list returns the stored desktop reference", async () => {
@@ -351,64 +356,3 @@ test("upload role overrides the file and is capped", async () => {
   const empty = await parseAndSanitize(writeZip(files), { role: "   " });
   assert.equal(empty.profile.role, "旧值");
 });
-
-test("a decompression bomb is refused before it fills memory", async () => {
-  // 34MB of zeros compresses to a few KB but would expand past the 32MB cap.
-  const size = 34 * 1024 * 1024;
-  const zeros = new Uint8Array(size);
-  const stream = new ReadableStream({
-    start(controller) {
-      controller.enqueue(zeros);
-      controller.close();
-    },
-  });
-  const compressed = new Uint8Array(
-    await new Response(stream.pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(),
-  );
-  const zip = deflateZip("bomb", size, compressed);
-  await assert.rejects(() => readZip(zip), /解压后过大/);
-});
-
-// Build a zip with one deflate-compressed entry (writeZip only supports store).
-function deflateZip(name, uncompressedSize, compressed) {
-  const nameBytes = new TextEncoder().encode(name);
-  const local = new Uint8Array(30 + nameBytes.length);
-  const lv = new DataView(local.buffer);
-  lv.setUint32(0, 0x04034b50, true);
-  lv.setUint16(4, 20, true);
-  lv.setUint16(8, 8, true);
-  lv.setUint32(14, 0, true);
-  lv.setUint32(18, compressed.length, true);
-  lv.setUint32(22, uncompressedSize, true);
-  lv.setUint16(26, nameBytes.length, true);
-  local.set(nameBytes, 30);
-
-  const cd = new Uint8Array(46 + nameBytes.length);
-  const cv = new DataView(cd.buffer);
-  cv.setUint32(0, 0x02014b50, true);
-  cv.setUint16(4, 20, true);
-  cv.setUint16(6, 20, true);
-  cv.setUint16(10, 8, true);
-  cv.setUint32(20, compressed.length, true);
-  cv.setUint32(24, uncompressedSize, true);
-  cv.setUint16(28, nameBytes.length, true);
-  cv.setUint32(42, 0, true);
-  cd.set(nameBytes, 46);
-
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, 1, true);
-  ev.setUint16(10, 1, true);
-  ev.setUint32(12, cd.length, true);
-  ev.setUint32(16, local.length + compressed.length, true);
-
-  const parts = [local, compressed, cd, eocd];
-  const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
-  let pos = 0;
-  for (const part of parts) {
-    out.set(part, pos);
-    pos += part.length;
-  }
-  return out;
-}

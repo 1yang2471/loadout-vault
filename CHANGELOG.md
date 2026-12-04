@@ -1,12 +1,13 @@
 # Changelog
 
-## 未发布
+## 0.2.1 — 2026-12-05
 
 - **客户端下载改走站点**：设置库顶栏的「下载客户端」与移动端页脚直接下载 `site/dl/LoadoutVault-Setup.exe`，页脚另给便携版 zip 与 SHA-256；不再依赖能否打开 github.com。2026-12-04 复核实测：`pages.dev` 连续 3 次 200，`github.com` 连续 3 次连接超时。GitHub Release 仍保留用于版本记录、自动更新检查与哈希对照。
 - **上传提示补实情**：上传成功提示「其他访客约 1 分钟内可见」（KV 最终一致）；上传弹层明确「目前无法自行删除」，避免传错后找不到撤回入口。
 - **画廊摘要缓存回退**：`game.cfg` 缺键时从 `PersistedSettings.json` 的 `Game.cfg` 缓存读取镜头速度、攻击移动等值，前端用 `*` 标注并在详情脚注说明「来自本地缓存」；两边都缺仍显示「—」，不猜 0 或右键。旧上传条目的摘要存储在上传时，需重传才会带上新来源标记。
 - **上传安全加固**：INI 的 section/key 改用 null-prototype 映射，`[__proto__]` 不再污染 Worker 的 `Object.prototype`；manifest 条目走白名单、去重，核心文件单文件上限 1MB，重复条目不再重复哈希；解析前按 `Content-Length` 预检 24MB，`role` 限 64 字符；`createdAt` 统一规范化为 RFC3339，网站生成的 `.lvs` 可被桌面端导入；下载响应补 `Content-Length`。
 - **审查修复**：还原结果 `written` 始终是数组（不再出现 JSON `null` 导致前端崩溃）；`installOverride` 加读写锁，`Restore` 单飞；自动备份按 `(Platform, AccountID)` 识别账号，读不到账号时在界面提示「未自动保存」；未检测到客户端时仍可导出、重命名、复制、删除快照；清空筛选/切换区服后下拉框与内部状态一致。
+- **全面审查修复（P2 清零）**：客户端补齐合并规则、journal 清理与权限掩码、恢复/改锁的写入态、tasklist 超时、坏快照可见、锁定状态未知、CLI 覆盖保护、BOM/行内注释保真与 GUI 错误日志；损坏条目可在列表中选择和删除，列表支持键盘操作。网站补齐 ZIP EOCD/解压预算/时间戳、可读错误、Unicode 格式字符过滤、列表分页、settings 缓存与 HEAD、nosniff、上传并发/大小预检、modal `inert`、移动端 16px 输入与死代码清理；`site/app.js` 拆分为 app/upload/detail 三个文件。
 
 ## 0.2.0 — 2026-12-04
 

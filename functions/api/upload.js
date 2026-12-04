@@ -13,7 +13,11 @@ const MAX_UPLOAD = 24 * 1024 * 1024;
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
   });
 }
 
@@ -45,11 +49,9 @@ export function buildMetadata(profile) {
     osAccel: profile.osAccel,
   };
   if (profile.desktop) metadata.desktop = profile.desktop;
-  if (metadataBytes(metadata) > MAX_METADATA_BYTES) {
-    const slim = { ...profile.summary };
-    delete slim.sources;
-    metadata.summary = JSON.stringify(slim);
-  }
+  // Trim optional fields first. Only if the summary itself keeps the metadata
+  // over the limit do we drop it wholesale: deleting just `sources` would leave
+  // cache-derived values looking like values read from game.cfg.
   for (const key of ["desktop", "dpi", "mouse", "osPointerSpeed", "osAccel", "cfgVersion", "resolution"]) {
     if (metadataBytes(metadata) <= MAX_METADATA_BYTES) break;
     delete metadata[key];
@@ -60,17 +62,23 @@ export function buildMetadata(profile) {
 
 export async function onRequestPost(context) {
   const store = context.env.SNAPSHOTS;
-  if (!store) return json({ error: "服务端未配置存储（缺少 KV 绑定 SNAPSHOTS）" }, 500);
+  if (!store) {
+    console.error("upload: 缺少 KV 绑定 SNAPSHOTS");
+    return json({ error: "服务端未配置存储（缺少 KV 绑定 SNAPSHOTS）" }, 500);
+  }
 
   // Reject an oversized body before formData() buffers all of it; the file
   // size check below only runs after the multipart parser has already run.
-  const contentLength = Number(context.request.headers.get("Content-Length") || 0);
-  if (contentLength > MAX_UPLOAD + 64 * 1024) return json({ error: "文件超过 24MB" }, 413);
+  const contentLength = Number(context.request.headers.get("Content-Length"));
+  if (Number.isFinite(contentLength) && contentLength > MAX_UPLOAD + 64 * 1024) {
+    return json({ error: "文件超过 24MB" }, 413);
+  }
 
   let form;
   try {
     form = await context.request.formData();
-  } catch {
+  } catch (err) {
+    console.error("upload: multipart 解析失败：", (err && err.message) || err);
     return json({ error: "请求格式不正确" }, 400);
   }
   const file = form.get("file");
@@ -84,6 +92,7 @@ export async function onRequestPost(context) {
   try {
     result = await parseAndSanitize(new Uint8Array(await file.arrayBuffer()), { role });
   } catch (err) {
+    console.error("upload: 快照校验失败：", (err && err.message) || err);
     return json({ error: (err && err.message) || String(err) }, 400);
   }
   // The archive is written uncompressed, so the stored size is the sum of the
@@ -96,7 +105,8 @@ export async function onRequestPost(context) {
       metadata: buildMetadata(result.profile),
     });
   } catch (err) {
-    return json({ error: `保存失败：${(err && err.message) || err}` }, 500);
+    console.error(`upload: 保存 ${id} 失败：`, (err && err.message) || err);
+    return json({ error: "保存失败，请稍后重试" }, 500);
   }
 
   return json({ ok: true, id, profile: result.profile });

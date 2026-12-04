@@ -13,7 +13,7 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-const appVersion = "0.2.0"
+const appVersion = "0.2.1"
 
 //go:generate go-winres make --in build/windows/winres.json --arch amd64 --out rsrc
 
@@ -29,7 +29,7 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        app.startup,
 		OnBeforeClose: func(context.Context) bool {
-			return app.writing.Load()
+			return app.writing.Load() > 0
 		},
 		Bind: []interface{}{app},
 		SingleInstanceLock: &options.SingleInstanceLock{

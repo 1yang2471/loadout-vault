@@ -177,3 +177,56 @@ func TestDetectInstallsIgnoresIncompleteDirectories(t *testing.T) {
 		t.Fatalf("found incomplete install: %+v", installs)
 	}
 }
+
+func TestInstallAtRejectsGameCFGDirectory(t *testing.T) {
+	root := t.TempDir()
+	cfg := filepath.Join(root, "Game", "Config")
+	if err := os.MkdirAll(filepath.Join(cfg, FileGameCFG), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := installAt(root); ok {
+		t.Fatal("installAt accepted a directory named game.cfg")
+	}
+}
+
+func TestRegionOfDoesNotTreatRiotGameFolderAsCN(t *testing.T) {
+	base := t.TempDir()
+	// A Riot install whose install root is literally called "Game".
+	root := filepath.Join(base, "Game")
+	cfg := filepath.Join(root, "Config")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, FileGameCFG), []byte(sourceGameCFG), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "LeagueClient"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := RegionOf(cfg); got != "RIOT" {
+		t.Fatalf("RegionOf(%q) = %q; want RIOT", cfg, got)
+	}
+	inst, ok := InstallForConfigDir(cfg)
+	if !ok {
+		t.Fatal("InstallForConfigDir failed")
+	}
+	if inst.Root != root || inst.Region != "RIOT" {
+		t.Fatalf("install = %+v; want root %s region RIOT", inst, root)
+	}
+
+	// The real CN layout still wins: the client sits beside Game.
+	cnRoot := filepath.Join(base, "cn")
+	cnCfg := filepath.Join(cnRoot, "Game", "Config")
+	if err := os.MkdirAll(cnCfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cnCfg, FileGameCFG), []byte(sourceGameCFG), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(cnRoot, "LeagueClient"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := RegionOf(cnCfg); got != "TENCENT" {
+		t.Fatalf("RegionOf(%q) = %q; want TENCENT", cnCfg, got)
+	}
+}

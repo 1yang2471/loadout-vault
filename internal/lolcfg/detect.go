@@ -71,7 +71,7 @@ func detectInstalls(candidates []string, extra ...string) ([]Install, error) {
 func installAt(root string) (Install, bool) {
 	for _, layout := range layouts {
 		cfg := filepath.Join(append([]string{root}, layout.path...)...)
-		if _, err := os.Stat(filepath.Join(cfg, FileGameCFG)); err != nil {
+		if !hasGameCFG(cfg) {
 			continue
 		}
 		return Install{Root: root, ConfigDir: cfg, Region: layout.region}, true
@@ -79,13 +79,36 @@ func installAt(root string) (Install, bool) {
 	return Install{}, false
 }
 
+// hasGameCFG is the single layout check: game.cfg must be a regular file, not a
+// directory that happens to carry the name.
+func hasGameCFG(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, FileGameCFG))
+	return err == nil && info.Mode().IsRegular()
+}
+
 // RegionOf names the client family that owns an already resolved config
 // directory. It is the single place the CN/Riot layout rule lives.
+//
+// A path alone is ambiguous: <root>/Game/Config is the CN layout, while a Riot
+// install may live in a folder literally named "Game". The client folder tells
+// them apart: in the CN layout it sits beside Game, in the Riot layout inside
+// the install root that is itself called Game.
 func RegionOf(configDir string) string {
-	if strings.EqualFold(filepath.Base(filepath.Dir(filepath.Clean(configDir))), "Game") {
-		return "TENCENT"
+	clean := filepath.Clean(configDir)
+	parent := filepath.Dir(clean)
+	if !strings.EqualFold(filepath.Base(parent), "Game") {
+		return "RIOT"
 	}
-	return "RIOT"
+	root := filepath.Dir(parent)
+	if hasLeagueClient(parent) && !hasLeagueClient(root) {
+		return "RIOT"
+	}
+	return "TENCENT"
+}
+
+func hasLeagueClient(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, "LeagueClient"))
+	return err == nil && info.IsDir()
 }
 
 // RegionName is the label shown to players for a client family.
@@ -111,7 +134,7 @@ func ResolveConfigDir(path string) (string, bool) {
 		candidates = append(candidates, filepath.Join(append([]string{abs}, layout.path...)...))
 	}
 	for _, cfg := range candidates {
-		if info, err := os.Stat(filepath.Join(cfg, FileGameCFG)); err == nil && info.Mode().IsRegular() {
+		if hasGameCFG(cfg) {
 			return cfg, true
 		}
 	}
@@ -121,8 +144,7 @@ func ResolveConfigDir(path string) (string, bool) {
 // InstallForConfigDir resolves an already chosen config directory into an
 // install, deriving the root and region from the layout.
 func InstallForConfigDir(configDir string) (Install, bool) {
-	info, err := os.Stat(filepath.Join(configDir, FileGameCFG))
-	if err != nil || !info.Mode().IsRegular() {
+	if !hasGameCFG(configDir) {
 		return Install{}, false
 	}
 	region := RegionOf(configDir)

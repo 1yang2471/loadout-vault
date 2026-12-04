@@ -135,3 +135,37 @@ func TestApplyPlanRefusesToOverwriteExistingBackup(t *testing.T) {
 		t.Fatal("target was modified although the backup was refused")
 	}
 }
+
+func TestJournalPermMasksAndFallsBack(t *testing.T) {
+	cases := map[uint32]os.FileMode{
+		0:      0o644,
+		0o7777: 0o666,
+		0o400:  0o400,
+		0o600:  0o600,
+		0o222:  0o644,
+	}
+	for raw, want := range cases {
+		if got := journalPerm(raw); got != want {
+			t.Fatalf("journalPerm(%#o) = %#o; want %#o", raw, got, want)
+		}
+	}
+}
+
+func TestApplyPlanRenamesJournalWhenItCannotBeRemoved(t *testing.T) {
+	old := removeFile
+	removeFile = func(string) error { return errors.New("journal is locked") }
+	defer func() { removeFile = old }()
+
+	dir := t.TempDir()
+	writeFileSet(t, dir, recoveryOrigin())
+	backup := filepath.Join(t.TempDir(), "backup")
+	if _, err := ApplyPlan(planFor(t, dir, recoverySource()), dir, ApplyOptions{BackupDir: backup}); err != nil {
+		t.Fatalf("ApplyPlan: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(backup, applyJournalCompletedName)); err != nil {
+		t.Fatalf("completed journal marker missing: %v", err)
+	}
+	if pending, err := DetectInterruptedApply(backup); err != nil || pending != nil {
+		t.Fatalf("completed apply is still reported as interrupted: %+v %v", pending, err)
+	}
+}

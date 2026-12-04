@@ -30,9 +30,10 @@ type App struct {
 	accountProvider func(installRoot string) (riotclient.Account, error)
 	installProvider func() ([]lolcfg.Install, error)
 	ensureClosed    func() error
-	writing         atomic.Bool
+	writing         atomic.Int32
 	restoring       atomic.Bool
 	installMu       sync.RWMutex
+	logMu           sync.Mutex
 }
 
 type InstallInfo struct {
@@ -40,7 +41,9 @@ type InstallInfo struct {
 	ConfigDir  string `json:"configDir"`
 	Region     string `json:"region"`
 	CfgVersion string `json:"cfgVersion"`
-	Locked     bool   `json:"locked"`
+	// Locked is nil when the lock state could not be read. The UI must not show
+	// an unknown state as "unlocked".
+	Locked *bool `json:"locked"`
 }
 
 type SnapshotInfo struct {
@@ -61,6 +64,10 @@ type SnapshotInfo struct {
 	OSPointerSpeed int                    `json:"osPointerSpeed"`
 	OSAccel        *bool                  `json:"osAccel,omitempty"`
 	Desktop        *lolcfg.DesktopContext `json:"desktop,omitempty"`
+	// Invalid marks a file that is in the snapshot library but cannot be
+	// loaded. It must stay visible so the player can delete it.
+	Invalid   bool   `json:"invalid"`
+	LoadError string `json:"loadError"`
 }
 
 type AccountInfo struct {
@@ -128,6 +135,36 @@ func (a *App) appDataDir() string {
 	return filepath.Join(base, "LoadoutVault")
 }
 
+// logf appends one line to the GUI log. It never logs account names or setting
+// values: this file is for diagnosing swallowed errors and file paths.
+func (a *App) logf(format string, args ...any) {
+	const maxLogBytes = 1 << 20
+	dir := filepath.Join(a.appDataDir(), "logs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	path := filepath.Join(dir, "app.log")
+	a.logMu.Lock()
+	defer a.logMu.Unlock()
+	if info, err := os.Stat(path); err == nil && info.Size() >= maxLogBytes {
+		// One file, bounded: a long-running install cannot grow it forever.
+		_ = os.Truncate(path, 0)
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	line := time.Now().Format(time.RFC3339) + " " + fmt.Sprintf(format, args...) + "\n"
+	_, _ = f.WriteString(line)
+}
+
+// beginWrite/endWrite count concurrent state-changing operations. The window
+// close guard checks the counter so closing cannot interrupt a restore, a
+// recovery, or a lock toggle.
+func (a *App) beginWrite() { a.writing.Add(1) }
+func (a *App) endWrite()   { a.writing.Add(-1) }
+
 func (a *App) Version() string { return appVersion }
 
 // ChooseInstallDir opens a folder picker for the client install path.
@@ -159,7 +196,7 @@ func (a *App) CheckUpdate() UpdateInfo {
 
 func (a *App) OpenUpdatePage(url string) error {
 	// The URL comes from the frontend, so only a project release page may open.
-	if !strings.HasPrefix(url, "https://github.com/sunrise2471/loadout-vault/releases/") {
+	if !update.IsReleaseURL(url) {
 		return fmt.Errorf("不是项目的发布页")
 	}
 	runtime.BrowserOpenURL(a.ctx, url)
@@ -246,16 +283,21 @@ func (a *App) UseInstall(path string) (InstallInfo, error) {
 // locking both require the client to be closed so the game cannot rewrite the
 // file while the attribute changes.
 func (a *App) SetLocked(locked bool) (InstallInfo, error) {
+	a.beginWrite()
+	defer a.endWrite()
 	inst, err := a.installInfo()
 	if err != nil {
+		a.logf("切换锁定失败（定位安装）: %v", err)
 		return InstallInfo{}, err
 	}
 	if a.ensureClosed != nil {
 		if err := a.ensureClosed(); err != nil {
+			a.logf("切换锁定失败（客户端未关闭）: %v", err)
 			return InstallInfo{}, err
 		}
 	}
 	if err := lolcfg.SetLocked(inst.ConfigDir, locked); err != nil {
+		a.logf("切换锁定失败（%s）: %v", inst.ConfigDir, err)
 		return InstallInfo{}, err
 	}
 	return infoForConfigDir(inst.ConfigDir)
@@ -266,15 +308,43 @@ func (a *App) ListSnapshots() ([]SnapshotInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]SnapshotInfo, 0, len(entries))
+	type snapshotEntry struct {
+		info    SnapshotInfo
+		created time.Time
+		file    string
+	}
+	items := make([]snapshotEntry, 0, len(entries))
 	for _, path := range entries {
-		snap, err := lolcfg.LoadSnapshot(path)
+		file := filepath.Base(path)
+		manifest, err := lolcfg.LoadManifest(path)
 		if err != nil {
+			items = append(items, snapshotEntry{
+				info: SnapshotInfo{
+					Name:      fallbackSnapshotName(path),
+					Path:      path,
+					Invalid:   true,
+					LoadError: err.Error(),
+				},
+				file: file,
+			})
 			continue
 		}
-		out = append(out, snapshotInfo(snap, path))
+		items = append(items, snapshotEntry{
+			info:    snapshotInfoFromManifest(manifest, path),
+			created: manifest.CreatedAt,
+			file:    file,
+		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
+	sort.SliceStable(items, func(i, j int) bool {
+		if !items[i].created.Equal(items[j].created) {
+			return items[i].created.After(items[j].created)
+		}
+		return items[i].file < items[j].file
+	})
+	out := make([]SnapshotInfo, 0, len(items))
+	for _, item := range items {
+		out = append(out, item.info)
+	}
 	return out, nil
 }
 
@@ -293,7 +363,10 @@ func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (Snaps
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	ctx := lolcfg.SnapshotContext{DPI: meta.DPI, Mouse: meta.Mouse, OSPointerSpeed: meta.OSPointerSpeed, OSAccel: meta.OSAccel}
+	var ctx lolcfg.SnapshotContext
+	if clean := sanitizeContext(&lolcfg.SnapshotContext{DPI: meta.DPI, Mouse: meta.Mouse, OSPointerSpeed: meta.OSPointerSpeed, OSAccel: meta.OSAccel}); clean != nil {
+		ctx = *clean
+	}
 	if ptr, err := osinput.ReadPointer(); err == nil {
 		if ctx.OSPointerSpeed == 0 {
 			ctx.OSPointerSpeed = ptr.Speed
@@ -304,12 +377,12 @@ func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (Snaps
 		}
 	}
 	if display, err := osinput.ReadDisplay(); err == nil {
-		ctx.Desktop = &lolcfg.DesktopContext{
+		ctx.Desktop = sanitizeDesktop(&lolcfg.DesktopContext{
 			Width:        display.Width,
 			Height:       display.Height,
 			RefreshHz:    display.RefreshHz,
 			ScalePercent: display.ScalePercent,
-		}
+		})
 	}
 	opts := lolcfg.SnapshotOptions{Role: cleanRole(meta.Role)}
 	if !ctx.Empty() {
@@ -319,13 +392,16 @@ func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (Snaps
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	account, _ := a.currentAccount(inst.Root)
+	account, err := a.currentAccount(inst.Root)
+	if err != nil {
+		a.logf("创建快照时读取当前账号失败（%s）: %v", inst.Root, err)
+	}
 	if account.Name != "" {
 		snap.Manifest.AccountID = account.ID
 		snap.Manifest.AccountName = account.Name
 	}
 	if account.Platform != "" {
-		snap.Manifest.Platform = account.Platform
+		snap.Manifest.Platform = sanitizePlatform(account.Platform)
 	}
 	snap.Manifest.Name = cleanName(name, account.Name, time.Now())
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
@@ -348,20 +424,19 @@ func (a *App) UpdateSnapshotMeta(path string, meta SnapshotMeta) (SnapshotInfo, 
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	ctx := &lolcfg.SnapshotContext{
-		DPI:            meta.DPI,
-		Mouse:          strings.TrimSpace(meta.Mouse),
-		OSPointerSpeed: meta.OSPointerSpeed,
-		OSAccel:        meta.OSAccel,
-	}
+	var desktop *lolcfg.DesktopContext
 	// Desktop display is captured, not edited: keep it when the player edits
 	// the rest of the feel profile.
 	if snap.Manifest.Context != nil {
-		ctx.Desktop = snap.Manifest.Context.Desktop
+		desktop = sanitizeDesktop(snap.Manifest.Context.Desktop)
 	}
-	if ctx.Empty() {
-		ctx = nil
-	}
+	ctx := sanitizeContext(&lolcfg.SnapshotContext{
+		DPI:            meta.DPI,
+		Mouse:          meta.Mouse,
+		OSPointerSpeed: meta.OSPointerSpeed,
+		OSAccel:        meta.OSAccel,
+		Desktop:        desktop,
+	})
 	snap.Manifest.Context = ctx
 	snap.Manifest.Role = cleanRole(meta.Role)
 	if err := snap.Save(path); err != nil {
@@ -462,6 +537,11 @@ func (a *App) importSnapshotFile(src string) (SnapshotInfo, error) {
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
+	// Imported files come from another machine; keep the optional metadata in
+	// the same ranges the site and the docs use instead of trusting the file.
+	snap.Manifest.Context = sanitizeContext(snap.Manifest.Context)
+	snap.Manifest.Role = cleanRole(snap.Manifest.Role)
+	snap.Manifest.Platform = sanitizePlatform(snap.Manifest.Platform)
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
 		return SnapshotInfo{}, err
 	}
@@ -506,7 +586,9 @@ func sanitizeForShare(snap *lolcfg.Snapshot) *lolcfg.Snapshot {
 	if snap.Manifest.AccountID != "" {
 		name = strings.ReplaceAll(name, snap.Manifest.AccountID, "")
 	}
-	name = strings.TrimSpace(name)
+	// The same control-character and length policy as cleanName: this name is
+	// written to a file and shown in the share dialog.
+	name = strings.TrimSpace(cleanText(strings.TrimSpace(name), 40))
 	if name == "" || name == snap.Manifest.AccountName {
 		name = "分享快照"
 	}
@@ -517,7 +599,8 @@ func sanitizeForShare(snap *lolcfg.Snapshot) *lolcfg.Snapshot {
 }
 
 func safeFileStem(name string) string {
-	name = strings.TrimSpace(name)
+	const maxStemRunes = 60
+	name = strings.TrimSpace(cleanText(strings.TrimSpace(name), maxStemRunes))
 	if name == "" {
 		return "分享快照"
 	}
@@ -526,7 +609,27 @@ func safeFileStem(name string) string {
 	if name == "" {
 		return "分享快照"
 	}
+	if windowsReservedName(name) {
+		name = "快照-" + name
+		if runes := []rune(name); len(runes) > maxStemRunes {
+			name = string(runes[:maxStemRunes])
+		}
+	}
 	return name
+}
+
+// windowsReservedName covers the device names Windows refuses even with an
+// extension (CON.txt is the console, not a file).
+func windowsReservedName(name string) bool {
+	base := strings.ToUpper(strings.SplitN(name, ".", 2)[0])
+	switch base {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	case "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return true
+	}
+	return false
 }
 
 func (a *App) DuplicateSnapshot(path, name string) (SnapshotInfo, error) {
@@ -561,10 +664,11 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 		return RestoreInfo{}, fmt.Errorf("另一个还原正在进行")
 	}
 	defer a.restoring.Store(false)
-	a.writing.Store(true)
-	defer a.writing.Store(false)
+	a.beginWrite()
+	defer a.endWrite()
 	plan, snap, inst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
+		a.logf("还原失败（读取计划）: %v", err)
 		return RestoreInfo{}, err
 	}
 	if !hasWrites(plan) {
@@ -575,18 +679,22 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 		ensureClosed = nil
 	} else if ensureClosed != nil {
 		if err := ensureClosed(); err != nil {
+			a.logf("还原被客户端守卫阻止（%s）: %v", inst.ConfigDir, err)
 			return RestoreInfo{}, err
 		}
 	}
 	autoBackup, backupWarning, err := a.autoBackupTarget(inst, snap)
 	if err != nil {
+		a.logf("还原前自动备份失败（%s）: %v", inst.ConfigDir, err)
 		return RestoreInfo{}, fmt.Errorf("备份当前账号设置失败：%w", err)
 	}
 	if err := os.MkdirAll(a.backupsDir(), 0o755); err != nil {
+		a.logf("还原创建备份目录失败（%s）: %v", a.backupsDir(), err)
 		return RestoreInfo{}, err
 	}
 	backup, err := os.MkdirTemp(a.backupsDir(), "restore-"+time.Now().Format("20060102-150405")+"-")
 	if err != nil {
+		a.logf("还原创建备份目录失败（%s）: %v", a.backupsDir(), err)
 		return RestoreInfo{}, err
 	}
 	// From here on the caller must learn where the backups are, even when the
@@ -598,6 +706,7 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 		EnsureClosed: ensureClosed,
 	})
 	if err != nil {
+		a.logf("还原写入失败（%s，备份 %s）: %v", inst.ConfigDir, backup, err)
 		return RestoreInfo{
 			BackupDir:  backup,
 			AutoBackup: autoBackup,
@@ -606,9 +715,16 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 			Warning:    backupWarning,
 		}, nil
 	}
+	warning := backupWarning
+	if result.Warning != "" {
+		if warning != "" {
+			warning += " "
+		}
+		warning += result.Warning
+	}
 	locked, err := lolcfg.IsLocked(inst.ConfigDir)
 	if err != nil {
-		warning := backupWarning
+		a.logf("还原后读取锁定状态失败（%s）: %v", inst.ConfigDir, err)
 		if warning != "" {
 			warning += " "
 		}
@@ -620,7 +736,7 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 			Warning:    warning,
 		}, nil
 	}
-	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, AutoBackup: autoBackup, Warning: backupWarning}, nil
+	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, AutoBackup: autoBackup, Warning: warning}, nil
 }
 
 // RecoveryInfo reports a backup directory left behind by an apply that never
@@ -651,53 +767,62 @@ func (a *App) PendingRecovery() (RecoveryInfo, error) {
 		}
 		return RecoveryInfo{}, err
 	}
-	var newest *RecoveryInfo
-	var newestName string
+	var newestValid, newestInvalid *RecoveryInfo
+	var validName, invalidName string
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
 		// Backup directories are named restore-<timestamp>-*, so the greatest
-		// name is the most recent run.
-		if newest != nil && entry.Name() <= newestName {
-			continue
-		}
+		// name is the most recent run. Track valid and invalid runs separately:
+		// a fresh broken journal must not hide an older one that can still be
+		// restored.
 		dir := filepath.Join(a.backupsDir(), entry.Name())
 		pending, err := lolcfg.DetectInterruptedApply(dir)
 		if err != nil {
-			newest = &RecoveryInfo{Found: true, BackupDir: dir, Invalid: true, Error: err.Error()}
-			newestName = entry.Name()
+			if newestInvalid == nil || entry.Name() > invalidName {
+				newestInvalid = &RecoveryInfo{Found: true, BackupDir: dir, Invalid: true, Error: err.Error()}
+				invalidName = entry.Name()
+			}
 			continue
 		}
-		if pending == nil {
+		if pending == nil || entry.Name() <= validName {
 			continue
 		}
-		newest = &RecoveryInfo{
+		newestValid = &RecoveryInfo{
 			Found:     true,
 			BackupDir: pending.BackupDir,
 			StartedAt: pending.StartedAt,
 			ConfigDir: pending.ConfigDir,
 			Files:     pending.Files,
 		}
-		newestName = entry.Name()
+		validName = entry.Name()
 	}
-	if newest == nil {
-		return RecoveryInfo{}, nil
+	if newestValid != nil {
+		return *newestValid, nil
 	}
-	return *newest, nil
+	if newestInvalid != nil {
+		return *newestInvalid, nil
+	}
+	return RecoveryInfo{}, nil
 }
 
 // RecoverBackup restores the files an interrupted apply had already written.
 func (a *App) RecoverBackup(backupDir string) (RecoveryResult, error) {
+	a.beginWrite()
+	defer a.endWrite()
 	if err := a.ensureBackupPath(backupDir); err != nil {
+		a.logf("恢复备份失败（%s）: %v", backupDir, err)
 		return RecoveryResult{}, err
 	}
 	inst, err := a.installInfo()
 	if err != nil {
+		a.logf("恢复备份失败（定位安装）: %v", err)
 		return RecoveryResult{}, err
 	}
 	written, err := lolcfg.RestoreBackup(backupDir, inst.ConfigDir)
 	if err != nil {
+		a.logf("恢复备份失败（%s -> %s）: %v", backupDir, inst.ConfigDir, err)
 		return RecoveryResult{}, err
 	}
 	running, runningErr := a.ClientRunning()
@@ -730,7 +855,12 @@ func (a *App) ensureBackupPath(path string) error {
 // belongs to it.
 func (a *App) autoBackupTarget(inst InstallInfo, applied *lolcfg.Snapshot) (string, string, error) {
 	account, err := a.currentAccount(inst.Root)
-	if err != nil || account.Name == "" {
+	if err != nil {
+		a.logf("自动备份前读取当前账号失败（%s）: %v", inst.Root, err)
+		return "", "未能读取当前账号，应用前没有自动保存快照", nil
+	}
+	if account.Name == "" {
+		a.logf("自动备份前未读取到当前账号（%s）", inst.Root)
 		return "", "未能读取当前账号，应用前没有自动保存快照", nil
 	}
 	// AccountID alone is not unique across regions; the platform disambiguates.
@@ -839,7 +969,10 @@ type InstallOption struct {
 	Region     string `json:"region"`
 	RegionName string `json:"regionName"`
 	CfgVersion string `json:"cfgVersion"`
-	Locked     bool   `json:"locked"`
+	Locked     *bool  `json:"locked"`
+	// Error keeps a detected install visible when its details cannot be read,
+	// instead of silently dropping it from the picker.
+	Error string `json:"error,omitempty"`
 }
 
 func (a *App) ListInstalls() ([]InstallOption, error) {
@@ -851,6 +984,13 @@ func (a *App) ListInstalls() ([]InstallOption, error) {
 	for _, inst := range installs {
 		info, err := infoForConfigDir(inst.ConfigDir)
 		if err != nil {
+			out = append(out, InstallOption{
+				Root:       inst.Root,
+				ConfigDir:  inst.ConfigDir,
+				Region:     inst.Region,
+				RegionName: lolcfg.RegionName(inst.Region),
+				Error:      err.Error(),
+			})
 			continue
 		}
 		out = append(out, InstallOption{
@@ -889,14 +1029,21 @@ func infoForConfigDir(cfg string) (InstallInfo, error) {
 	}
 	ini, _ := lolcfg.ParseINI(data)
 	version, _ := ini.Get("General", "CfgVersion")
-	locked, _ := lolcfg.IsLocked(cfg)
 	return InstallInfo{
 		Root:       inst.Root,
 		ConfigDir:  cfg,
 		Region:     inst.Region,
 		CfgVersion: version,
-		Locked:     locked,
+		Locked:     lockState(cfg),
 	}, nil
+}
+
+func lockState(configDir string) *bool {
+	locked, err := lolcfg.IsLocked(configDir)
+	if err != nil {
+		return nil
+	}
+	return &locked
 }
 
 func resolveConfigDir(p string) (string, error) {
@@ -908,29 +1055,33 @@ func resolveConfigDir(p string) (string, error) {
 }
 
 func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
-	name := strings.TrimSpace(s.Manifest.Name)
+	return snapshotInfoFromManifest(&s.Manifest, path)
+}
+
+func snapshotInfoFromManifest(m *lolcfg.Manifest, path string) SnapshotInfo {
+	name := strings.TrimSpace(m.Name)
 	if name == "" {
-		name = strings.TrimPrefix(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), "loadout-")
+		name = fallbackSnapshotName(path)
 	}
 	var dpi, pointerSpeed int
 	var mouse string
 	var accel *bool
 	var desktop *lolcfg.DesktopContext
-	if c := s.Manifest.Context; c != nil {
+	if c := m.Context; c != nil {
 		dpi, mouse, pointerSpeed, accel = c.DPI, c.Mouse, c.OSPointerSpeed, c.OSAccel
 		desktop = c.Desktop
 	}
 	return SnapshotInfo{
 		Name:           name,
-		Account:        s.Manifest.AccountName,
+		Account:        m.AccountName,
 		Path:           path,
-		CreatedAt:      s.Manifest.CreatedAt.Local().Format("2006-01-02 15:04"),
-		CfgVersion:     s.Manifest.CfgVersion,
-		Resolution:     s.Manifest.Resolution,
-		FileCount:      len(s.Manifest.Files),
-		Platform:       s.Manifest.Platform,
-		PlatformName:   riotclient.PlatformName(s.Manifest.Platform),
-		Role:           s.Manifest.Role,
+		CreatedAt:      m.CreatedAt.Local().Format("2006-01-02 15:04"),
+		CfgVersion:     m.CfgVersion,
+		Resolution:     m.Resolution,
+		FileCount:      len(m.Files),
+		Platform:       m.Platform,
+		PlatformName:   riotclient.PlatformName(m.Platform),
+		Role:           m.Role,
 		DPI:            dpi,
 		Mouse:          mouse,
 		OSPointerSpeed: pointerSpeed,
@@ -939,27 +1090,93 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 	}
 }
 
+func fallbackSnapshotName(path string) string {
+	return strings.TrimPrefix(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), "loadout-")
+}
+
+// cleanText drops control characters and caps the rune count. Both the display
+// name and the share filename go through it.
+func cleanText(value string, max int) string {
+	var b strings.Builder
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	out := b.String()
+	if max > 0 {
+		if runes := []rune(out); len(runes) > max {
+			out = string(runes[:max])
+		}
+	}
+	return out
+}
+
 func cleanName(name, fallback string, now time.Time) string {
-	name = strings.TrimSpace(name)
+	name = strings.TrimSpace(cleanText(strings.TrimSpace(name), 40))
 	if name == "" {
-		name = strings.TrimSpace(fallback)
+		name = strings.TrimSpace(cleanText(strings.TrimSpace(fallback), 40))
 	}
 	if name == "" {
 		name = "配置 " + now.Format("2006-01-02 15:04")
 	}
-	// Control characters would break the manifest and the UI; drop them.
-	runes := []rune{}
-	for _, r := range name {
-		if r < 0x20 || r == 0x7f {
-			continue
-		}
-		runes = append(runes, r)
-	}
-	name = string(runes)
-	if len(runes) > 40 {
-		name = string(runes[:40])
-	}
 	return name
+}
+
+// sanitizeContext is shared by create/edit/import. Out-of-range values are
+// dropped rather than rejected, matching the site and the snapshot docs.
+func sanitizeContext(in *lolcfg.SnapshotContext) *lolcfg.SnapshotContext {
+	if in == nil {
+		return nil
+	}
+	out := lolcfg.SnapshotContext{}
+	if in.DPI >= 1 && in.DPI <= 32000 {
+		out.DPI = in.DPI
+	}
+	out.Mouse = strings.TrimSpace(cleanText(in.Mouse, 40))
+	if in.OSPointerSpeed >= 1 && in.OSPointerSpeed <= 20 {
+		out.OSPointerSpeed = in.OSPointerSpeed
+	}
+	out.OSAccel = in.OSAccel
+	out.Desktop = sanitizeDesktop(in.Desktop)
+	if out.Empty() {
+		return nil
+	}
+	return &out
+}
+
+func sanitizeDesktop(in *lolcfg.DesktopContext) *lolcfg.DesktopContext {
+	if in == nil {
+		return nil
+	}
+	out := lolcfg.DesktopContext{}
+	if in.Width >= 640 && in.Width <= 10000 && in.Height >= 480 && in.Height <= 10000 {
+		out.Width, out.Height = in.Width, in.Height
+	}
+	if in.RefreshHz >= 20 && in.RefreshHz <= 1000 {
+		out.RefreshHz = in.RefreshHz
+	}
+	if in.ScalePercent >= 50 && in.ScalePercent <= 500 {
+		out.ScalePercent = in.ScalePercent
+	}
+	if out == (lolcfg.DesktopContext{}) {
+		return nil
+	}
+	return &out
+}
+
+func sanitizePlatform(platform string) string {
+	platform = strings.ToUpper(strings.TrimSpace(platform))
+	if len(platform) < 1 || len(platform) > 12 {
+		return ""
+	}
+	for _, r := range platform {
+		if (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' {
+			return ""
+		}
+	}
+	return platform
 }
 
 func (a *App) newSnapshotPath() string {

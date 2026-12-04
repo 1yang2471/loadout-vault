@@ -55,6 +55,7 @@
     installChoices: $("installChoices"),
     installPath: $("installPath"),
     installError: $("installError"),
+    actionNotice: $("actionNotice"),
     usePathBtn: $("usePathBtn"),
     browsePathBtn: $("browsePathBtn"),
     lastAction: $("lastAction"),
@@ -84,6 +85,9 @@
     nameSaveBtn: $("nameSaveBtn"),
   };
 
+  // The preview mock tracks the shipped desktop version. Keep it in one place
+  // instead of letting a stale literal drift from main.go.
+  const PREVIEW_APP_VERSION = "0.2.1";
   const demoSnapshot = {
     name: "夜战 · 中单",
     account: "叶的事业#33827",
@@ -194,7 +198,7 @@
     ListInstalls: async () => [],
     CheckUpdate: async () => ({ available: false, version: "", url: "" }),
     OpenUpdatePage: async () => {},
-    Version: async () => "0.2.0",
+    Version: async () => PREVIEW_APP_VERSION,
     OpenDataFolder: async () => {},
     ExportSnapshot: async () => "C:\\Users\\abc\\Desktop\\LoadoutVault-分享快照.lvs",
     ImportSnapshot: async () => {
@@ -247,6 +251,11 @@
   let nameTrigger = null;
   let lastActionRender = null;
   let planStatusRender = null;
+  let actionNoticeRender = null;
+  let actionNoticeIsError = false;
+  let installErrorRender = null;
+  let nameErrorRender = null;
+  let installOptions = [];
   let i18n = null;
   let lang = "zh-CN";
 
@@ -328,10 +337,26 @@
     return (name || "").replace(/^loadout-/, "");
   }
 
-  function shortVersion(value) {
+  function isInvalidSnapshot(snapshot) {
+    return !!snapshot && (!!snapshot.invalid || !!snapshot.loadError);
+  }
+
+  // A damaged .lvs may not carry a readable name; fall back to its file name so
+  // the list still has something to select and delete.
+  function snapshotName(snapshot) {
+    if (!snapshot) return "";
+    const named = displayName(snapshot.name);
+    if (named) return named;
+    const file = String(snapshot.path || "").split(/[\\/]/).pop() || "";
+    return file || t("snapshot.unnamed");
+  }
+
+  // Display versions exactly as reported: trimming to three segments made a
+  // four-segment source and target look identical while the comparison below
+  // still treated them as different.
+  function formatVersion(value) {
     if (!value) return t("common.unknown");
-    const parts = String(value).split(".");
-    return parts.length >= 2 ? parts.slice(0, 3).join(".") : String(value);
+    return String(value);
   }
 
   // Windows exposes 11 notches for MouseSensitivity 1..20 (1, 2, 4, ... 20).
@@ -352,7 +377,15 @@
     return dict[id] || fallback || id;
   }
 
+  // locked can be true, false or null (the lock state could not be read).
+  // null must stay "unknown" instead of being coerced into "unlocked".
   function renderLock(locked) {
+    const known = locked === true || locked === false;
+    if (!known) {
+      els.lockText.textContent = t("status.lockUnknown");
+      els.lockBtn.textContent = t("detail.lock");
+      return;
+    }
     els.lockText.textContent = locked ? t("status.locked") : t("status.unlocked");
     els.lockBtn.textContent = locked ? t("detail.unlock") : t("detail.lock");
   }
@@ -368,7 +401,7 @@
     const parts = [regionLabel(install.region)];
     const platform = platformLabel(currentPlatform, currentPlatformName);
     if (platform) parts.push(platform);
-    parts.push(shortVersion(install.cfgVersion));
+    parts.push(formatVersion(install.cfgVersion));
     if (currentAccount) parts.push(currentAccount);
     els.installText.textContent = parts.join(" · ");
   }
@@ -396,6 +429,27 @@
     planStatusRender = typeof value === "function" ? value : null;
     els.planStatus.textContent = typeof value === "function" ? value() : (value || "");
     els.planStatus.classList.toggle("is-error", !!isError);
+  }
+
+  // Apply/save notices live outside planStatus: loadPlan rewrites planStatus
+  // with "reading diff" and would otherwise erase "restart the client" and
+  // write warnings right after they appear.
+  function setActionNotice(value, isError) {
+    actionNoticeRender = typeof value === "function" ? value : null;
+    actionNoticeIsError = !!isError;
+    els.actionNotice.textContent = actionNoticeRender ? actionNoticeRender() : (value || "");
+    els.actionNotice.hidden = !els.actionNotice.textContent;
+    els.actionNotice.classList.toggle("is-error", actionNoticeIsError && !!els.actionNotice.textContent);
+  }
+
+  function setInstallError(value) {
+    installErrorRender = typeof value === "function" ? value : null;
+    els.installError.textContent = installErrorRender ? installErrorRender() : (value || "");
+  }
+
+  function setNameError(value) {
+    nameErrorRender = typeof value === "function" ? value : null;
+    els.nameError.textContent = nameErrorRender ? nameErrorRender() : (value || "");
   }
 
   function showInstallPrompt() {
@@ -427,15 +481,18 @@
 
   function updateControls() {
     const canCreate = !!install && !busy;
-    const canManage = !!selectedSnapshot();
+    const selected = selectedSnapshot();
+    const canManage = !!selected;
+    const canOperate = canManage && !isInvalidSnapshot(selected);
     if (els.langSelect) els.langSelect.disabled = busy;
     els.newSnapshotBtn.disabled = !canCreate;
     els.emptyCreateBtn.disabled = !canCreate;
     els.importBtn.disabled = busy;
-    els.exportBtn.disabled = busy || !canManage;
-    els.restoreBtn.disabled = busy || !currentPlan || !currentPlan.hasWrites;
-    els.renameBtn.disabled = busy || !canManage;
-    els.dupBtn.disabled = busy || !canManage;
+    els.exportBtn.disabled = busy || !canOperate;
+    els.restoreBtn.disabled = busy || !canOperate || !currentPlan || !currentPlan.hasWrites;
+    els.renameBtn.disabled = busy || !canOperate;
+    els.dupBtn.disabled = busy || !canOperate;
+    els.feelBtn.disabled = busy || !canOperate;
     els.deleteBtn.disabled = busy || !canManage;
     els.confirmBtn.disabled = busy;
     els.cancelBtn.disabled = busy;
@@ -443,7 +500,7 @@
     els.usePathBtn.disabled = busy;
     els.browsePathBtn.disabled = busy;
     els.lockBtn.disabled = busy || !install;
-    els.includeHardware.disabled = busy || !selectedPath || !install;
+    els.includeHardware.disabled = busy || !selectedPath || !install || !canOperate;
     els.nameSaveBtn.disabled = busy;
     els.nameCancelBtn.disabled = busy;
     els.nameInput.disabled = busy;
@@ -527,20 +584,27 @@
   }
 
   function renderSnapshots() {
+    // Re-rendering (language switch, refresh after an action) must not drop the
+    // keyboard focus that was on a list row.
+    const active = document.activeElement;
+    const focusedPath = active && els.snapshotList.contains(active)
+      ? active.getAttribute("data-path")
+      : null;
     els.snapshotList.textContent = "";
     for (const snapshot of snapshots) {
+      const invalid = isInvalidSnapshot(snapshot);
       const row = document.createElement("button");
       row.type = "button";
-      row.className = "snapshot-row";
+      row.className = "snapshot-row" + (invalid ? " is-invalid" : "");
       row.dataset.path = snapshot.path;
-      row.setAttribute("role", "option");
-      row.setAttribute("aria-selected", snapshot.path === selectedPath ? "true" : "false");
+      row.setAttribute("aria-current", snapshot.path === selectedPath ? "true" : "false");
 
       const name = document.createElement("span");
       name.className = "snapshot-name";
       const mark = snapshot.role ? roleIcon(roleKey(snapshot.role)) : null;
-      if (mark) name.append(mark, document.createTextNode(displayName(snapshot.name)));
-      else name.textContent = displayName(snapshot.name);
+      const label = snapshotName(snapshot);
+      if (mark) name.append(mark, document.createTextNode(label));
+      else name.textContent = label;
 
       const feelBits = [];
       if (snapshot.role) feelBits.push(roleLabel(snapshot.role));
@@ -554,16 +618,28 @@
 
       const meta = document.createElement("span");
       meta.className = "snapshot-meta";
-      const accountOrVersion = snapshot.account && snapshot.account !== snapshot.name
-        ? snapshot.account
-        : shortVersion(snapshot.cfgVersion);
-      meta.textContent = `${snapshot.createdAt} · ${accountOrVersion}`;
+      if (invalid) {
+        meta.textContent = snapshot.loadError
+          ? `${t("snapshot.invalid")} · ${localizeError(snapshot.loadError)}`
+          : t("snapshot.invalid");
+      } else {
+        const accountOrVersion = snapshot.account && snapshot.account !== snapshot.name
+          ? snapshot.account
+          : formatVersion(snapshot.cfgVersion);
+        meta.textContent = `${snapshot.createdAt} · ${accountOrVersion}`;
+      }
+      meta.title = meta.textContent;
 
       row.append(name);
       if (feel) row.append(feel);
       row.append(meta);
       row.addEventListener("click", () => selectSnapshot(snapshot.path));
       els.snapshotList.append(row);
+    }
+    if (focusedPath) {
+      const next = [...els.snapshotList.querySelectorAll(".snapshot-row")]
+        .find((row) => row.dataset.path === focusedPath);
+      if (next) next.focus();
     }
   }
 
@@ -576,16 +652,21 @@
     if (selectedRow) selectedRow.focus();
     // Do not leave the previous snapshot's diff on screen while this one loads;
     // a failed plan must not look like the new snapshot's contents.
-    const selectedSnapshot = snapshots.find((snapshot) => snapshot.path === path);
-    els.snapshotTitle.textContent = selectedSnapshot ? displayName(selectedSnapshot.name) : "";
+    const selected = snapshots.find((snapshot) => snapshot.path === path);
+    els.snapshotTitle.textContent = selected ? snapshotName(selected) : "";
     els.snapshotMeta.textContent = "";
     els.snapshotFeel.hidden = true;
+    els.versionNote.textContent = "";
     els.diff.textContent = "";
     els.summary.hidden = true;
     setPlanStatus("");
     updateControls();
     if (!install) return; // keep the install prompt; file management still works
     showDetail();
+    if (isInvalidSnapshot(selected)) {
+      renderInvalidDetail(selected);
+      return;
+    }
     await loadPlan(path);
   }
 
@@ -606,6 +687,7 @@
 
   async function loadPlan(path = selectedPath) {
     if (!path || !install) return;
+    if (isInvalidSnapshot(snapshots.find((snapshot) => snapshot.path === path))) return;
     const seq = ++planSeq;
     setPlanStatus(() => t("plan.reading"));
     try {
@@ -622,17 +704,38 @@
     if (seq === planSeq) updateControls();
   }
 
+  // A damaged snapshot stays visible and deletable, but has no plan and cannot
+  // be applied. currentPlan is cleared so the restore button cannot act on a
+  // stale plan from the previously selected snapshot.
+  function renderInvalidDetail(snapshot) {
+    currentPlan = null;
+    showDetail();
+    renderLock(install ? install.locked : null);
+    els.snapshotTitle.textContent = snapshotName(snapshot);
+    els.snapshotMeta.textContent = t("snapshot.invalid");
+    els.snapshotFeel.hidden = true;
+    els.versionNote.textContent = "";
+    els.summary.hidden = true;
+    els.diff.textContent = "";
+    els.restoreBtn.textContent = t("detail.restore");
+    setPlanStatus(() => (snapshot.loadError
+      ? t("snapshot.invalidDetail", { error: localizeError(snapshot.loadError) })
+      : t("snapshot.invalidDetailNoError")), true);
+    renderClientHint();
+    updateControls();
+  }
+
   function renderPlan(plan) {
     showDetail();
     renderLock(install ? install.locked : plan.install.locked);
     els.snapshotTitle.textContent = "";
     const titleMark = plan.snapshot.role ? roleIcon(roleKey(plan.snapshot.role)) : null;
-    if (titleMark) els.snapshotTitle.append(titleMark, document.createTextNode(displayName(plan.snapshot.name)));
-    else els.snapshotTitle.textContent = displayName(plan.snapshot.name);
+    if (titleMark) els.snapshotTitle.append(titleMark, document.createTextNode(snapshotName(plan.snapshot)));
+    else els.snapshotTitle.textContent = snapshotName(plan.snapshot);
     const meta = [plan.snapshot.createdAt];
     if (plan.snapshot.platformName) meta.push(platformLabel(plan.snapshot.platform, plan.snapshot.platformName));
     if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
-    const versionTail = `${t("plan.version", { version: shortVersion(plan.snapshot.cfgVersion) })} · ${t("plan.files", { count: plan.snapshot.fileCount })}`
+    const versionTail = `${t("plan.version", { version: formatVersion(plan.snapshot.cfgVersion) })} · ${t("plan.files", { count: plan.snapshot.fileCount })}`
       .replace(/ /g, "\u00a0");
     meta.push(plan.snapshot.resolution, versionTail);
     els.snapshotMeta.textContent = meta.filter(Boolean).join(" · ");
@@ -646,8 +749,8 @@
     els.snapshotFeel.textContent = feel.join(" · ");
     els.snapshotFeel.hidden = feel.length === 0;
 
-    const source = shortVersion(plan.sourceVersion);
-    const target = shortVersion(plan.targetVersion);
+    const source = formatVersion(plan.sourceVersion);
+    const target = formatVersion(plan.targetVersion);
     let note = t("plan.snapshotSource", { source, target });
     if (plan.sourceVersion && plan.targetVersion && plan.sourceVersion !== plan.targetVersion) {
       note += t("plan.versionDiff");
@@ -763,7 +866,7 @@
       const note = document.createElement("span");
       note.className = "note";
       if (change.action === "keep-version") {
-        note.textContent = t("plan.version", { version: shortVersion(change.new) });
+        note.textContent = t("plan.version", { version: formatVersion(change.new) });
       } else if (isKeep) {
         note.textContent = change.new === change.source
           ? change.new
@@ -786,11 +889,11 @@
     try {
       install = await (fresh ? api.ResetInstall() : api.DetectInstall());
       setInstall(install);
-      els.installError.textContent = "";
+      setInstallError("");
     } catch (err) {
       install = null;
       setInstall(null);
-      els.installError.textContent = message(err);
+      setInstallError(() => message(err));
       showInstallPrompt();
       await renderInstallChoices();
     }
@@ -800,28 +903,35 @@
   // When both the CN and the global client are installed, detection refuses to
   // pick one; offer them instead of asking for a path.
   async function renderInstallChoices() {
-    els.installChoices.textContent = "";
-    let options = [];
     try {
-      options = await api.ListInstalls();
+      installOptions = (await api.ListInstalls()) || [];
     } catch {
-      options = [];
+      installOptions = [];
     }
-    if (!options || !options.length) {
+    if (installOptions.length) setInstallError("");
+    renderInstallChoiceList();
+  }
+
+  // Rebuilt on language switches too, so the region labels and versions in the
+  // candidate buttons do not stay in the previous language.
+  function renderInstallChoiceList() {
+    els.installChoices.textContent = "";
+    if (!installOptions.length) {
       els.installChoices.hidden = true;
+      els.installTitle.textContent = t("install.title");
+      els.installHint.textContent = t("install.hint");
       return;
     }
     els.installTitle.textContent = t("install.multipleTitle");
     els.installHint.textContent = t("install.multipleHint");
     els.installChoices.hidden = false;
-    els.installError.textContent = "";
-    for (const option of options) {
+    for (const option of installOptions) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "btn install-choice";
       const title = document.createElement("span");
       title.className = "install-choice-title";
-      title.textContent = `${regionLabel(option.region, option.regionName)} · ${shortVersion(option.cfgVersion)}`;
+      title.textContent = `${regionLabel(option.region, option.regionName)} · ${formatVersion(option.cfgVersion)}`;
       const path = document.createElement("span");
       path.className = "install-choice-path";
       path.textContent = option.configDir;
@@ -838,14 +948,14 @@
       install = await api.UseInstall(option.configDir);
       setInstall(install);
       els.installPrompt.hidden = true;
-      els.installError.textContent = "";
+      setInstallError("");
       setLastAction(() => t("action.installSelected", { region: regionLabel(option.region, option.regionName) }));
       await refreshAccount();
       await refreshClientState();
       await refreshRecovery();
       await refreshSnapshots();
     } catch (err) {
-      els.installError.textContent = message(err);
+      setInstallError(() => message(err));
     } finally {
       setBusy(false);
     }
@@ -902,15 +1012,20 @@
     } catch (err) {
       snapshots = [];
     }
+    const valid = snapshots.filter((snapshot) => !isInvalidSnapshot(snapshot));
+    // Never auto-select a damaged snapshot when a readable one exists; it is
+    // still listed so the player can delete it.
     if (preferredPath && snapshots.some((snapshot) => snapshot.path === preferredPath)) {
       selectedPath = preferredPath;
-    } else if (currentAccount && snapshots.some((snapshot) => snapshot.account === currentAccount)) {
-      selectedPath = snapshots.find((snapshot) => snapshot.account === currentAccount).path;
+    } else if (currentAccount && valid.some((snapshot) => snapshot.account === currentAccount)) {
+      selectedPath = valid.find((snapshot) => snapshot.account === currentAccount).path;
     } else if (!snapshots.some((snapshot) => snapshot.path === selectedPath)) {
-      selectedPath = snapshots.length ? snapshots[0].path : null;
+      const fallback = valid[0] || snapshots[0];
+      selectedPath = fallback ? fallback.path : null;
     }
     renderSnapshots();
     if (!install) {
+      currentPlan = null;
       showInstallPrompt();
       updateControls();
       return;
@@ -919,6 +1034,11 @@
       currentPlan = null;
       showEmpty();
       updateControls();
+      return;
+    }
+    const selected = selectedSnapshot();
+    if (isInvalidSnapshot(selected)) {
+      renderInvalidDetail(selected);
       return;
     }
     await loadPlan();
@@ -948,7 +1068,7 @@
     const dpiText = els.dpiInput.value.trim();
     const dpi = dpiText ? Number(dpiText) : 0;
     if (dpiText && (!Number.isInteger(dpi) || dpi < 1 || dpi > 32000)) {
-      els.nameError.textContent = t("name.dpiError");
+      setNameError(() => t("name.dpiError"));
       els.dpiInput.focus();
       return null;
     }
@@ -979,13 +1099,13 @@
   function openNameModal(mode) {
     if (busy) return;
     const selected = selectedSnapshot();
-    if (mode === "create" ? !install : !selected) return;
+    if (mode === "create" ? !install : (!selected || isInvalidSnapshot(selected))) return;
     nameMode = mode;
     nameTarget = mode === "create" ? null : selected.path;
     nameTrigger = document.activeElement;
     els.nameField.hidden = mode === "feel";
     els.ctxFields.hidden = mode === "rename" || mode === "duplicate";
-    els.nameError.textContent = "";
+    setNameError("");
     if (mode === "create") {
       els.nameInput.value = defaultName();
       els.roleInput.value = "";
@@ -1021,7 +1141,7 @@
     const mode = nameMode;
     const name = els.nameInput.value.trim();
     if (mode !== "feel" && !name) {
-      els.nameError.textContent = t("name.emptyError");
+      setNameError(() => t("name.emptyError"));
       els.nameInput.focus();
       return;
     }
@@ -1057,7 +1177,7 @@
       else if (mode === "rename") setLastAction(() => t("action.renamed", { name: snapshot.name }));
       else setLastAction(() => t("action.duplicated", { name: snapshot.name }));
     } catch (err) {
-      els.nameError.textContent = message(err);
+      setNameError(() => message(err));
     } finally {
       setBusy(false);
       if (els.nameModal.hidden && nameTrigger && typeof nameTrigger.focus === "function") {
@@ -1084,7 +1204,7 @@
 
   async function exportSnapshot() {
     const selected = selectedSnapshot();
-    if (!selected || busy) return;
+    if (!selected || busy || isInvalidSnapshot(selected)) return;
     setBusy(true);
     try {
       const dest = await api.ExportSnapshot(selected.path);
@@ -1142,7 +1262,7 @@
 
   function renderDeleteModal(snapshot) {
     els.modalTitle.textContent = t("modal.deleteTitle");
-    els.modalBody.textContent = t("modal.deleteBody", { name: snapshot.name });
+    els.modalBody.textContent = t("modal.deleteBody", { name: snapshotName(snapshot) });
     els.modalNote.textContent = t("modal.deleteNote");
     els.modalNote.classList.remove("is-error");
     els.confirmBtn.textContent = t("modal.deleteAction");
@@ -1169,6 +1289,7 @@
   async function confirmRecovery() {
     if (!recoveryTarget || busy) return;
     setBusy(true);
+    setActionNotice("");
     try {
       const result = await api.RecoverBackup(recoveryTarget.backupDir);
       els.modal.hidden = true;
@@ -1177,10 +1298,12 @@
       recoveryTarget = null;
       const recovered = result.written || [];
       setLastAction(() => t(countKey("action.recoveredFiles", recovered.length), { count: recovered.length }));
-      if (result.clientRunning) setPlanStatus(() => t("status.recoveredRestart"), false);
+      // Kept outside planStatus: refreshSnapshots below triggers loadPlan,
+      // which overwrites planStatus within the same task.
+      if (result.clientRunning) setActionNotice(() => t("status.recoveredRestart"));
       await refreshRecovery();
       await refreshSnapshots(selectedPath);
-      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-selected="true"]');
+      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-current="true"]');
       if (selectedRow) selectedRow.focus();
       else els.rescanBtn.focus();
     } catch (err) {
@@ -1224,7 +1347,10 @@
     const plan = currentPlan;
     await refreshClientState();
     await refreshAccount();
-    if (plan.snapshot.path !== selectedPath) return;
+    if (plan.snapshot.path !== selectedPath) {
+      setActionNotice(() => t("modal.switched"), true);
+      return;
+    }
     restoreTarget = plan;
     renderRestoreModal(plan);
     els.modal.hidden = false;
@@ -1244,7 +1370,7 @@
 
   async function confirmDelete() {
     if (!deleteTarget || busy) return;
-    const name = deleteTarget.name;
+    const name = snapshotName(deleteTarget);
     const path = deleteTarget.path;
     setBusy(true);
     try {
@@ -1255,7 +1381,7 @@
       currentPlan = null;
       setLastAction(() => t("action.deleted", { name }));
       await refreshSnapshots();
-      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-selected="true"]');
+      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-current="true"]');
       if (selectedRow) selectedRow.focus();
       else els.newSnapshotBtn.focus();
     } catch (err) {
@@ -1282,6 +1408,7 @@
       return;
     }
     setBusy(true);
+    setActionNotice("");
     try {
       const latest = withCounts(await api.Plan(restoreTarget.snapshot.path, els.includeHardware.checked));
       if (planSignature(latest) !== planSignature(restoreTarget)) {
@@ -1295,15 +1422,34 @@
       // guarded again on the Go side and fails closed if the client is up.
       const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning);
       if (result.failed) {
-        els.modalNote.textContent = t("modal.writeFailed", { error: localizeError(result.message) })
+        els.modalNote.textContent = t("modal.writeFailed", { error: localizeError(result.message || t("common.unknownError")) })
           + (result.backupDir ? ` ${result.backupDir}` : "");
         els.modalNote.classList.add("is-error");
+        // A failed write may also have failed to roll back, leaving a journal
+        // and a half-written config. Surface the recovery banner immediately.
+        await refreshRecovery();
         return;
       }
       els.modal.hidden = true;
       restoreTarget = null;
+      // RestoreInfo.Locked is still a plain bool: when reading the lock failed,
+      // Go reports false plus a warning. Prefer a fresh InstallInfo (whose
+      // *bool can be null) over treating that false as "unlocked".
       if (install) {
-        install.locked = !!result.locked;
+        let refreshed = false;
+        if (result.warning || result.locked === null || typeof result.locked !== "boolean") {
+          try {
+            const info = await api.DetectInstall();
+            if (info) {
+              install = info;
+              refreshed = true;
+            }
+          } catch {}
+        }
+        if (!refreshed) {
+          if (result.locked === null || result.warning) install.locked = null;
+          else if (typeof result.locked === "boolean") install.locked = result.locked;
+        }
         setInstall(install);
       }
       setLastAction(() => {
@@ -1311,11 +1457,20 @@
         const applied = result.written || [];
         return t(countKey("action.appliedFiles", applied.length), { count: applied.length, path: result.backupDir }) + backupNote;
       });
-      if (result.warning) setPlanStatus(() => localizeError(result.warning), true);
+      const wasRunning = clientRunning && !clientStateUnknown;
+      if (result.warning || wasRunning) {
+        setActionNotice(() => {
+          const bits = [];
+          if (result.warning) bits.push(localizeError(result.warning));
+          if (wasRunning) bits.push(t("status.appliedRestart"));
+          return bits.join(" ");
+        }, !!result.warning);
+      }
       await refreshSnapshots(appliedPath);
     } catch (err) {
       els.modalNote.textContent = message(err);
       els.modalNote.classList.add("is-error");
+      await refreshRecovery();
     } finally {
       setBusy(false);
     }
@@ -1324,19 +1479,20 @@
   async function useInstallPath() {
     const path = els.installPath.value.trim();
     if (!path) {
-      els.installError.textContent = t("install.enterPath");
+      setInstallError(() => t("install.enterPath"));
+      els.installPath.focus();
       return;
     }
     setBusy(true);
     try {
       install = await api.UseInstall(path);
       setInstall(install);
-      els.installError.textContent = "";
+      setInstallError("");
       setLastAction(() => t("action.installSelected", { region: regionLabel(install.region) }));
       await refreshAccount();
       await refreshSnapshots();
     } catch (err) {
-      els.installError.textContent = message(err);
+      setInstallError(() => message(err));
     } finally {
       setBusy(false);
     }
@@ -1344,7 +1500,9 @@
 
   async function toggleLock() {
     if (busy || !install) return;
-    const target = !install.locked;
+    // A null lock state means "could not read"; the safe explicit action is to
+    // lock, not to treat it as already unlocked.
+    const target = install.locked === true ? false : true;
     setBusy(true);
     try {
       install = await api.SetLocked(target);
@@ -1387,7 +1545,7 @@
         els.installPath.value = dir;
         els.installPath.focus();
       } catch (err) {
-        els.installError.textContent = message(err);
+        setInstallError(() => message(err));
       }
     });
     els.lockBtn.addEventListener("click", toggleLock);
@@ -1475,12 +1633,15 @@
     if (install) renderLock(install.locked);
     renderClientHint();
     renderSnapshots();
-    if (!els.installChoices.hidden) {
-      els.installTitle.textContent = t("install.multipleTitle");
-      els.installHint.textContent = t("install.multipleHint");
+    if (!els.installPrompt.hidden && !els.installChoices.hidden) {
+      renderInstallChoiceList();
     }
     if (currentPlan) renderPlan(currentPlan);
-    else if (selectedPath && install) loadPlan();
+    else if (selectedPath && install) {
+      const selected = selectedSnapshot();
+      if (isInvalidSnapshot(selected)) renderInvalidDetail(selected);
+      else loadPlan();
+    }
     if (!els.nameModal.hidden && nameMode) renderNameModalLabels(nameMode);
     if (!els.modal.hidden) {
       if (deleteTarget) renderDeleteModal(deleteTarget);
@@ -1491,6 +1652,9 @@
     renderUpdate();
     if (lastActionRender) els.lastAction.textContent = lastActionRender();
     if (planStatusRender) els.planStatus.textContent = planStatusRender();
+    if (actionNoticeRender) setActionNotice(actionNoticeRender, actionNoticeIsError);
+    if (installErrorRender) els.installError.textContent = installErrorRender();
+    if (nameErrorRender) els.nameError.textContent = nameErrorRender();
   }
 
   async function init() {
