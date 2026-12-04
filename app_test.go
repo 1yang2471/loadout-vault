@@ -432,7 +432,7 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	if err != nil || account.Name != "叶的事业#33827" {
 		t.Fatalf("CurrentAccount = %+v, %v", account, err)
 	}
-	if install.Locked {
+	if install.Locked != nil && *install.Locked {
 		t.Fatal("fresh config was reported as locked")
 	}
 	if err := lolcfg.SetLocked(cfg, true); err != nil {
@@ -442,7 +442,7 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !lockedInstall.Locked {
+	if lockedInstall.Locked == nil || !*lockedInstall.Locked {
 		t.Fatal("lock state was not reported by DetectInstall")
 	}
 	if err := lolcfg.SetLocked(cfg, false); err != nil {

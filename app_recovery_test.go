@@ -25,6 +25,38 @@ func TestPendingRecoverySurfacesBrokenJournal(t *testing.T) {
 	}
 }
 
+func TestPendingRecoveryPrefersValidJournalOverNewerBrokenOne(t *testing.T) {
+	app, cfg := newTestInstall(t)
+	valid := filepath.Join(app.backupsDir(), "restore-20260101-000000-valid")
+	if err := os.MkdirAll(valid, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	journal := `{"startedAt":"2026-01-01T00:00:00Z","configDir":` +
+		strconv.Quote(cfg) +
+		`,"files":[{"name":"game.cfg","perm":420}]}`
+	if err := os.WriteFile(filepath.Join(valid, ".applying.json"), []byte(journal), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(valid, "game.cfg"), []byte("[General]\nGameMouseSpeed=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	broken := filepath.Join(app.backupsDir(), "restore-20260102-000000-broken")
+	if err := os.MkdirAll(broken, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, ".applying.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := app.PendingRecovery()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Found || info.Invalid || info.BackupDir != valid {
+		t.Fatalf("pending = %+v; want the older valid recovery %s", info, valid)
+	}
+}
+
 func TestRecoverBackupRefusesAnotherInstall(t *testing.T) {
 	app, currentCfg := newTestInstall(t)
 	otherInstall := filepath.Join(t.TempDir(), "Game", "Config")
