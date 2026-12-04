@@ -13,13 +13,13 @@ import { readZip, writeZip } from "../functions/zip.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const samplePath = (name) => join(here, "..", "site", "files", `${name}.lvs`);
 const SAMPLES = [
-  { name: "mid-55", mouse: 55 },
-  { name: "adc-45", mouse: 45 },
-  { name: "jg-40", mouse: 40 },
+  { name: "mid-55", mouse: 55, region: "国服", platformName: "艾欧尼亚" },
+  { name: "adc-45", mouse: 45, region: "国际服", platformName: "韩服" },
+  { name: "jg-40", mouse: 40, region: "国际服", platformName: "台服" },
 ];
 
 test("sample snapshots load, sanitize and round-trip", async () => {
-  for (const { name, mouse } of SAMPLES) {
+  for (const { name, mouse, region, platformName } of SAMPLES) {
     const raw = new Uint8Array(await readFile(samplePath(name)));
     const result = await parseAndSanitize(raw);
     assert.deepEqual(
@@ -33,7 +33,8 @@ test("sample snapshots load, sanitize and round-trip", async () => {
     assert.equal(manifest.formatVersion, 1);
     assert.equal(manifest.accountId, undefined, `${name}: accountId stripped`);
     assert.equal(manifest.accountName, undefined, `${name}: accountName stripped`);
-    assert.equal(result.profile.region, "国服");
+    assert.equal(result.profile.region, region, `${name}: region`);
+    assert.equal(result.profile.platformName, platformName, `${name}: platform name`);
     assert.equal(result.profile.summary.mouseSpeed, mouse, `${name}: mouse speed ${mouse}`);
     assert.ok(result.profile.title.length > 0);
   }

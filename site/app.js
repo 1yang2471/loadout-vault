@@ -2,7 +2,7 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
-  const state = { region: "全部", role: "全部", resolution: "全部", query: "" };
+  const state = { region: "全部", platform: "全部", role: "全部", resolution: "全部", query: "" };
   let sampleProfiles = [];
   let uploadedProfiles = [];
   let lastFocus = null;
@@ -42,10 +42,11 @@
 
   function matches(profile) {
     if (state.region !== "全部" && profile.region !== state.region) return false;
+    if (state.platform !== "全部" && profile.platformName !== state.platform) return false;
     if (state.role !== "全部" && profile.role !== state.role) return false;
     if (state.resolution !== "全部" && profile.resolution !== state.resolution) return false;
     if (!state.query) return true;
-    const haystack = [profile.title, profile.region, profile.role, profile.resolution, profile.cfgVersion].join(" ").toLowerCase();
+    const haystack = [profile.title, profile.region, profile.platformName, profile.role, profile.resolution, profile.cfgVersion].join(" ").toLowerCase();
     return haystack.includes(state.query);
   }
 
@@ -82,7 +83,52 @@
     return button;
   }
 
+  // The signature detail: mouse speed as a 0-100 scale, not just a number.
+  function renderScale(container, speed) {
+    const value = Math.max(0, Math.min(100, Math.round(Number(speed) || 0)));
+    container.textContent = "";
+    const head = el("div", "scale-head");
+    head.append(el("span", "scale-value", String(value)), el("span", "scale-unit", "鼠标速度 / 100"));
+    const track = el("div", "scale-track");
+    const fill = el("span", "scale-fill");
+    fill.style.width = `${value}%`;
+    track.append(fill);
+    const ticks = el("div", "scale-ticks");
+    for (const tick of [0, 25, 50, 75, 100]) ticks.append(el("span", null, String(tick)));
+    container.append(head, track, ticks);
+    container.hidden = false;
+  }
+
+  let heroPainted = false;
+  function paintHero() {
+    const card = $("heroCard");
+    if (!card || heroPainted) return;
+    const profile = sampleProfiles[0] || allProfiles()[0];
+    if (!profile) return;
+    heroPainted = true;
+    const summary = profile.summary || {};
+    card.append(el("h2", "card-title", profile.title));
+    const tags = el("div", "tags");
+    const where = [profile.region, profile.platformName].filter(Boolean).join(" · ");
+    tags.append(el("span", "tag", where), el("span", "tag", profile.role));
+    tags.append(el("span", "tag tag-source is-sample", "示例"));
+    card.append(tags);
+    const scale = el("div", "hand-scale");
+    scale.style.marginTop = "18px";
+    renderScale(scale, summary.mouseSpeed);
+    card.append(scale);
+    const bits = [
+      profile.resolution,
+      profile.dpi ? `${profile.dpi} DPI` : "",
+      profile.osPointerSpeed ? `桌面指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
+      profile.cfgVersion ? `客户端 ${profile.cfgVersion}` : "",
+    ].filter(Boolean);
+    card.append(el("p", "hero-card-meta", bits.join(" · ")));
+    card.hidden = false;
+  }
+
   function render() {
+    paintHero();
     const all = allProfiles();
     const list = all.filter(matches);
     const grid = $("grid");
@@ -160,6 +206,9 @@
     if (profile.osPointerSpeed) {
       grid.append(summaryCell(`${pointerNotch(profile.osPointerSpeed)}/11`, "桌面指针速度"));
     }
+    const scale = $("handScale");
+    if (summary.mouseSpeed) renderScale(scale, summary.mouseSpeed);
+    else scale.hidden = true;
     renderFullSettings(profile);
     const details = document.querySelector(".full-settings");
     if (details) details.hidden = !profile.settings || Object.keys(profile.settings).length === 0;
@@ -211,6 +260,7 @@
     const all = allProfiles();
     const unique = (key) => [...new Set(all.map((profile) => profile[key]).filter(Boolean))];
     fillSelect($("region"), unique("region"), "区服");
+    fillSelect($("platform"), unique("platformName"), "大区");
     fillSelect($("role"), unique("role"), "位置");
     fillSelect($("resolution"), unique("resolution"), "分辨率");
   }
@@ -290,7 +340,7 @@
       state.query = event.target.value.trim().toLowerCase();
       render();
     });
-    for (const [id, key] of [["region", "region"], ["role", "role"], ["resolution", "resolution"]]) {
+    for (const [id, key] of [["region", "region"], ["platform", "platform"], ["role", "role"], ["resolution", "resolution"]]) {
       $(id).addEventListener("change", (event) => {
         state[key] = event.target.value;
         render();

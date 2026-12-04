@@ -35,5 +35,13 @@ func TestCommittedSampleSnapshots(t *testing.T) {
 		if ctx.DPI < 1 || ctx.OSPointerSpeed < 1 || ctx.OSPointerSpeed > 20 {
 			t.Fatalf("%s: implausible context %+v", name, *ctx)
 		}
+		// The gallery cards group these by 区服 + 大区, so the files must agree.
+		wantRegion := map[string]string{"mid-55": "TENCENT", "adc-45": "RIOT", "jg-40": "RIOT"}[name]
+		if snap.Manifest.Region != wantRegion {
+			t.Fatalf("%s: region = %q; want %q", name, snap.Manifest.Region, wantRegion)
+		}
+		if snap.Manifest.Platform == "" {
+			t.Fatalf("%s: sample lost its platform", name)
+		}
 	}
 }
