@@ -373,18 +373,9 @@
     $("detail").addEventListener("click", (event) => {
       if (event.target === $("detail")) closeDetail();
     });
-    document.addEventListener("keydown", (event) => {
-      if (!$("uploadModal").hidden) {
-        if (event.key === "Escape") closeUpload();
-        return;
-      }
-      if ($("detail").hidden) return;
-      if (event.key === "Escape") {
-        closeDetail();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusables = [...$("detail").querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((node) => !node.disabled);
+    const trapTab = (container, event) => {
+      const focusables = [...container.querySelectorAll('button, a[href], input, summary, [tabindex]:not([tabindex="-1"])')]
+        .filter((node) => !node.disabled && node.offsetParent !== null);
       if (!focusables.length) return;
       const index = focusables.indexOf(document.activeElement);
       // -1 means focus is outside the dialog (background or browser chrome):
@@ -396,6 +387,21 @@
         event.preventDefault();
         focusables[0].focus();
       }
+    };
+    document.addEventListener("keydown", (event) => {
+      const upload = $("uploadModal");
+      if (!upload.hidden) {
+        if (event.key === "Escape") closeUpload();
+        else if (event.key === "Tab") trapTab(upload, event);
+        return;
+      }
+      if ($("detail").hidden) return;
+      if (event.key === "Escape") {
+        closeDetail();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      trapTab($("detail"), event);
     });
     bindUpload();
   }
