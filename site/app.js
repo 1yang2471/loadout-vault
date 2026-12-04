@@ -14,6 +14,16 @@
     return node;
   }
 
+  // The download attribute is only a suggestion, but Windows rejects some
+  // characters outright; keep the saved name usable.
+  function safeFileStem(value) {
+    const stem = String(value || "")
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return [...stem].slice(0, 40).join("") || "loadout";
+  }
+
   // Windows exposes 11 notches for MouseSensitivity 1..20 (1, 2, 4, ... 20).
   function pointerNotch(sensitivity) {
     if (!sensitivity || sensitivity <= 1) return 1;
@@ -264,7 +274,10 @@
     const url = downloadUrl(profile);
     if (url) {
       download.href = url;
-      download.setAttribute("download", profile.file ? profile.file.split("/").pop() : `loadout-${profile.id || "snapshot"}.lvs`);
+      const fileName = profile.file
+        ? profile.file.split("/").pop()
+        : `loadout-${safeFileStem(profile.title || profile.id)}.lvs`;
+      download.setAttribute("download", fileName);
       download.removeAttribute("aria-disabled");
       download.textContent = "下载 .lvs";
     } else {
@@ -349,11 +362,12 @@
   async function loadUploads() {
     try {
       const response = await fetch("api/snapshots", { cache: "no-store" });
-      if (!response.ok) return;
+      if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       uploadedProfiles = (data.snapshots || []).map(toProfile);
     } catch {
       uploadedProfiles = [];
+      setUploadStatus("设置库暂时不可用，先显示示例配置。", true);
     }
   }
 
