@@ -127,6 +127,16 @@ func (a *App) appDataDir() string {
 
 func (a *App) Version() string { return appVersion }
 
+// ChooseInstallDir opens a folder picker for the client install path.
+func (a *App) ChooseInstallDir() (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("应用尚未启动")
+	}
+	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "选择英雄联盟安装目录 / Choose League install folder",
+	})
+}
+
 type UpdateInfo struct {
 	Available bool   `json:"available"`
 	Version   string `json:"version"`
@@ -381,6 +391,20 @@ func (a *App) RenameSnapshot(path, name string) (SnapshotInfo, error) {
 		return SnapshotInfo{}, err
 	}
 	return snapshotInfo(snap, path), nil
+}
+
+// DeleteSnapshot removes one snapshot file from the app data folder.
+func (a *App) DeleteSnapshot(path string) error {
+	if err := a.ensureSnapshotPath(path); err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("快照不存在")
+		}
+		return err
+	}
+	return nil
 }
 
 // ExportSnapshot writes a share-safe copy of the snapshot (no account identity).

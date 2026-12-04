@@ -13,7 +13,7 @@ LoadoutVault 使用说明
 ----------
 1. 登录你要保存设置的账号，打开 LoadoutVault。
    顶部会自动显示区服、大区、客户端版本和当前账号。
-2. 点左上角「新建快照」，名字默认是账号名，确认即可。
+2. 点左上角「新建快照」，名字默认是「配置 + 时间」，可以自己改，确认即可。
    顺手选一下常用位置，填一下鼠标 DPI 和型号（可选）：只做记录，方便别人参考，不会写进游戏。
    桌面分辨率、刷新率和 DPI 缩放也会自动记录，同样只作参考。
 3. 退出登录，换成另一个账号。
@@ -33,7 +33,7 @@ LoadoutVault 使用说明
 - 每次写入前都会自动备份，备份在：%APPDATA%\LoadoutVault\backups
 - 快照保存在：%APPDATA%\LoadoutVault\snapshots
 - 主界面右下角的「数据目录」可以直接打开这个文件夹。
-- 要删除某份快照：打开「数据目录」→ snapshots，删除对应的 .lvs 文件，重启应用。
+- 要删除某份快照：选中后在详情里点「删除」并确认；也可以打开「数据目录」→ snapshots，删除对应的 .lvs 文件后重启应用。
 
 
 分享给别人
@@ -54,7 +54,7 @@ LoadoutVault 使用说明
 常见问题
 --------
 找不到客户端？
-  点「重新检测」；还不行就在提示页手动填安装目录
+  点「重新检测」；还不行就在提示页点「浏览…」选安装目录，或手动填写
   （国服选包含 Game/Config 的那一层，例如 D:\WeGameApps\英雄联盟（含经典模式）；
    国际服选包含 Config 的那一层，通常在 C:\Riot Games\League of Legends）。
 
@@ -100,9 +100,9 @@ First run
 ---------
 1. Log in to the account you want to save, then open LoadoutVault.
    The top bar shows the region, server, client version and current account.
-2. Click New snapshot in the top-left. The name defaults to the account name;
-   confirm it. Pick a role and optionally fill in mouse DPI and model: this is
-   reference data and is never written to the game.
+2. Click New snapshot in the top-left. The name defaults to "Profile + time" and
+   can be edited; confirm it. Pick a role and optionally fill in mouse DPI and
+   model: this is reference data and is never written to the game.
    Desktop resolution, refresh rate and DPI scale are captured automatically
    for reference as well.
 3. Log out and switch to the other account.
@@ -122,8 +122,8 @@ It only reads and writes these files in the client's settings folder
 - Every write is backed up first in %APPDATA%\LoadoutVault\backups.
 - Snapshots live in %APPDATA%\LoadoutVault\snapshots.
 - The Data folder button in the status bar opens this folder.
-- To delete a snapshot: open Data folder -> snapshots, remove the .lvs file,
-  then restart the app.
+- To delete a snapshot: select it and click Delete in the detail view, then
+  confirm; or remove the .lvs file under snapshots and restart the app.
 
 Sharing
 -------
@@ -142,8 +142,9 @@ Uninstall from Windows Settings -> Apps. Snapshots and backups stay in
 FAQ
 ---
 Client not found?
-  Click Detect again. If that fails, enter the install folder manually: the CN
-  layout contains Game/Config, the global layout contains Config.
+  Click Detect again. If that fails, click Browse… to pick the install folder, or
+  enter it manually: the CN layout contains Game/Config, the global layout
+  contains Config.
 
 Both CN and global clients installed?
   The app lists the detected clients (region, version, path); pick one. Use

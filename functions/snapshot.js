@@ -55,6 +55,25 @@ function iniValue(entries, section, key) {
   return "";
 }
 
+function groupINI(text) {
+  const grouped = {};
+  for (const entry of parseINI(text)) {
+    if (!grouped[entry.section]) grouped[entry.section] = {};
+    grouped[entry.section][entry.key] = entry.value;
+  }
+  return grouped;
+}
+
+// Settings shown to the gallery for an uploaded snapshot. game.cfg and
+// input.ini are the files a player can inspect before downloading; the
+// PersistedSettings cache only mirrors them.
+export function parseSettingsFiles(files) {
+  const out = {};
+  if (files.has("game.cfg")) out["game.cfg"] = groupINI(new TextDecoder().decode(files.get("game.cfg")));
+  if (files.has("input.ini")) out["input.ini"] = groupINI(new TextDecoder().decode(files.get("input.ini")));
+  return out;
+}
+
 function stripControl(text) {
   return [...text].filter((ch) => {
     const code = ch.codePointAt(0);

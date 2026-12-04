@@ -220,6 +220,7 @@ body {
   cursor: pointer;
 }
 .link-quiet:hover { color: var(--ink); }
+.link-quiet.is-danger { color: var(--danger); }
 .link-quiet:disabled { opacity: .45; color: var(--muted); text-decoration: none; cursor: default; }
 .meta {
   margin: 0;

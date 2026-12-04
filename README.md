@@ -37,9 +37,10 @@ Access from mainland China can be unstable; this is a known trade-off of the fre
 Cloudflare deployment.
 
 Uploads are validated and sanitized server-side (core files only, account identity
-stripped, SHA-256 checked) before they are stored. Deployment steps live in
-`docs/站点部署.md`. English server names in the gallery are display translations,
-not official Riot names.
+stripped, SHA-256 checked) before they are stored. Opening an uploaded snapshot
+previews its game.cfg and input.ini keys before you download it. Deployment steps
+live in `docs/站点部署.md`. English server names in the gallery are display
+translations, not official Riot names.
 
 ## What it does
 
@@ -69,7 +70,8 @@ not official Riot names.
   keep saving normally.
 - **Named snapshots**: rename or duplicate a snapshot to keep variants for different
   accounts; switching is selecting a snapshot and restoring it. To delete one, open
-  the Data folder, remove its `.lvs` file under `snapshots`, then restart the app.
+  it and click Delete in the detail view (or remove its `.lvs` under `snapshots`
+  and restart the app).
 - **Share safely**: export a `.lvs` with the account ID and account name stripped;
   import snapshots received from other players.
 - **Profiles** (next): automatic switching when the logged-in account changes.

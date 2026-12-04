@@ -9,7 +9,8 @@ import { dirname, join } from "node:path";
 
 import { parseAndSanitize } from "../functions/snapshot.js";
 import { buildMetadata } from "../functions/api/upload.js";
-import { onRequestGet } from "../functions/api/snapshots.js";
+import { onRequestGet as listSnapshots } from "../functions/api/snapshots.js";
+import { onRequestGet as readSettings } from "../functions/api/settings/[id].js";
 import { readZip, writeZip } from "../functions/zip.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -233,13 +234,34 @@ test("snapshot list returns the stored desktop reference", async () => {
   const store = {
     list: async () => ({ keys: [{ name: "snapshots/test.lvs", metadata }], list_complete: true }),
   };
-  const response = await onRequestGet({ env: { SNAPSHOTS: store } });
+  const response = await listSnapshots({ env: { SNAPSHOTS: store } });
   const data = await response.json();
   assert.equal(data.snapshots.length, 1);
   assert.deepEqual(data.snapshots[0].desktop, metadata.desktop);
   assert.equal(data.snapshots[0].desktopResolution, "2560x1440");
   assert.equal(data.snapshots[0].desktopRefresh, 165);
   assert.equal(data.snapshots[0].desktopScale, 125);
+});
+
+test("settings endpoint exposes the inspectable files only", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const bytes = writeZip(files);
+  const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const store = { get: async () => arrayBuffer };
+  const response = await readSettings({ env: { SNAPSHOTS: store }, params: { id: "test-id" } });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.settings["game.cfg"].General.GameMouseSpeed, "11");
+  assert.equal(data.settings["input.ini"].GameEvents.evtSysMenu, "[Esc]");
+  assert.equal(data.settings["PersistedSettings.json"], undefined);
+});
+
+test("settings endpoint rejects bad ids and missing snapshots", async () => {
+  const store = { get: async () => null };
+  const bad = await readSettings({ env: { SNAPSHOTS: store }, params: { id: "../x" } });
+  assert.equal(bad.status, 400);
+  const missing = await readSettings({ env: { SNAPSHOTS: store }, params: { id: "missing" } });
+  assert.equal(missing.status, 404);
 });
 
 test("a listed extra entry is rejected instead of silently dropped", async () => {

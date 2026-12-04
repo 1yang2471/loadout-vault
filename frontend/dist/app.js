@@ -56,6 +56,7 @@
     installPath: $("installPath"),
     installError: $("installError"),
     usePathBtn: $("usePathBtn"),
+    browsePathBtn: $("browsePathBtn"),
     lastAction: $("lastAction"),
     updateBtn: $("updateBtn"),
     openDataBtn: $("openDataBtn"),
@@ -75,6 +76,7 @@
     roleInput: $("roleInput"),
     roleChips: $("roleChips"),
     feelBtn: $("feelBtn"),
+    deleteBtn: $("deleteBtn"),
     dpiInput: $("dpiInput"),
     mouseInput: $("mouseInput"),
     nameError: $("nameError"),
@@ -192,7 +194,7 @@
     ListInstalls: async () => [],
     CheckUpdate: async () => ({ available: false, version: "", url: "" }),
     OpenUpdatePage: async () => {},
-    Version: async () => "0.1.2",
+    Version: async () => "0.2.0",
     OpenDataFolder: async () => {},
     ExportSnapshot: async () => "C:\\Users\\abc\\Desktop\\LoadoutVault-分享快照.lvs",
     ImportSnapshot: async () => {
@@ -200,6 +202,12 @@
       demoSnapshots.unshift(copy);
       return copy;
     },
+    DeleteSnapshot: async (path) => {
+      const index = demoSnapshots.findIndex((snapshot) => snapshot.path === path);
+      if (index < 0) throw new Error("快照不存在");
+      demoSnapshots.splice(index, 1);
+    },
+    ChooseInstallDir: async () => demoInstall.root,
     Restore: async (_path, _includeHardware, _allowRunning) => {
       return {
         written: ["game.cfg", "PersistedSettings.json"],
@@ -222,6 +230,7 @@
   let currentPlan = null;
   let planSeq = 0;
   let restoreTarget = null;
+  let deleteTarget = null;
   let recovery = null;
   let recoveryTarget = null;
   let install = null;
@@ -422,10 +431,12 @@
     els.restoreBtn.disabled = busy || !currentPlan || !currentPlan.hasWrites;
     els.renameBtn.disabled = busy || !currentPlan;
     els.dupBtn.disabled = busy || !currentPlan;
+    els.deleteBtn.disabled = busy || !currentPlan;
     els.confirmBtn.disabled = busy;
     els.cancelBtn.disabled = busy;
     els.rescanBtn.disabled = busy;
     els.usePathBtn.disabled = busy;
+    els.browsePathBtn.disabled = busy;
     els.lockBtn.disabled = busy || !install;
     els.includeHardware.disabled = busy || !selectedPath || !install;
     els.nameSaveBtn.disabled = busy;
@@ -1121,6 +1132,22 @@
     els.confirmBtn.textContent = t("modal.restoreRecoveryAction");
   }
 
+  function renderDeleteModal(snapshot) {
+    els.modalTitle.textContent = t("modal.deleteTitle");
+    els.modalBody.textContent = t("modal.deleteBody", { name: snapshot.name });
+    els.modalNote.textContent = t("modal.deleteNote");
+    els.modalNote.classList.remove("is-error");
+    els.confirmBtn.textContent = t("modal.deleteAction");
+  }
+
+  function openDeleteModal() {
+    if (!currentPlan || busy) return;
+    deleteTarget = currentPlan.snapshot;
+    renderDeleteModal(deleteTarget);
+    els.modal.hidden = false;
+    els.cancelBtn.focus();
+  }
+
   function openRecoveryModal() {
     if (!recovery || recovery.invalid || !recovery.configDir || busy) return;
     if (!install || String(recovery.configDir).toLowerCase() !== String(install.configDir).toLowerCase()) return;
@@ -1198,12 +1225,42 @@
     if (busy) return;
     els.modal.hidden = true;
     const fromRecovery = !!recoveryTarget;
+    const fromDelete = !!deleteTarget;
     restoreTarget = null;
     recoveryTarget = null;
-    (fromRecovery ? els.recoveryBtn : els.restoreBtn).focus();
+    deleteTarget = null;
+    (fromDelete ? els.deleteBtn : fromRecovery ? els.recoveryBtn : els.restoreBtn).focus();
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || busy) return;
+    const name = deleteTarget.name;
+    const path = deleteTarget.path;
+    setBusy(true);
+    try {
+      await api.DeleteSnapshot(path);
+      els.modal.hidden = true;
+      deleteTarget = null;
+      selectedPath = null;
+      currentPlan = null;
+      setLastAction(() => t("action.deleted", { name }));
+      await refreshSnapshots();
+      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-selected="true"]');
+      if (selectedRow) selectedRow.focus();
+      else els.newSnapshotBtn.focus();
+    } catch (err) {
+      els.modalNote.textContent = message(err);
+      els.modalNote.classList.add("is-error");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function confirmRestore() {
+    if (deleteTarget) {
+      await confirmDelete();
+      return;
+    }
     if (recoveryTarget) {
       await confirmRecovery();
       return;
@@ -1298,6 +1355,7 @@
     els.renameBtn.addEventListener("click", () => openNameModal("rename"));
     els.dupBtn.addEventListener("click", () => openNameModal("duplicate"));
     els.feelBtn.addEventListener("click", () => openNameModal("feel"));
+    els.deleteBtn.addEventListener("click", openDeleteModal);
     els.rescanBtn.addEventListener("click", refreshInstall);
     els.restoreBtn.addEventListener("click", openRestoreModal);
     els.recoveryBtn.addEventListener("click", openRecoveryModal);
@@ -1310,6 +1368,17 @@
     els.nameCancelBtn.addEventListener("click", closeNameModal);
     els.nameSaveBtn.addEventListener("click", submitName);
     els.usePathBtn.addEventListener("click", useInstallPath);
+    els.browsePathBtn.addEventListener("click", async () => {
+      if (busy) return;
+      try {
+        const dir = await api.ChooseInstallDir();
+        if (!dir) return;
+        els.installPath.value = dir;
+        els.installPath.focus();
+      } catch (err) {
+        els.installError.textContent = message(err);
+      }
+    });
     els.lockBtn.addEventListener("click", toggleLock);
     els.openDataBtn.addEventListener("click", async () => {
       try {
@@ -1403,7 +1472,8 @@
     else if (selectedPath && install) loadPlan();
     if (!els.nameModal.hidden && nameMode) renderNameModalLabels(nameMode);
     if (!els.modal.hidden) {
-      if (restoreTarget) renderRestoreModal(restoreTarget);
+      if (deleteTarget) renderDeleteModal(deleteTarget);
+      else if (restoreTarget) renderRestoreModal(restoreTarget);
       else if (recoveryTarget) renderRecoveryModal(recoveryTarget);
     }
     refreshRecovery();

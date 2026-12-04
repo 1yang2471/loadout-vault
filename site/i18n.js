@@ -108,6 +108,8 @@
         reference: "参考档案",
         fileValues: "以下为文件原值；游戏内鼠标速度 = GameMouseSpeed × 5。",
         uploadOnly: "上传的快照不在此展示完整键值；下载 .lvs 并在客户端导入后可查看。",
+        settingsLoading: "正在读取快照设置…",
+        uploadFailed: "快照设置读取失败；下载 .lvs 后可查看。",
         unknown: "未知",
       },
       upload: {
@@ -233,6 +235,8 @@
         reference: "Reference",
         fileValues: "Raw file values. In-game mouse speed = GameMouseSpeed × 5.",
         uploadOnly: "Uploaded snapshots don't expose every key here; download the .lvs and import it in the app to inspect it.",
+        settingsLoading: "Loading snapshot settings…",
+        uploadFailed: "Could not load the snapshot settings; download the .lvs to inspect it.",
         unknown: "Unknown",
       },
       upload: {

@@ -32,7 +32,9 @@
     renderFullSettings,
     downloadUrl,
     toProfile,
+    loadProfileSettings,
     localizeUploadError,
+    applyStatic,
   } = core;
 
   const state = { region: ALL, platform: ALL, role: ALL, resolution: ALL, query: "", lang: "zh-CN" };
@@ -162,13 +164,28 @@
     }
     renderFullSettings(profile);
     const details = document.querySelector(".full-settings");
-    if (details) {
-      const hasSettings = profile.settings && Object.keys(profile.settings).length > 0;
-      details.hidden = false;
-      if (!hasSettings) {
+    if (details) details.hidden = false;
+    const hasSettings = profile.settings && Object.keys(profile.settings).length > 0;
+    if (!hasSettings && profile.source === "community") {
+      $("settingsBody").textContent = "";
+      $("settingsBody").append(el("p", "settings-note", t("detail.settingsLoading")));
+      loadProfileSettings(profile).then((settings) => {
+        if (activeProfile !== profile) return;
+        if (settings && Object.keys(settings).length) {
+          profile.settings = settings;
+          renderFullSettings(profile);
+        } else {
+          $("settingsBody").textContent = "";
+          $("settingsBody").append(el("p", "settings-note", t("detail.uploadOnly")));
+        }
+      }).catch(() => {
+        if (activeProfile !== profile) return;
         $("settingsBody").textContent = "";
-        $("settingsBody").append(el("p", "settings-note", t("detail.uploadOnly")));
-      }
+        $("settingsBody").append(el("p", "settings-note", t("detail.uploadFailed")));
+      });
+    } else if (!hasSettings) {
+      $("settingsBody").textContent = "";
+      $("settingsBody").append(el("p", "settings-note", t("detail.uploadOnly")));
     }
     const download = $("downloadBtn");
     const url = downloadUrl(profile);
@@ -365,21 +382,6 @@
         input.focus();
       });
       box.append(chip);
-    }
-  }
-
-  function applyStatic() {
-    for (const node of document.querySelectorAll("[data-i18n]")) {
-      const text = t(node.dataset.i18n);
-      if (text !== node.dataset.i18n) node.textContent = text;
-    }
-    for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
-      const text = t(node.dataset.i18nPlaceholder);
-      if (text !== node.dataset.i18nPlaceholder) node.placeholder = text;
-    }
-    for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
-      const text = t(node.dataset.i18nAriaLabel);
-      if (text !== node.dataset.i18nAriaLabel) node.setAttribute("aria-label", text);
     }
   }
 

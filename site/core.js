@@ -200,6 +200,21 @@
     select.value = keep ? current : ALL;
   }
 
+  function applyStatic() {
+    for (const node of document.querySelectorAll("[data-i18n]")) {
+      const text = t(node.dataset.i18n);
+      if (text !== node.dataset.i18n) node.textContent = text;
+    }
+    for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
+      const text = t(node.dataset.i18nPlaceholder);
+      if (text !== node.dataset.i18nPlaceholder) node.placeholder = text;
+    }
+    for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
+      const text = t(node.dataset.i18nAriaLabel);
+      if (text !== node.dataset.i18nAriaLabel) node.setAttribute("aria-label", text);
+    }
+  }
+
   function card(profile, onOpen) {
     const button = el("button", "card");
     button.type = "button";
@@ -342,6 +357,18 @@
     return "";
   }
 
+  async function loadProfileSettings(profile) {
+    const match = String(profile.downloadUrl || "").match(/\/api\/download\/([a-z0-9-]+)/i);
+    if (!match) return null;
+    const response = await fetch(`api/settings/${match[1]}`, {
+      cache: "no-store",
+      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    return data.settings || null;
+  }
+
   const UPLOAD_ERROR_MAP = [
     ["只接受 .lvs 快照文件", "Only .lvs snapshots are accepted"],
     ["请选择 .lvs 快照文件", "Choose a .lvs snapshot file"],
@@ -407,7 +434,9 @@
     renderFullSettings,
     downloadUrl,
     toProfile,
+    loadProfileSettings,
     localizeUploadError,
+    applyStatic,
   });
   window.LVCore = core;
 })();
