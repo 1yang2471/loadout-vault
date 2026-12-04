@@ -54,7 +54,7 @@
       "dpi": 800,
       "summary": {
         "mouseSpeed": 45,
-        "cameraSpeed": 55,
+        "cameraSpeed": 50,
         "keyboardCamera": 10,
         "attackMove": "右键"
       },
@@ -82,7 +82,7 @@
     },
     {
       "id": "jg-40",
-      "title": "低敏打野 · 40 鼠标",
+      "title": "游走打野 · 40 鼠标",
       "region": "国际服",
       "platform": "TW2",
       "platformName": "台服",
@@ -93,7 +93,7 @@
       "dpi": 1200,
       "summary": {
         "mouseSpeed": 40,
-        "cameraSpeed": 45,
+        "cameraSpeed": 50,
         "keyboardCamera": 0,
         "attackMove": "左键"
       },
@@ -118,6 +118,84 @@
         }
       },
       "file": "files/jg-40.lvs"
+    },
+    {
+      "id": "top-45",
+      "title": "稳健上单 · 45 鼠标",
+      "region": "国服",
+      "platform": "HN10",
+      "platformName": "黑色玫瑰",
+      "role": "上单",
+      "cfgVersion": "16.23.843",
+      "resolution": "2560x1440",
+      "screenSize": "27 英寸",
+      "dpi": 800,
+      "summary": {
+        "mouseSpeed": 45,
+        "cameraSpeed": 50,
+        "keyboardCamera": 10,
+        "attackMove": "右键"
+      },
+      "settings": {
+        "Game.cfg": {
+          "General": {
+            "GameMouseSpeed": "9",
+            "SystemMouseSpeed": "0",
+            "CameraZoomOnMouseScroll": "1",
+            "EnableLeftMouseButtonAttackMove": "0",
+            "DynamicCameraSpeed": "0.5000"
+          },
+          "HUD": {
+            "MapScrollSpeed": "0.5500",
+            "KeyboardScrollSpeed": "0.1000"
+          }
+        },
+        "Input.ini": {
+          "GameEvents": {
+            "evtSysMenu": "[Esc]"
+          }
+        }
+      },
+      "file": "files/top-45.lvs"
+    },
+    {
+      "id": "sup-40",
+      "title": "视野辅助 · 40 鼠标",
+      "region": "国服",
+      "platform": "BGP2",
+      "platformName": "峡谷之巅",
+      "role": "辅助",
+      "cfgVersion": "16.23.843",
+      "resolution": "1920x1080",
+      "screenSize": "24.5 英寸",
+      "dpi": 1200,
+      "summary": {
+        "mouseSpeed": 40,
+        "cameraSpeed": 50,
+        "keyboardCamera": 0,
+        "attackMove": "左键"
+      },
+      "settings": {
+        "Game.cfg": {
+          "General": {
+            "GameMouseSpeed": "8",
+            "SystemMouseSpeed": "0",
+            "CameraZoomOnMouseScroll": "1",
+            "EnableLeftMouseButtonAttackMove": "1",
+            "DynamicCameraSpeed": "0.5000"
+          },
+          "HUD": {
+            "MapScrollSpeed": "0.4500",
+            "KeyboardScrollSpeed": "0.0000"
+          }
+        },
+        "Input.ini": {
+          "GameEvents": {
+            "evtSysMenu": "[Esc]"
+          }
+        }
+      },
+      "file": "files/sup-40.lvs"
     }
   ]
 }

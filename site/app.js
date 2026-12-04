@@ -30,11 +30,32 @@
     ["辅助", "support"], ["support", "support"], ["sup", "support"],
   ];
   const ROLE_ORDER = ["上单", "打野", "中单", "ADC", "辅助"];
+  // Riot client lane icons (Community Dragon), bundled locally so the gallery
+  // does not depend on a CDN or hotlink.
+  const ROLE_ASSETS = {
+    top: "position-top.svg",
+    jungle: "position-jungle.svg",
+    mid: "position-middle.svg",
+    adc: "position-bottom.svg",
+    support: "position-utility.svg",
+  };
 
   function roleKey(role) {
     const needle = String(role || "").trim().toLowerCase();
     const hit = ROLE_KEYS.find(([name]) => name === needle);
     return hit ? hit[1] : "";
+  }
+
+  function roleIconNode(role) {
+    const file = ROLE_ASSETS[roleKey(role)];
+    if (!file) return null;
+    const img = document.createElement("img");
+    img.className = "role-icon";
+    img.src = "assets/" + file;
+    img.alt = "";
+    img.width = 12;
+    img.height = 12;
+    return img;
   }
 
   function svgIcon(name) {
@@ -49,9 +70,9 @@
 
   function roleTag(role) {
     const label = role || "未分类";
-    const key = roleKey(label);
-    const tag = el("span", "tag tag-role" + (key ? " role-" + key : ""));
-    tag.append(svgIcon(key ? "role-" + key : "role-any"));
+    const tag = el("span", "tag tag-role");
+    const icon = roleIconNode(label);
+    if (icon) tag.append(icon);
     tag.append(document.createTextNode(label));
     return tag;
   }
@@ -97,7 +118,6 @@
   function card(profile) {
     const button = el("button", "card");
     button.type = "button";
-    button.dataset.role = roleKey(profile.role) || "any";
     const summary = profile.summary || {};
     const title = el("span", "card-title", profile.title);
     const tags = el("span", "tags");
@@ -142,9 +162,7 @@
     track.append(fill);
     const ticks = el("div", "scale-ticks");
     for (const tick of [0, 25, 50, 75, 100]) ticks.append(el("span", null, String(tick)));
-    const ends = el("div", "scale-ends");
-    ends.append(el("span", null, "低敏"), el("span", null, "高敏"));
-    container.append(head, track, ticks, ends);
+    container.append(head, track, ticks);
     container.hidden = false;
   }
 
@@ -325,9 +343,8 @@
       const active = state.role === role;
       chip.setAttribute("aria-pressed", active ? "true" : "false");
       if (role !== "全部") {
-        const key = roleKey(role);
-        if (key) chip.classList.add("role-" + key);
-        chip.append(svgIcon(key ? "role-" + key : "role-any"));
+        const icon = roleIconNode(role);
+        if (icon) chip.append(icon);
       }
       chip.append(document.createTextNode(role));
       chip.addEventListener("click", () => {
@@ -406,9 +423,29 @@
     $("uploadBtn").focus();
   }
 
+  function renderUploadRoleChips() {
+    const box = $("uploadRoleChips");
+    const input = $("uploadRole");
+    if (!box || !input) return;
+    box.textContent = "";
+    for (const role of ROLE_ORDER) {
+      const chip = el("button", "role-chip");
+      chip.type = "button";
+      const icon = roleIconNode(role);
+      if (icon) chip.append(icon);
+      chip.append(document.createTextNode(role));
+      chip.addEventListener("click", () => {
+        input.value = role;
+        input.focus();
+      });
+      box.append(chip);
+    }
+  }
+
   function bindUpload() {
     const button = $("uploadBtn");
     if (!button) return;
+    renderUploadRoleChips();
     button.addEventListener("click", openUpload);
     $("uploadClose").addEventListener("click", closeUpload);
     $("uploadCancel").addEventListener("click", closeUpload);

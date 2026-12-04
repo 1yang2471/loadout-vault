@@ -16,6 +16,8 @@ const SAMPLES = [
   { name: "mid-55", mouse: 55, region: "国服", platformName: "艾欧尼亚", role: "中单" },
   { name: "adc-45", mouse: 45, region: "国际服", platformName: "韩服", role: "ADC" },
   { name: "jg-40", mouse: 40, region: "国际服", platformName: "台服", role: "打野" },
+  { name: "top-45", mouse: 45, region: "国服", platformName: "黑色玫瑰", role: "上单" },
+  { name: "sup-40", mouse: 40, region: "国服", platformName: "峡谷之巅", role: "辅助" },
 ];
 
 test("sample snapshots load, sanitize and round-trip", async () => {

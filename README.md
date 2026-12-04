@@ -10,9 +10,10 @@ same machine — without touching the game process, memory, or match state.
 
 ## Download & run
 
-- **Installer** `LoadoutVault-0.1.0-Setup.exe` — per-user install (no admin), Start Menu
-  shortcut, uninstall from Windows Settings.
-- **Portable** `LoadoutVault-0.1.0-win64.zip` — unzip and run `LoadoutVault.exe`.
+- **Installer** (`LoadoutVault-*-Setup.exe`) — per-user install (no admin), Start Menu
+  shortcut, uninstall from Windows Settings. Download the latest from
+  [Releases](https://github.com/sunrise2471/loadout-vault/releases/latest).
+- **Portable** (`LoadoutVault-*-win64.zip`) — unzip and run `LoadoutVault.exe`.
 
 Requires Windows 10/11 x64 and the Microsoft Edge WebView2 runtime (preinstalled on
 Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
@@ -42,6 +43,8 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
   with the target machine.
 - **Restore safely**: automatic backup and atomic write, plus a recovery prompt if a
   previous write was interrupted.
+- **Role tag**: snapshots can record a free-text position (上单/打野/中单/ADC/辅助 or
+  your own wording); the gallery filters by it and shows the matching lane icon.
 - **Feel context**: a snapshot can record the DPI, mouse model and Windows pointer
   settings it was tuned against (in-game sensitivity is relative, so the number is
   meaningless without them). Metadata only — never written back to the client.
@@ -136,6 +139,9 @@ LoadoutVault isn't endorsed by Riot Games and doesn't reflect the views or opini
 Riot Games or anyone officially involved in producing or managing Riot Games properties.
 Riot Games and all associated properties are trademarks or registered trademarks of Riot
 Games, Inc. Riot Games does not endorse or sponsor this project.
+
+Lane icons are League of Legends client assets served via Community Dragon; all rights
+remain with Riot Games. They are used here only to identify a snapshot's position.
 
 ## License
 

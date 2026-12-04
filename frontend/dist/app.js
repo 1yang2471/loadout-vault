@@ -10,6 +10,13 @@
     ["adc", "adc"], ["下路", "adc"], ["bot", "adc"], ["bottom", "adc"],
     ["辅助", "support"], ["support", "support"], ["sup", "support"],
   ];
+  const ROLE_ASSETS = {
+    top: "position-top.svg",
+    jungle: "position-jungle.svg",
+    mid: "position-middle.svg",
+    adc: "position-bottom.svg",
+    support: "position-utility.svg",
+  };
   const els = {
     installStatus: $("installStatus"),
     installText: $("installText"),
@@ -65,6 +72,7 @@
     nameField: $("nameField"),
     ctxFields: $("ctxFields"),
     roleInput: $("roleInput"),
+    roleChips: $("roleChips"),
     feelBtn: $("feelBtn"),
     dpiInput: $("dpiInput"),
     mouseInput: $("mouseInput"),
@@ -353,10 +361,31 @@
   }
 
   function roleIcon(key) {
-    const svg = icon("role-" + (key || "any"));
-    svg.classList.add("role-mark");
-    if (key) svg.classList.add("role-" + key);
-    return svg;
+    const file = ROLE_ASSETS[key];
+    if (!file) return null;
+    const img = document.createElement("img");
+    img.className = "role-mark";
+    img.src = "assets/" + file;
+    img.alt = "";
+    return img;
+  }
+
+  function renderRoleChips() {
+    if (!els.roleChips) return;
+    els.roleChips.textContent = "";
+    for (const role of ["上单", "打野", "中单", "ADC", "辅助"]) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "role-chip";
+      const mark = roleIcon(roleKey(role));
+      if (mark) chip.append(mark);
+      chip.append(document.createTextNode(role));
+      chip.addEventListener("click", () => {
+        els.roleInput.value = role;
+        els.roleInput.focus();
+      });
+      els.roleChips.append(chip);
+    }
   }
 
   function renderSnapshots() {
@@ -370,7 +399,8 @@
 
       const name = document.createElement("span");
       name.className = "snapshot-name";
-      if (snapshot.role) name.append(roleIcon(roleKey(snapshot.role)), document.createTextNode(displayName(snapshot.name)));
+      const mark = snapshot.role ? roleIcon(roleKey(snapshot.role)) : null;
+      if (mark) name.append(mark, document.createTextNode(displayName(snapshot.name)));
       else name.textContent = displayName(snapshot.name);
 
       const feelBits = [];
@@ -444,7 +474,8 @@
     showDetail();
     renderLock(install ? install.locked : plan.install.locked);
     els.snapshotTitle.textContent = "";
-    if (plan.snapshot.role) els.snapshotTitle.append(roleIcon(roleKey(plan.snapshot.role)), document.createTextNode(displayName(plan.snapshot.name)));
+    const titleMark = plan.snapshot.role ? roleIcon(roleKey(plan.snapshot.role)) : null;
+    if (titleMark) els.snapshotTitle.append(titleMark, document.createTextNode(displayName(plan.snapshot.name)));
     else els.snapshotTitle.textContent = displayName(plan.snapshot.name);
     const meta = [plan.snapshot.createdAt];
     if (plan.snapshot.platformName) meta.push(plan.snapshot.platformName);
@@ -1170,6 +1201,7 @@
       return;
     }
     bindEvents();
+    renderRoleChips();
     updateControls();
     try {
       const version = await api.Version();

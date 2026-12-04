@@ -47,6 +47,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - Go 版本升级到 1.27.4（govulncheck 零漏洞）；改 `go.mod` 的 `go` 指令后用 `GOTOOLCHAIN` 自动拉取对应工具链。
 - **多个客户端时不能替用户猜**：`DetectInstall` 在检测到 >1 个安装时返回错误，`ListInstalls` 给出候选，前端渲染选择器；用户选定后走 `UseInstall`（会写入 installOverride）。测试通过 `App.installProvider` 注入候选，不要去造真实磁盘结构。
 - **位置（role）是自由文本，不做枚举**：玩家用自己的说法；桌面端 `cleanRole` 与云函数 `sanitizeRole` 都只剔控制字符、截断 12 字符。不要把它改成固定下拉白名单，也不要据此推断分路。
+- **分路图标用 Riot 客户端同源素材**：`site/assets/position-*.svg` 与 `frontend/dist/assets/position-*.svg` 来自 Community Dragon（MIT 项目常用镜像），已去掉半透明棕色阴影层以便在 15–18px 下显示；不要换回自绘图标，也不要改成热链 CDN。
 - **系统指针速度不影响游戏内（2026-12-04 实测）**：改游戏内鼠标速度、以及整个对局期间，注册表 `MouseSensitivity` 始终 12、`MouseSpeed` 始终 0，游戏只写 `game.cfg`（11→6→11）。所以 `osPointerSpeed` 是桌面环境信息，**不要**再写成"手感的分母"或暗示它影响游戏内瞄准；DPI 才是那个分母。
 - **`region` 与 `platform` 是两件事**：`region` 是客户端家族（TENCENT/RIOT），`platform` 才是服务器（HN1=艾欧尼亚）。大区名映射表有两份（`internal/riotclient/platforms.go` 与 `functions/snapshot.js` 的 `CN_PLATFORMS`），改一处必须同步另一处；未知 ID 原样显示，不要猜名字。
 - **手感档案 `context` 只做记录，永不参与还原**：它在 manifest 里（`dpi`/`mouse`/`osPointerSpeed`/`osAccel`），还原计划只看三个设置文件。上传时服务端按范围清洗（超范围丢弃、型号截断 40 字符），网站不能直接信任客户端。

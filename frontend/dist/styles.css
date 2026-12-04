@@ -18,20 +18,9 @@
   --shadow: rgba(31, 30, 27, .14);
   --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
   --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-  --role-top: #9E4F3B;
-  --role-jungle: #4B7548;
-  --role-mid: #46699E;
-  --role-adc: #A07324;
-  --role-support: #73558B;
   --r8: 8px;
   --r12: 12px;
 }
-
-.role-top { --role-color: var(--role-top); }
-.role-jungle { --role-color: var(--role-jungle); }
-.role-mid { --role-color: var(--role-mid); }
-.role-adc { --role-color: var(--role-adc); }
-.role-support { --role-color: var(--role-support); }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -162,7 +151,8 @@ body {
   border-color: var(--border-strong);
 }
 .snapshot-name { display: block; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snapshot-name .role-mark { width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; color: var(--role-color, var(--muted)); }
+.role-mark { display: inline-block; object-fit: contain; }
+.snapshot-name .role-mark { width: 15px; height: 15px; margin-right: 6px; vertical-align: -3px; }
 .snapshot-feel { display: block; margin-top: 1px; font-size: 11px; color: var(--ink-2); }
 .snapshot-meta {
   display: block;
@@ -203,7 +193,7 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.title-row h2 .role-mark { width: 16px; height: 16px; margin-right: 7px; vertical-align: -2px; color: var(--role-color, var(--muted)); }
+.title-row h2 .role-mark { width: 18px; height: 18px; margin-right: 7px; vertical-align: -3px; }
 .title-links { display: flex; gap: 12px; flex: none; }
 .link-quiet {
   border: 0;
@@ -532,6 +522,23 @@ input[type="text"]:focus-visible {
   font-size: 12px;
   color: var(--muted);
 }
+.role-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.role-chip:hover { color: var(--ink); border-color: var(--border-strong); }
+.role-chip .role-mark { width: 15px; height: 15px; }
 .modal-note { font-size: 12px; color: var(--muted); }
 .modal-note.is-error { color: var(--danger); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

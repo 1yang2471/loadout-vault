@@ -9,7 +9,7 @@ import (
 // cloud upload code (tests/functions.test.mjs) validates the same files, so a
 // change in either implementation has to keep these loadable.
 func TestCommittedSampleSnapshots(t *testing.T) {
-	for _, name := range []string{"mid-55", "adc-45", "jg-40"} {
+	for _, name := range []string{"mid-55", "adc-45", "jg-40", "top-45", "sup-40"} {
 		path := filepath.Join("..", "..", "site", "files", name+".lvs")
 		snap, err := LoadSnapshot(path)
 		if err != nil {
@@ -36,14 +36,20 @@ func TestCommittedSampleSnapshots(t *testing.T) {
 			t.Fatalf("%s: implausible context %+v", name, *ctx)
 		}
 		// The gallery cards group these by 区服 + 大区, so the files must agree.
-		wantRegion := map[string]string{"mid-55": "TENCENT", "adc-45": "RIOT", "jg-40": "RIOT"}[name]
+		wantRegion := map[string]string{
+			"mid-55": "TENCENT", "adc-45": "RIOT", "jg-40": "RIOT",
+			"top-45": "TENCENT", "sup-40": "TENCENT",
+		}[name]
 		if snap.Manifest.Region != wantRegion {
 			t.Fatalf("%s: region = %q; want %q", name, snap.Manifest.Region, wantRegion)
 		}
 		if snap.Manifest.Platform == "" {
 			t.Fatalf("%s: sample lost its platform", name)
 		}
-		wantRole := map[string]string{"mid-55": "中单", "adc-45": "ADC", "jg-40": "打野"}[name]
+		wantRole := map[string]string{
+			"mid-55": "中单", "adc-45": "ADC", "jg-40": "打野",
+			"top-45": "上单", "sup-40": "辅助",
+		}[name]
 		if snap.Manifest.Role != wantRole {
 			t.Fatalf("%s: role = %q; want %q", name, snap.Manifest.Role, wantRole)
 		}
