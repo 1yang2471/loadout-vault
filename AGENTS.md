@@ -38,6 +38,8 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - `CreateSnapshot` 读 `PersistedSettings.json` 后必须校验是合法 JSON：客户端正在写入时可能读到半截文件，不校验会把坏快照存进库。
 - `LoadSnapshot` 拒绝重复 `manifest.json` 条目、要求 `game.cfg` + `PersistedSettings.json` 核心文件齐备，避免静默加载出空计划的坏快照。
 - `ApplyPlan` 在任何写入前检查备份目录已有同名文件，整体拒绝，不覆盖旧备份。
+- **中断写入靠备份目录里的 `.applying.json` 标记识别**：写入前落下，全部成功或回滚成功才删除；崩溃时它留着。启动时 `PendingRecovery` 扫 `backups/`（按 `restore-<时间戳>-*` 目录名取最新）并让 UI 提示，`RecoverBackup` 只还原备份里存在的文件，并按记录里的 perm 复原只读属性。**不要**把标记的删除改成无条件执行，否则崩溃状态就再也无法识别。
+- 崩溃恢复实测在 `internal/lolcfg/recovery_test.go`：四种"写到第几个文件"的状态都用真实写入原语重建，恢复后必须与原文件逐字节一致。
 - Riot Client API 客户端：不跟随重定向（`CheckRedirect` 返回 `http.ErrUseLastResponse`），共享一个 `http.Client` 避免连接泄漏，调用后 `CloseIdleConnections()`。
 - `tasklist` CSV 输出被截断（引号未闭合）时返回错误，不静默判定为”未运行”。
 - Go 版本升级到 1.27.4（govulncheck 零漏洞）；改 `go.mod` 的 `go` 指令后用 `GOTOOLCHAIN` 自动拉取对应工具链。

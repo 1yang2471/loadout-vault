@@ -445,6 +445,94 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, AutoBackup: autoBackup}, nil
 }
 
+// RecoveryInfo reports a backup directory left behind by an apply that never
+// finished, so the UI can offer to put the original settings back.
+type RecoveryInfo struct {
+	Found     bool     `json:"found"`
+	BackupDir string   `json:"backupDir"`
+	StartedAt string   `json:"startedAt"`
+	Files     []string `json:"files"`
+}
+
+type RecoveryResult struct {
+	Written       []string `json:"written"`
+	ClientRunning bool     `json:"clientRunning"`
+}
+
+func (a *App) PendingRecovery() (RecoveryInfo, error) {
+	entries, err := os.ReadDir(a.backupsDir())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return RecoveryInfo{}, nil
+		}
+		return RecoveryInfo{}, err
+	}
+	var newest *lolcfg.PendingApply
+	var newestName string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(a.backupsDir(), entry.Name())
+		pending, err := lolcfg.DetectInterruptedApply(dir)
+		if err != nil || pending == nil {
+			continue
+		}
+		// Backup directories are named restore-<timestamp>-*, so the greatest
+		// name is the most recent run.
+		if newest == nil || entry.Name() > newestName {
+			newest, newestName = pending, entry.Name()
+		}
+	}
+	if newest == nil {
+		return RecoveryInfo{}, nil
+	}
+	return RecoveryInfo{
+		Found:     true,
+		BackupDir: newest.BackupDir,
+		StartedAt: newest.StartedAt,
+		Files:     newest.Files,
+	}, nil
+}
+
+// RecoverBackup restores the files an interrupted apply had already written.
+func (a *App) RecoverBackup(backupDir string) (RecoveryResult, error) {
+	if err := a.ensureBackupPath(backupDir); err != nil {
+		return RecoveryResult{}, err
+	}
+	inst, err := a.installInfo()
+	if err != nil {
+		return RecoveryResult{}, err
+	}
+	written, err := lolcfg.RestoreBackup(backupDir, inst.ConfigDir)
+	if err != nil {
+		return RecoveryResult{}, err
+	}
+	running, runningErr := a.ClientRunning()
+	if runningErr != nil {
+		// Unknown state: tell the caller a restart may be needed rather than
+		// claiming the write took effect immediately.
+		running = true
+	}
+	return RecoveryResult{Written: written, ClientRunning: running}, nil
+}
+
+func (a *App) ensureBackupPath(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	dir, err := filepath.Abs(a.backupsDir())
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(dir, abs)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+		return fmt.Errorf("备份路径不在应用目录内")
+	}
+	return nil
+}
+
 // autoBackupTarget saves the logged-in account's current settings before they are
 // overwritten, unless that account already has a snapshot or the applied snapshot
 // belongs to it.

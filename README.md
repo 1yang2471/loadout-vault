@@ -59,9 +59,11 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
 - No process injection, no memory reads, no gameplay automation.
 - Every restore backs up the current files first and reports the exact changes.
 - **The three settings files are written sequentially, not as one transaction.** A
-  process crash or power loss during the write window could leave them half-updated;
-  the backup directory keeps the originals for manual recovery. The app blocks
-  closing during writes but cannot prevent an external kill.
+  crash or power loss during the write window can leave them half-updated. Before
+  the first write, the backup directory gets a marker; the next launch finds it and
+  offers to put the original files back. The backup directory also keeps the
+  originals for manual recovery. The app blocks closing during writes but cannot
+  prevent an external kill.
 - Hardware-bound keys default to the target machine's values.
 
 ## Status

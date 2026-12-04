@@ -285,6 +285,23 @@ body {
   color: var(--muted);
 }
 
+/* interrupted apply notice */
+.recovery {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--r8);
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.recovery .link-btn { flex: none; }
+
 /* diff */
 .diff { margin-top: 8px; }
 .diff-group { margin-top: 16px; }

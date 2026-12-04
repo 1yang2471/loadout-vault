@@ -1,12 +1,100 @@
 package lolcfg
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
+
+// applyJournalName marks a backup directory whose apply has started but not
+// finished. A leftover journal is the only evidence that the three files may
+// hold a mix of old and new settings.
+const applyJournalName = ".applying.json"
+
+type applyJournal struct {
+	StartedAt string         `json:"startedAt"`
+	Files     []journalEntry `json:"files"`
+}
+
+type journalEntry struct {
+	Name string `json:"name"`
+	Perm uint32 `json:"perm"`
+}
+
+// PendingApply describes a backup directory left behind by an interrupted apply.
+type PendingApply struct {
+	BackupDir string
+	StartedAt string
+	Files     []string
+}
+
+// DetectInterruptedApply returns nil when the directory has no unfinished apply.
+func DetectInterruptedApply(backupDir string) (*PendingApply, error) {
+	data, err := os.ReadFile(filepath.Join(backupDir, applyJournalName))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var j applyJournal
+	if err := json.Unmarshal(data, &j); err != nil {
+		return nil, fmt.Errorf("读取写入记录失败: %w", err)
+	}
+	pending := &PendingApply{BackupDir: backupDir, StartedAt: j.StartedAt}
+	for _, f := range j.Files {
+		pending.Files = append(pending.Files, f.Name)
+	}
+	return pending, nil
+}
+
+// RestoreBackup puts the journaled files back from the backup directory. Files
+// the interrupted apply never reached have no backup and are left untouched.
+func RestoreBackup(backupDir, configDir string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(backupDir, applyJournalName))
+	if err != nil {
+		return nil, fmt.Errorf("没有未完成的写入记录: %w", err)
+	}
+	var j applyJournal
+	if err := json.Unmarshal(data, &j); err != nil {
+		return nil, fmt.Errorf("读取写入记录失败: %w", err)
+	}
+	var written []string
+	for _, f := range j.Files {
+		// The journal is written by us, but a name outside the three known files
+		// would still let a tampered file redirect a write anywhere.
+		if f.Name != FileGameCFG && f.Name != FileInputINI && f.Name != FilePersisted {
+			return written, fmt.Errorf("写入记录包含未知文件: %s", f.Name)
+		}
+		orig, err := os.ReadFile(filepath.Join(backupDir, f.Name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return written, err
+		}
+		path := filepath.Join(configDir, f.Name)
+		perm := os.FileMode(f.Perm)
+		if err := os.Chmod(path, perm|0o200); err != nil && !os.IsNotExist(err) {
+			return written, fmt.Errorf("解锁 %s: %w", f.Name, err)
+		}
+		if err := writeFileAtomic(path, orig, perm|0o200); err != nil {
+			return written, fmt.Errorf("还原 %s: %w", f.Name, err)
+		}
+		if err := os.Chmod(path, perm); err != nil {
+			return written, fmt.Errorf("还原 %s 权限: %w", f.Name, err)
+		}
+		written = append(written, f.Name)
+	}
+	if err := os.Remove(filepath.Join(backupDir, applyJournalName)); err != nil && !os.IsNotExist(err) {
+		return written, err
+	}
+	return written, nil
+}
 
 type ApplyOptions struct {
 	// BackupDir receives the untouched originals before any write. Required.
@@ -140,30 +228,52 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 			return nil, fmt.Errorf("backup %s already exists in %s", pw.name, opts.BackupDir)
 		}
 	}
+	journal := applyJournal{StartedAt: time.Now().UTC().Format(time.RFC3339)}
+	for _, pw := range pending {
+		journal.Files = append(journal.Files, journalEntry{Name: pw.name, Perm: uint32(pw.perm)})
+	}
+	journalPath := filepath.Join(opts.BackupDir, applyJournalName)
+	journalData, err := json.MarshalIndent(journal, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	// The marker goes down before the first write: whatever happens next, the
+	// directory can be recognised as an apply that may not have finished.
+	if err := os.WriteFile(journalPath, journalData, 0o644); err != nil {
+		return nil, fmt.Errorf("写入恢复标记失败: %w", err)
+	}
 	var done []pendingWrite
+	fail := func(err error) (*ApplyResult, error) {
+		failures := rollback(done, configDir)
+		if len(failures) == 0 {
+			_ = os.Remove(journalPath)
+		}
+		return nil, withRollback(err, failures)
+	}
 	for _, pw := range pending {
 		path := filepath.Join(configDir, pw.name)
 		backup := filepath.Join(opts.BackupDir, pw.name)
 		if err := os.WriteFile(backup, pw.orig, 0o644); err != nil {
-			return nil, withRollback(fmt.Errorf("backup %s: %w", pw.name, err), rollback(done, configDir))
+			return fail(fmt.Errorf("backup %s: %w", pw.name, err))
 		}
 		result.Backups = append(result.Backups, backup)
 
 		if pw.readonly {
 			if err := os.Chmod(path, pw.perm|0o200); err != nil {
-				return nil, withRollback(fmt.Errorf("unlock %s: %w", pw.name, err), rollback(done, configDir))
+				return fail(fmt.Errorf("unlock %s: %w", pw.name, err))
 			}
 		}
 		if err := writeFileAtomic(path, pw.data, pw.perm|0o200); err != nil {
 			_ = os.Chmod(path, pw.perm)
-			return nil, withRollback(fmt.Errorf("write %s: %w", pw.name, err), rollback(done, configDir))
-		}
-		if err := os.Chmod(path, pw.perm); err != nil {
-			return nil, withRollback(fmt.Errorf("restore mode on %s: %w", pw.name, err), rollback(append(done, pw), configDir))
+			return fail(fmt.Errorf("write %s: %w", pw.name, err))
 		}
 		done = append(done, pw)
+		if err := os.Chmod(path, pw.perm); err != nil {
+			return fail(fmt.Errorf("restore mode on %s: %w", pw.name, err))
+		}
 		result.Written = append(result.Written, pw.name)
 	}
+	_ = os.Remove(journalPath)
 	return result, nil
 }
 

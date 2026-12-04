@@ -19,6 +19,9 @@
     dupBtn: $("dupBtn"),
     includeHardware: $("includeHardware"),
     restoreBtn: $("restoreBtn"),
+    recoveryNotice: $("recoveryNotice"),
+    recoveryText: $("recoveryText"),
+    recoveryBtn: $("recoveryBtn"),
     versionNote: $("versionNote"),
     lockText: $("lockText"),
     lockBtn: $("lockBtn"),
@@ -134,6 +137,8 @@
       demoInstall.locked = locked;
       return demoInstall;
     },
+    PendingRecovery: async () => ({ found: false, backupDir: "", startedAt: "", files: [] }),
+    RecoverBackup: async () => ({ written: [], clientRunning: false }),
     Version: async () => "0.1.0",
     OpenDataFolder: async () => {},
     ExportSnapshot: async () => "C:\\Users\\abc\\Desktop\\LoadoutVault-分享快照.lvs",
@@ -164,6 +169,8 @@
   let currentPlan = null;
   let planSeq = 0;
   let restoreTarget = null;
+  let recovery = null;
+  let recoveryTarget = null;
   let install = null;
   let currentAccount = "";
   let clientRunning = false;
@@ -683,6 +690,56 @@
     }
   }
 
+  async function refreshRecovery() {
+    let info = null;
+    try {
+      info = await api.PendingRecovery();
+    } catch {
+      info = null;
+    }
+    recovery = info && info.found ? info : null;
+    if (!recovery) {
+      els.recoveryNotice.hidden = true;
+      return;
+    }
+    const count = (recovery.files || []).length;
+    els.recoveryText.textContent = `上次向本机的写入没有完成（涉及 ${count} 个文件），当前可能是新旧混合的设置。`;
+    els.recoveryNotice.hidden = false;
+  }
+
+  function openRecoveryModal() {
+    if (!recovery || busy) return;
+    recoveryTarget = recovery;
+    els.modalTitle.textContent = "还原应用前的设置？";
+    els.modalBody.textContent = `将把上次写入中断的 ${(recovery.files || []).length} 个文件恢复为应用之前的内容。`;
+    els.modalNote.textContent = "只会改写备份里存在的文件，其余文件不动。";
+    els.modalNote.classList.remove("is-error");
+    els.confirmBtn.textContent = "还原";
+    els.modal.hidden = false;
+    els.cancelBtn.focus();
+  }
+
+  async function confirmRecovery() {
+    if (!recoveryTarget || busy) return;
+    setBusy(true);
+    try {
+      const result = await api.RecoverBackup(recoveryTarget.backupDir);
+      els.modal.hidden = true;
+      els.recoveryNotice.hidden = true;
+      recovery = null;
+      recoveryTarget = null;
+      setLastAction(`已还原 ${result.written.length} 个文件`);
+      if (result.clientRunning) setPlanStatus("设置已还原，重启客户端后生效。", false);
+      await refreshRecovery();
+      await refreshSnapshots(selectedPath);
+    } catch (err) {
+      els.modalNote.textContent = message(err);
+      els.modalNote.classList.add("is-error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openRestoreModal() {
     if (!currentPlan || !currentPlan.hasWrites || busy) return;
     const plan = currentPlan;
@@ -722,11 +779,17 @@
   function closeModal() {
     if (busy) return;
     els.modal.hidden = true;
+    const fromRecovery = !!recoveryTarget;
     restoreTarget = null;
-    els.restoreBtn.focus();
+    recoveryTarget = null;
+    (fromRecovery ? els.recoveryBtn : els.restoreBtn).focus();
   }
 
   async function confirmRestore() {
+    if (recoveryTarget) {
+      await confirmRecovery();
+      return;
+    }
     if (!restoreTarget || busy) return;
     if (restoreTarget.snapshot.path !== selectedPath) {
       els.modalNote.textContent = "当前快照已切换，请重新打开确认框。";
@@ -816,6 +879,7 @@
     els.dupBtn.addEventListener("click", () => openNameModal("duplicate"));
     els.rescanBtn.addEventListener("click", refreshInstall);
     els.restoreBtn.addEventListener("click", openRestoreModal);
+    els.recoveryBtn.addEventListener("click", openRecoveryModal);
     els.includeHardware.addEventListener("change", () => loadPlan());
     els.cancelBtn.addEventListener("click", closeModal);
     els.confirmBtn.addEventListener("click", confirmRestore);
@@ -901,6 +965,7 @@
     await detectInstall();
     await refreshAccount();
     await refreshClientState();
+    await refreshRecovery();
     await refreshSnapshots();
   }
 
