@@ -23,6 +23,11 @@
 - 线上地址 https://loadout-vault.pages.dev（Cloudflare Pages + Workers KV）。
 - 部署方式见 `docs/站点部署.md`（Cloudflare Pages + Workers KV，免费额度可用，无需绑定银行卡）。
 
+### 自动更新提示（0.1.0 发布后追加）
+
+- 启动时查询 GitHub 最新 Release，比当前版本新就在状态栏显示「vX.Y.Z 可用」，点击打开发布页。
+- 只做检查和跳转，不静默下载安装；离线或接口限流时静默跳过，不打扰。
+
 ### 中断写入的恢复（0.1.0 发布后追加）
 
 - 每次应用设置前在备份目录写 `.applying.json` 标记，全部写入成功（或失败后完整回滚）才删除。

@@ -47,6 +47,9 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
 - **解压必须边读边限流**：小体积 deflate 可展开到 GB 级，先完整解压再检查大小会把 Worker 内存打爆；`inflateRaw` 读到 32MB 就中止。
 - **公开上传当前没有防刷/审核（2026-12-04 用户明确接受）**：不要默认它已有 Turnstile 或限流；要加时按 `docs/站点部署.md` 的说明接入。名称只做账号信息剥离，不审核内容。
+- **自动更新只做"检查 + 打开发布页"，不做静默下载安装**：`internal/update` 调 GitHub `releases/latest`，比较 `x.y.z`；请求失败（离线、限流）一律返回空结果，不能弹错误。未认证 API 每小时 60 次，每台机器启动查一次够用。
+- **打开发布页的 URL 必须校验前缀**（`https://github.com/1yang2471/loadout-vault/releases/`）：URL 来自前端，不校验等于给了一个任意链接打开器。
+- **国内直连 `github.com` 会被重置（2026-12-04 实测 ERR_CONNECTION_RESET），而 `api.github.com` 可能正常**：更新检查能成功、点开链接打不开，是网络环境问题，不要改代码去"修"它。
 - **KV metadata 上限 1KB、单值 25MB**：上传时把画廊需要的字段（名称/区服/分辨率/摘要）放进 KV 的 `metadata`，列表直接读 metadata，不解压文件；因为 sanitize 后的归档按 store 方式写入（不压缩），上传限制取 24MB。
 - **存储选 KV 不选 R2**：R2 免费额度更大，但开通必须给账户绑定银行卡；KV 免费且不需要付款方式，代价是每天 1000 次写入、单值 25MB。2026-12-04 用户无卡，据此选型。
 - **KV 的 API 与 R2 不同**：`list()` 返回 `keys` + `list_complete`（不是 `objects`/`truncated`），`get(key, "arrayBuffer")` 取二进制，`put(key, bytes, { metadata })`（不是 `customMetadata`）。

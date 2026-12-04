@@ -16,6 +16,7 @@ import (
 
 	"loadout-vault/internal/lolcfg"
 	"loadout-vault/internal/riotclient"
+	"loadout-vault/internal/update"
 	"loadout-vault/internal/winproc"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -110,6 +111,32 @@ func (a *App) appDataDir() string {
 }
 
 func (a *App) Version() string { return appVersion }
+
+type UpdateInfo struct {
+	Available bool   `json:"available"`
+	Version   string `json:"version"`
+	URL       string `json:"url"`
+}
+
+// CheckUpdate asks GitHub for a newer release. An offline or rate-limited
+// machine quietly gets an empty result: a failed check is not an error the
+// player can act on.
+func (a *App) CheckUpdate() UpdateInfo {
+	release, err := update.Check(appVersion, nil)
+	if err != nil || release == nil {
+		return UpdateInfo{}
+	}
+	return UpdateInfo{Available: true, Version: release.Version, URL: release.URL}
+}
+
+func (a *App) OpenUpdatePage(url string) error {
+	// The URL comes from the frontend, so only a project release page may open.
+	if !strings.HasPrefix(url, "https://github.com/1yang2471/loadout-vault/releases/") {
+		return fmt.Errorf("不是项目的发布页")
+	}
+	runtime.BrowserOpenURL(a.ctx, url)
+	return nil
+}
 
 func (a *App) OpenDataFolder() error {
 	dir := a.appDataDir()

@@ -37,6 +37,7 @@
     installError: $("installError"),
     usePathBtn: $("usePathBtn"),
     lastAction: $("lastAction"),
+    updateBtn: $("updateBtn"),
     openDataBtn: $("openDataBtn"),
     appVersion: $("appVersion"),
     modal: $("modal"),
@@ -139,6 +140,8 @@
     },
     PendingRecovery: async () => ({ found: false, backupDir: "", startedAt: "", files: [] }),
     RecoverBackup: async () => ({ written: [], clientRunning: false }),
+    CheckUpdate: async () => ({ available: false, version: "", url: "" }),
+    OpenUpdatePage: async () => {},
     Version: async () => "0.1.0",
     OpenDataFolder: async () => {},
     ExportSnapshot: async () => "C:\\Users\\abc\\Desktop\\LoadoutVault-分享快照.lvs",
@@ -176,6 +179,7 @@
   let clientRunning = false;
   let clientStateUnknown = false;
   let busy = false;
+  let updateURL = "";
   let nameMode = null;
   let nameTarget = null;
   let nameTrigger = null;
@@ -880,6 +884,9 @@
     els.rescanBtn.addEventListener("click", refreshInstall);
     els.restoreBtn.addEventListener("click", openRestoreModal);
     els.recoveryBtn.addEventListener("click", openRecoveryModal);
+    els.updateBtn.addEventListener("click", () => {
+      if (updateURL) api.OpenUpdatePage(updateURL).catch(() => {});
+    });
     els.includeHardware.addEventListener("change", () => loadPlan());
     els.cancelBtn.addEventListener("click", closeModal);
     els.confirmBtn.addEventListener("click", confirmRestore);
@@ -950,6 +957,20 @@
     });
   }
 
+  async function checkUpdate() {
+    let info = null;
+    try {
+      info = await api.CheckUpdate();
+    } catch {
+      return;
+    }
+    if (!info || !info.available) return;
+    updateURL = info.url;
+    els.updateBtn.textContent = `v${info.version} 可用`;
+    els.updateBtn.title = "有新版本，点此打开发布页";
+    els.updateBtn.hidden = false;
+  }
+
   async function init() {
     if (!api) {
       $("runtimeError").hidden = false;
@@ -967,6 +988,7 @@
     await refreshClientState();
     await refreshRecovery();
     await refreshSnapshots();
+    checkUpdate();
   }
 
   init();

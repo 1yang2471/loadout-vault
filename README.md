@@ -40,7 +40,10 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
 - **Preview** a key-level diff before restoring: what will be written, what is skipped,
   and which hardware-bound settings (resolution, window mode, vsync, frame cap) stay
   with the target machine.
-- **Restore safely**: automatic backup and atomic write.
+- **Restore safely**: automatic backup and atomic write, plus a recovery prompt if a
+  previous write was interrupted.
+- **Update notice**: checks GitHub Releases at startup and shows a quiet link in the
+  status bar when a newer build exists (no silent download or install).
 - **Account detection**: reads the logged-in Riot account from the local Riot Client
   API (read-only) and uses it as the default snapshot name.
 - **Optional lock**: make `PersistedSettings.json` read-only only if you want every
