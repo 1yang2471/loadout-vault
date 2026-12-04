@@ -215,6 +215,64 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	}
 }
 
+func TestListInstallsWhenTwoClientsArePresent(t *testing.T) {
+	t.Setenv("AppData", t.TempDir())
+	writeConfigDir := func(root string, layout ...string) string {
+		t.Helper()
+		cfg := filepath.Join(append([]string{root}, layout...)...)
+		if err := os.MkdirAll(cfg, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, data := range map[string]string{
+			"game.cfg":               appGameCFG,
+			"input.ini":              "[GameEvents]\nevtSysMenu=[Esc]\n",
+			"PersistedSettings.json": appPersisted,
+		} {
+			if err := os.WriteFile(filepath.Join(cfg, name), []byte(data), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return cfg
+	}
+	cnRoot, riotRoot := t.TempDir(), t.TempDir()
+	cnCfg := writeConfigDir(cnRoot, "Game", "Config")
+	riotCfg := writeConfigDir(riotRoot, "Config")
+
+	app := NewApp()
+	app.installProvider = func() ([]lolcfg.Install, error) {
+		return []lolcfg.Install{
+			{Root: cnRoot, ConfigDir: cnCfg, Region: "TENCENT"},
+			{Root: riotRoot, ConfigDir: riotCfg, Region: "RIOT"},
+		}, nil
+	}
+
+	list, err := app.ListInstalls()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ListInstalls = %+v, %v; want 2", list, err)
+	}
+	if list[0].RegionName != "国服" || list[1].RegionName != "国际服" {
+		t.Fatalf("region names = %q, %q", list[0].RegionName, list[1].RegionName)
+	}
+	if list[1].Root != riotRoot || list[1].ConfigDir != riotCfg {
+		t.Fatalf("second option = %+v", list[1])
+	}
+
+	// DetectInstall refuses to pick one silently; the picker is the way in.
+	if _, err := app.DetectInstall(); err == nil {
+		t.Fatal("DetectInstall picked one install silently")
+	}
+	chosen, err := app.UseInstall(riotCfg)
+	if err != nil {
+		t.Fatalf("UseInstall(%s): %v", riotCfg, err)
+	}
+	if chosen.Region != "RIOT" || chosen.Root != riotRoot {
+		t.Fatalf("chosen = %+v", chosen)
+	}
+	if again, err := app.DetectInstall(); err != nil || again.ConfigDir != riotCfg {
+		t.Fatalf("after choosing, DetectInstall = %+v, %v", again, err)
+	}
+}
+
 func TestUseInstallKeepsStateWhenValidationFails(t *testing.T) {
 	app, cfg := newTestInstall(t)
 	// A directory named game.cfg passes os.Stat but is not a settings file.

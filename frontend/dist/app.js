@@ -33,6 +33,9 @@
     sumSkipped: $("sumSkipped"),
     diff: $("diff"),
     installPrompt: $("installPrompt"),
+    installTitle: $("installTitle"),
+    installHint: $("installHint"),
+    installChoices: $("installChoices"),
     installPath: $("installPath"),
     installError: $("installError"),
     usePathBtn: $("usePathBtn"),
@@ -145,6 +148,7 @@
     },
     PendingRecovery: async () => ({ found: false, backupDir: "", startedAt: "", files: [] }),
     RecoverBackup: async () => ({ written: [], clientRunning: false }),
+    ListInstalls: async () => [],
     CheckUpdate: async () => ({ available: false, version: "", url: "" }),
     OpenUpdatePage: async () => {},
     Version: async () => "0.1.0",
@@ -530,8 +534,62 @@
       setInstall(null);
       els.installError.textContent = message(err);
       showInstallPrompt();
+      await renderInstallChoices();
     }
     updateControls();
+  }
+
+  // When both the CN and the global client are installed, detection refuses to
+  // pick one; offer them instead of asking for a path.
+  async function renderInstallChoices() {
+    els.installChoices.textContent = "";
+    let options = [];
+    try {
+      options = await api.ListInstalls();
+    } catch {
+      options = [];
+    }
+    if (!options || !options.length) {
+      els.installChoices.hidden = true;
+      return;
+    }
+    els.installTitle.textContent = "检测到多个客户端";
+    els.installHint.textContent = "选择这次要操作的客户端；之后可以在「重新检测」里切换。";
+    els.installChoices.hidden = false;
+    els.installError.textContent = "";
+    for (const option of options) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn install-choice";
+      const title = document.createElement("span");
+      title.className = "install-choice-title";
+      title.textContent = `${option.regionName} · ${shortVersion(option.cfgVersion)}`;
+      const path = document.createElement("span");
+      path.className = "install-choice-path";
+      path.textContent = option.configDir;
+      button.append(title, path);
+      button.addEventListener("click", () => chooseInstall(option));
+      els.installChoices.append(button);
+    }
+  }
+
+  async function chooseInstall(option) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      install = await api.UseInstall(option.configDir);
+      setInstall(install);
+      els.installPrompt.hidden = true;
+      els.installError.textContent = "";
+      setLastAction(`已选择${option.regionName}客户端`);
+      await refreshAccount();
+      await refreshClientState();
+      await refreshSnapshots();
+    } catch (err) {
+      els.installError.textContent = message(err);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function refreshAccount() {

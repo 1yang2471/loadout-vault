@@ -88,6 +88,17 @@ func RegionOf(configDir string) string {
 	return "RIOT"
 }
 
+// RegionName is the label shown to players for a client family.
+func RegionName(region string) string {
+	switch strings.ToUpper(strings.TrimSpace(region)) {
+	case "TENCENT":
+		return "国服"
+	case "RIOT":
+		return "国际服"
+	}
+	return region
+}
+
 // ResolveConfigDir accepts either a config directory or an install root of any
 // known layout and returns the directory that holds game.cfg.
 func ResolveConfigDir(path string) (string, bool) {

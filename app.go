@@ -27,6 +27,7 @@ type App struct {
 	ctx             context.Context
 	installOverride string
 	accountProvider func(installRoot string) (riotclient.Account, error)
+	installProvider func() ([]lolcfg.Install, error)
 	ensureClosed    func() error
 	writing         atomic.Bool
 }
@@ -102,6 +103,7 @@ type RestoreInfo struct {
 func NewApp() *App {
 	return &App{
 		accountProvider: riotclient.CurrentAccount,
+		installProvider: func() ([]lolcfg.Install, error) { return lolcfg.DetectInstalls() },
 		ensureClosed:    winproc.CheckClosed,
 	}
 }
@@ -663,7 +665,7 @@ func (a *App) installInfo() (InstallInfo, error) {
 	if a.installOverride != "" {
 		return infoForConfigDir(a.installOverride)
 	}
-	installs, err := lolcfg.DetectInstalls()
+	installs, err := a.detectInstalls()
 	if err != nil {
 		return InstallInfo{}, err
 	}
@@ -675,6 +677,47 @@ func (a *App) installInfo() (InstallInfo, error) {
 	default:
 		return InstallInfo{}, fmt.Errorf("检测到 %d 个客户端安装，请手动指定一个", len(installs))
 	}
+}
+
+func (a *App) detectInstalls() ([]lolcfg.Install, error) {
+	if a.installProvider != nil {
+		return a.installProvider()
+	}
+	return lolcfg.DetectInstalls()
+}
+
+// InstallOption is one detected client install, for the picker shown when more
+// than one is present.
+type InstallOption struct {
+	Root       string `json:"root"`
+	ConfigDir  string `json:"configDir"`
+	Region     string `json:"region"`
+	RegionName string `json:"regionName"`
+	CfgVersion string `json:"cfgVersion"`
+	Locked     bool   `json:"locked"`
+}
+
+func (a *App) ListInstalls() ([]InstallOption, error) {
+	installs, err := a.detectInstalls()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]InstallOption, 0, len(installs))
+	for _, inst := range installs {
+		info, err := infoForConfigDir(inst.ConfigDir)
+		if err != nil {
+			continue
+		}
+		out = append(out, InstallOption{
+			Root:       info.Root,
+			ConfigDir:  info.ConfigDir,
+			Region:     info.Region,
+			RegionName: lolcfg.RegionName(info.Region),
+			CfgVersion: info.CfgVersion,
+			Locked:     info.Locked,
+		})
+	}
+	return out, nil
 }
 
 func (a *App) resolveInstall(root string) (InstallInfo, error) {

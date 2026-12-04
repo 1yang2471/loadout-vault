@@ -113,8 +113,9 @@
         </div>
 
         <div id="installPrompt" class="install-prompt" hidden>
-          <h2>未找到英雄联盟客户端</h2>
-          <p>选择英雄联盟安装目录（国服是包含 <span class="mono">Game/Config</span> 的那一层，国际服是包含 <span class="mono">Config</span> 的那一层）。</p>
+          <h2 id="installTitle">未找到英雄联盟客户端</h2>
+          <p id="installHint">选择英雄联盟安装目录（国服是包含 <span class="mono">Game/Config</span> 的那一层，国际服是包含 <span class="mono">Config</span> 的那一层）。</p>
+          <div id="installChoices" class="install-choices" hidden></div>
           <label class="field-label" for="installPath">安装目录</label>
           <div class="path-row">
             <input id="installPath" type="text" aria-label="安装目录" placeholder="D:\WeGameApps\英雄联盟（含经典模式）" spellcheck="false" autocomplete="off">
