@@ -115,6 +115,13 @@
     return img;
   }
 
+  function roleSeal(role, small) {
+    const seal = el("span", "role-seal" + (small ? " role-seal-sm" : ""));
+    const icon = roleIconNode(role);
+    if (icon) seal.append(icon);
+    return seal;
+  }
+
   function roleTag(role) {
     const tag = el("span", "tag tag-role");
     const icon = roleIconNode(role);
@@ -220,9 +227,12 @@
     button.type = "button";
     if (profile.id) button.dataset.id = profile.id;
     const summary = profile.summary || {};
-    const title = el("span", "card-title", displayTitle(profile));
+    const head = el("span", "card-head");
+    const headText = el("span", "card-head-text");
+    headText.append(el("span", "card-title", displayTitle(profile)));
+    head.append(roleSeal(profile.role, true), headText);
     const tags = el("span", "tags");
-    tags.append(platformTag(profile), roleTag(profile.role));
+    tags.append(platformTag(profile), el("span", "tag", roleLabel(profile.role)));
     const community = profile.source === "community";
     tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? t("card.community") : t("card.sample")));
     const metaParts = [
@@ -242,7 +252,7 @@
       cell.append(el("span", "stat-value", String(value)), el("span", "stat-label", label));
       stats.append(cell);
     }
-    button.append(title, tags, meta, stats);
+    button.append(head, tags, meta, stats);
     button.addEventListener("click", () => onOpen(profile));
     return button;
   }
@@ -275,9 +285,14 @@
     }
     heroPainted = true;
     const summary = profile.summary || {};
-    card.append(el("h2", "card-title", displayTitle(profile)));
+    const head = el("div", "hero-head");
+    const headText = el("div", "hero-head-text");
+    headText.append(el("p", "hero-kicker", t("hero.kicker")));
+    headText.append(el("h2", "card-title", displayTitle(profile)));
+    head.append(roleSeal(profile.role), headText);
+    card.append(head);
     const tags = el("div", "tags");
-    tags.append(platformTag(profile), roleTag(profile.role));
+    tags.append(platformTag(profile), el("span", "tag", roleLabel(profile.role)));
     const community = profile.source === "community";
     tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? t("card.community") : t("card.sample")));
     card.append(tags);
@@ -377,7 +392,7 @@
     const match = String(profile.downloadUrl || "").match(/\/api\/download\/([a-z0-9-]+)/i);
     if (!match) return null;
     const response = await fetch(`api/settings/${match[1]}`, {
-      cache: "no-store",
+      cache: "default",
       signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
     });
     if (!response.ok) throw new Error("HTTP " + response.status);
@@ -435,6 +450,7 @@
     roleLabel,
     attackLabel,
     roleIconNode,
+    roleSeal,
     roleTag,
     canonicalRegion,
     regionLabel,

@@ -128,6 +128,13 @@ function groupINI(text) {
   return grouped;
 }
 
+// A real game.cfg/input.ini has roughly 200 keys each. The cap keeps a
+// malicious 1MB file from turning into hundreds of thousands of DOM nodes in
+// every visitor's browser; values are also clipped to a displayable length.
+const MAX_SETTINGS_SECTIONS = 80;
+const MAX_SETTINGS_KEYS = 1200;
+const MAX_SETTING_VALUE = 300;
+
 // Settings shown to the gallery for an uploaded snapshot. game.cfg and
 // input.ini are the files a player can inspect before downloading; the
 // PersistedSettings cache only mirrors them.
@@ -135,8 +142,21 @@ export function parseSettingsFiles(files) {
   const out = {};
   for (const name of ["game.cfg", "input.ini"]) {
     const data = files.get(name);
-    // Do not split a multi-megabyte INI into one array entry per line.
-    if (data && data.length <= MAX_CORE_FILE_BYTES) out[name] = groupINI(new TextDecoder().decode(data));
+    if (!data || data.length > MAX_CORE_FILE_BYTES) continue;
+    const grouped = Object.create(null);
+    let sections = 0;
+    let keys = 0;
+    for (const entry of parseINI(new TextDecoder().decode(data))) {
+      if (keys >= MAX_SETTINGS_KEYS) break;
+      if (!grouped[entry.section]) {
+        if (sections >= MAX_SETTINGS_SECTIONS) continue;
+        grouped[entry.section] = Object.create(null);
+        sections += 1;
+      }
+      grouped[entry.section][entry.key] = entry.value.slice(0, MAX_SETTING_VALUE);
+      keys += 1;
+    }
+    out[name] = grouped;
   }
   return out;
 }

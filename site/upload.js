@@ -15,6 +15,14 @@
   let bound = false;
 
   function paintStatus() {
+    // The page-level status line sits behind the modal while an upload runs;
+    // mirror the "uploading" state inside the dialog so it is visible.
+    const progress = $("uploadProgress");
+    if (progress) {
+      const uploading = !!status && status.key === "upload.uploading";
+      progress.hidden = !uploading;
+      progress.textContent = uploading ? t(status.key, status.vars) : "";
+    }
     const node = $("uploadStatus");
     if (!node) return;
     if (!status) {
@@ -125,24 +133,41 @@
     $("uploadError").textContent = "";
     setBusy(true);
     setStatus("upload.uploading", { name: file.name }, false);
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
     try {
       const form = new FormData();
       form.append("file", file);
       if (role) form.append("role", role);
-      const response = await fetch("api/upload", { method: "POST", body: form });
+      const response = await fetch("api/upload", {
+        method: "POST",
+        body: form,
+        signal: controller ? controller.signal : undefined,
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       const title = (data.profile && data.profile.title) || t("detail.unknown");
       setBusy(false);
       close();
-      // The server trims metadata (and may drop optional fields), so re-read
-      // the list instead of keeping the optimistic profile in memory.
-      if (handlers.onUploaded) await handlers.onUploaded();
+      // Report success before the list refresh: the bytes are already stored,
+      // and a slow or failed refresh must not turn into "upload failed".
       setStatus("upload.success", { title }, false);
+      if (handlers.onUploaded) {
+        try {
+          await handlers.onUploaded(data);
+        } catch {
+          // The success status stays; the next open retries the list.
+        }
+      }
     } catch (err) {
+      if (err && err.name === "AbortError") {
+        fail("upload.timeout");
+        return;
+      }
       const text = err && err.message ? err.message : String(err);
       fail("upload.failed", { error: localizeUploadError(text) });
     } finally {
+      if (timer) clearTimeout(timer);
       setBusy(false);
     }
   }

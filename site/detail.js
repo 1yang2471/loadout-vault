@@ -124,7 +124,13 @@
     $("detail").hidden = true;
     activeProfile = null;
     if (handlers.onClose) handlers.onClose();
-    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+    // The opener card can be gone after a language switch rebuilt the grid.
+    // Fall back to the first card, then to search, so focus never lands on body.
+    let target = lastFocus && lastFocus.isConnected && typeof lastFocus.focus === "function"
+      ? lastFocus
+      : document.querySelector(".card");
+    if (!target) target = document.getElementById("search");
+    if (target && typeof target.focus === "function") target.focus();
     lastFocus = null;
   }
 

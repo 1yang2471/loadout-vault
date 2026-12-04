@@ -153,7 +153,7 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	account := riotclient.Account{ID: "4131172136", Name: "叶的事业#33827"}
+	account := riotclient.Account{ID: "4131172136", Name: "叶的事业#33827", Platform: "HN1"}
 	app := NewApp()
 	app.accountProvider = func(string) (riotclient.Account, error) { return account, nil }
 	if _, err := app.UseInstall(root); err != nil {
@@ -165,7 +165,7 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	}
 
 	// Switch to another account with its own value, then apply A's snapshot.
-	account = riotclient.Account{ID: "9001", Name: "战争学院#12345"}
+	account = riotclient.Account{ID: "9001", Name: "战争学院#12345", Platform: "HN1"}
 	other := bytes.Replace([]byte(appGameCFG), []byte("GameMouseSpeed=11"), []byte("GameMouseSpeed=9"), 1)
 	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), other, 0o644); err != nil {
 		t.Fatal(err)
@@ -183,6 +183,9 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	}
 	if backup.Manifest.AccountName != "战争学院#12345" {
 		t.Fatalf("auto backup account = %q", backup.Manifest.AccountName)
+	}
+	if backup.Manifest.Platform != "HN1" {
+		t.Fatalf("auto backup platform = %q; want HN1", backup.Manifest.Platform)
 	}
 	ini, err := lolcfg.ParseINI(backup.Files[lolcfg.FileGameCFG])
 	if err != nil {

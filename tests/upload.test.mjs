@@ -104,6 +104,23 @@ test("upload rejects an oversized Content-Length before parsing the form", async
   assert.equal(parsed, false);
 });
 
+test("a cross-site form post is rejected before the body is parsed", async () => {
+  let parsed = false;
+  const response = await onRequestPost({
+    env: { SNAPSHOTS: { put: async () => {} } },
+    request: {
+      headers: new Headers({ "Sec-Fetch-Site": "cross-site" }),
+      formData: async () => {
+        parsed = true;
+        throw new Error("formData must not run");
+      },
+    },
+  });
+  assert.equal(response.status, 403);
+  assert.equal(parsed, false);
+  assert.match((await response.json()).error, /跨站/);
+});
+
 test("an overlong upload role is dropped and the file role wins", async () => {
   const stored = [];
   const response = await onRequestPost({

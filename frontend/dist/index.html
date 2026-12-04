@@ -10,6 +10,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>LoadoutVault</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="theme.css">
 </head>
 <body>
   <div id="runtimeError" class="runtime-error" hidden>
@@ -27,8 +28,9 @@
     <header class="topbar">
       <div class="brand">
         <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-          <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="var(--accent)"/>
-          <path d="M9.5 16.5l4.3 4.3 8.7-9.2" fill="none" stroke="var(--on-accent)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M16 2.6l10.5 6v9.6c0 5.7-4.4 9.7-10.5 11.4C9.9 27.9 5.5 23.9 5.5 18.2V8.6z" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M16 8.4l5.4 3.1v6.2l-5.4 3.1-5.4-3.1v-6.2z" fill="none" stroke="currentColor" stroke-width="1" stroke-opacity=".7"/>
+          <path d="M16 12.2l2.2 1.3v2.6L16 17.4l-2.2-1.3v-2.6z" fill="currentColor"/>
         </svg>
         <span>LoadoutVault</span>
       </div>
@@ -146,7 +148,7 @@
         <button id="updateBtn" class="link-btn" type="button" hidden></button>
         <button id="openDataBtn" class="link-btn" type="button" data-i18n="footer.dataDir">数据目录</button>
         <span id="appVersion" class="version"></span>
-        <span id="lastAction" class="last-action"></span>
+        <span id="lastAction" class="last-action" role="status" aria-live="polite"></span>
       </span>
     </footer>
   </div>

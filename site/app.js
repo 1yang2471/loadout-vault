@@ -40,6 +40,7 @@
   };
   const NO_OP = {
     bind() {},
+    open() {},
     close() {},
     isOpen: () => false,
     refresh() {},
@@ -270,7 +271,7 @@
   // upload modal (and is re-read after every successful upload).
   // The API may answer with every snapshot at once or page through KV with
   // nextCursor; both shapes end up in one newest-first array here.
-  const MAX_PAGES = 20;
+  const MAX_PAGES = 10;
   function loadUploads() {
     if (uploadsPromise) return uploadsPromise;
     uploadsPromise = (async () => {
@@ -279,9 +280,12 @@
         const seen = new Set();
         let cursor = "";
         for (let page = 0; page < MAX_PAGES; page += 1) {
-          const params = new URLSearchParams({ limit: "200" });
+          const params = new URLSearchParams({ limit: "1000" });
           if (cursor) params.set("cursor", cursor);
           const response = await fetch(`api/snapshots?${params}`, { cache: "no-store", signal: fetchSignal() });
+          // A cursor can go stale while a visitor is paging; keep the pages
+          // already loaded instead of blanking the gallery.
+          if (response.status === 400 && cursor) break;
           if (!response.ok) throw new Error("HTTP " + response.status);
           const data = await response.json();
           items.push(...(data.snapshots || []));
@@ -294,9 +298,10 @@
         uploadsFailed = false;
         Upload.clearStatus("upload.unavailable");
       } catch {
-        uploadedProfiles = [];
+        // A transient list failure must not replace a gallery that is already
+        // on screen; keep it and let the next open/upload retry.
         uploadsFailed = true;
-        Upload.setStatus("upload.unavailable", null, true);
+        if (!uploadedProfiles.length) Upload.setStatus("upload.unavailable", null, true);
       } finally {
         uploadsPromise = null;
       }
@@ -440,8 +445,28 @@
         }
       },
       onClose: unlockScroll,
-      async onUploaded() {
+      async onUploaded(data) {
+        // KV is eventually consistent: the new key may not be in the next
+        // list yet. Insert the profile the upload response already contains,
+        // then refresh in the background to pick up server-side metadata.
+        let local = null;
+        if (data && data.profile && data.id) {
+          local = toProfile({
+            ...data.profile,
+            id: data.id,
+            downloadUrl: `/api/download/${data.id}`,
+          });
+          uploadedProfiles = [local, ...uploadedProfiles.filter((item) => item.id !== data.id)];
+          uploadsFailed = false;
+          refreshFilters();
+          render();
+        }
         await loadUploads();
+        // The refresh replaces the whole list; re-add the upload if KV has
+        // not caught up yet.
+        if (local && !uploadedProfiles.some((item) => item.id === local.id)) {
+          uploadedProfiles = [local, ...uploadedProfiles];
+        }
         refreshFilters();
         render();
       },
@@ -466,13 +491,20 @@
     bindUpload();
     Detail.bind({ onOpen: lockScroll, onClose: unlockScroll });
 
-    // Both requests run together; controls already work while they settle.
-    await Promise.allSettled([loadSamples(), loadUploads()]);
+    // Render the bundled samples as soon as they arrive. The uploaded list is
+    // a separate request that may page 10 times on a slow library; it must not
+    // hold the first screen hostage.
+    await loadSamples();
     dataPending = false;
     renderUpdated();
     refreshFilters();
-    if (samplesLoaded || uploadedProfiles.length) render();
-    else $("count").textContent = t("count.failed");
+    render();
+    if (!samplesLoaded && !uploadedProfiles.length) $("count").textContent = t("count.failed");
+    loadUploads().then(() => {
+      refreshFilters();
+      render();
+      if (!samplesLoaded && !uploadedProfiles.length) $("count").textContent = t("count.failed");
+    });
   }
 
   if (document.readyState === "loading") {

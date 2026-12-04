@@ -41,7 +41,8 @@ func (f *INIFile) Get(section, key string) (string, bool) {
 	}
 	line := strings.TrimRight(f.lines[i], "\r\n")
 	eq := strings.Index(line, "=")
-	return strings.TrimSpace(line[eq+1:]), true
+	value, _ := splitInlineComment(strings.TrimSpace(line[eq+1:]))
+	return strings.TrimSpace(value), true
 }
 
 // Set updates an existing section/key and reports whether it existed.
@@ -126,10 +127,11 @@ func (f *INIFile) Entries() []SettingEntry {
 		if eq < 0 {
 			continue
 		}
+		value, _ := splitInlineComment(strings.TrimSpace(line[eq+1:]))
 		out = append(out, SettingEntry{
 			Section: cur,
 			Key:     strings.TrimSpace(line[:eq]),
-			Value:   strings.TrimSpace(line[eq+1:]),
+			Value:   strings.TrimSpace(value),
 		})
 	}
 	return out

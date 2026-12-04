@@ -404,6 +404,7 @@
     parts.push(formatVersion(install.cfgVersion));
     if (currentAccount) parts.push(currentAccount);
     els.installText.textContent = parts.join(" · ");
+    els.installText.title = els.installText.textContent;
   }
 
   function setInstall(info) {
@@ -497,6 +498,7 @@
     els.confirmBtn.disabled = busy;
     els.cancelBtn.disabled = busy;
     els.rescanBtn.disabled = busy;
+    els.installPath.disabled = busy;
     els.usePathBtn.disabled = busy;
     els.browsePathBtn.disabled = busy;
     els.lockBtn.disabled = busy || !install;
@@ -605,6 +607,7 @@
       const label = snapshotName(snapshot);
       if (mark) name.append(mark, document.createTextNode(label));
       else name.textContent = label;
+      name.title = label;
 
       const feelBits = [];
       if (snapshot.role) feelBits.push(roleLabel(snapshot.role));
@@ -790,6 +793,10 @@
     if (reason === "target section is missing") return t("plan.reason.missingSection");
     if (reason === "schema version stays with the target") return t("plan.reason.schema");
     if (reason === "hardware-bound key") return t("plan.reason.hardware");
+    if (reason === "target file is missing") return t("plan.reason.missingTargetFile");
+    if (reason === "source file is missing") return t("plan.reason.missingSourceFile");
+    if (reason === "key missing") return t("plan.reason.missingKey");
+    if (reason === "target value type is incompatible") return t("plan.reason.incompatibleType");
     if (reason.startsWith("CfgVersion differs")) return t("plan.reason.version");
     return reason;
   }
@@ -845,8 +852,11 @@
 
     const key = document.createElement("span");
     key.className = "key";
-    key.textContent = `${change.section}.${change.key}`;
-    key.title = key.textContent;
+    const keyLabel = change.section && change.key
+      ? `${change.section}.${change.key}`
+      : change.section || change.key || t("plan.fileLevel");
+    key.textContent = keyLabel;
+    key.title = keyLabel;
 
     row.append(gutter, key);
     if (isWrite) {
@@ -954,6 +964,9 @@
       await refreshClientState();
       await refreshRecovery();
       await refreshSnapshots();
+      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-current="true"]');
+      if (selectedRow) selectedRow.focus();
+      else els.newSnapshotBtn.focus();
     } catch (err) {
       setInstallError(() => message(err));
     } finally {
@@ -1008,9 +1021,14 @@
 
   async function refreshSnapshots(preferredPath) {
     try {
-      snapshots = await api.ListSnapshots();
+      const list = await api.ListSnapshots();
+      snapshots = Array.isArray(list) ? list : [];
     } catch (err) {
-      snapshots = [];
+      // Keep the last good list on screen; a transient read failure must not
+      // turn into "还没有快照" and strand the user.
+      if (!Array.isArray(snapshots)) snapshots = [];
+      setLastAction(() => message(err));
+      if (install) setActionNotice(() => message(err), true);
     }
     const valid = snapshots.filter((snapshot) => !isInvalidSnapshot(snapshot));
     // Never auto-select a damaged snapshot when a readable one exists; it is
@@ -1046,12 +1064,15 @@
 
   async function refreshInstall() {
     setBusy(true);
-    await detectInstall(true);
-    await refreshAccount();
-    await refreshClientState();
-    await refreshRecovery();
-    await refreshSnapshots();
-    setBusy(false);
+    try {
+      await detectInstall(true);
+      await refreshAccount();
+      await refreshClientState();
+      await refreshRecovery();
+      await refreshSnapshots();
+    } finally {
+      setBusy(false);
+    }
   }
 
   function defaultName() {
@@ -1196,7 +1217,10 @@
       setLastAction(() => t("action.imported", { name: snapshot.name || t("sidebar.title") }));
       await refreshSnapshots(snapshot.path);
     } catch (err) {
-      setPlanStatus(() => message(err), true);
+      // Without an install the detail pane (and planStatus) is hidden behind
+      // the install prompt; the error has to land where the user can see it.
+      if (install) setPlanStatus(() => message(err), true);
+      else setInstallError(() => message(err));
     } finally {
       setBusy(false);
     }
@@ -1345,16 +1369,21 @@
   async function openRestoreModal() {
     if (!currentPlan || !currentPlan.hasWrites || busy) return;
     const plan = currentPlan;
-    await refreshClientState();
-    await refreshAccount();
-    if (plan.snapshot.path !== selectedPath) {
-      setActionNotice(() => t("modal.switched"), true);
-      return;
+    setBusy(true);
+    try {
+      await refreshClientState();
+      await refreshAccount();
+      if (plan.snapshot.path !== selectedPath) {
+        setActionNotice(() => t("modal.switched"), true);
+        return;
+      }
+      restoreTarget = plan;
+      renderRestoreModal(plan);
+      els.modal.hidden = false;
+      els.cancelBtn.focus();
+    } finally {
+      setBusy(false);
     }
-    restoreTarget = plan;
-    renderRestoreModal(plan);
-    els.modal.hidden = false;
-    els.cancelBtn.focus();
   }
 
   function closeModal() {
@@ -1410,14 +1439,18 @@
     setBusy(true);
     setActionNotice("");
     try {
-      const latest = withCounts(await api.Plan(restoreTarget.snapshot.path, els.includeHardware.checked));
+      const appliedPath = restoreTarget.snapshot.path;
+      const latest = withCounts(await api.Plan(appliedPath, els.includeHardware.checked));
       if (planSignature(latest) !== planSignature(restoreTarget)) {
+        // Adopt the fresh plan so the next confirm compares against what is
+        // now on screen instead of the stale plan that triggered this dialog.
+        restoreTarget = latest;
+        renderRestoreModal(latest);
         els.modalNote.textContent = t("modal.changed");
         els.modalNote.classList.add("is-error");
-        await loadPlan(restoreTarget.snapshot.path);
+        await loadPlan(appliedPath);
         return;
       }
-      const appliedPath = restoreTarget.snapshot.path;
       // When the client state is unknown, treat it as closed: the write is
       // guarded again on the Go side and fails closed if the client is up.
       const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning);
@@ -1426,8 +1459,16 @@
           + (result.backupDir ? ` ${result.backupDir}` : "");
         els.modalNote.classList.add("is-error");
         // A failed write may also have failed to roll back, leaving a journal
-        // and a half-written config. Surface the recovery banner immediately.
+        // and a half-written config. Surface the recovery banner immediately,
+        // then rebuild the plan so a retry never reuses the old values.
+        restoreTarget = null;
         await refreshRecovery();
+        try {
+          restoreTarget = withCounts(await api.Plan(appliedPath, els.includeHardware.checked));
+          renderRestoreModal(restoreTarget);
+        } catch {
+          // The dialog keeps the error; Cancel reopens a fresh plan.
+        }
         return;
       }
       els.modal.hidden = true;
@@ -1467,6 +1508,9 @@
         }, !!result.warning);
       }
       await refreshSnapshots(appliedPath);
+      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-current="true"]');
+      if (selectedRow) selectedRow.focus();
+      else els.restoreBtn.focus();
     } catch (err) {
       els.modalNote.textContent = message(err);
       els.modalNote.classList.add("is-error");
@@ -1477,6 +1521,7 @@
   }
 
   async function useInstallPath() {
+    if (busy) return;
     const path = els.installPath.value.trim();
     if (!path) {
       setInstallError(() => t("install.enterPath"));
@@ -1490,7 +1535,12 @@
       setInstallError("");
       setLastAction(() => t("action.installSelected", { region: regionLabel(install.region) }));
       await refreshAccount();
+      await refreshClientState();
+      await refreshRecovery();
       await refreshSnapshots();
+      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-current="true"]');
+      if (selectedRow) selectedRow.focus();
+      else els.newSnapshotBtn.focus();
     } catch (err) {
       setInstallError(() => message(err));
     } finally {

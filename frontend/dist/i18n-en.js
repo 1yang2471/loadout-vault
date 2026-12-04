@@ -172,7 +172,12 @@
           schema: "Version marker stays local",
           hardware: "Hardware-bound",
           version: "Different version",
+          missingTargetFile: "Target file is missing",
+          missingSourceFile: "Snapshot is missing this file",
+          missingKey: "Target config is missing this key",
+          incompatibleType: "Target value has an incompatible type",
         },
+        fileLevel: "File-level",
       },
       client: {
         unknownState: "Client state is unknown. It will be checked again before writing; close the client first.",

@@ -19,11 +19,6 @@ function json(body, status = 200, extraHeaders = {}) {
   });
 }
 
-async function sha256Hex(bytes) {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 function etagMatches(header, etag) {
   if (!header) return false;
   return header.split(",").some((tag) => {
@@ -52,9 +47,9 @@ export async function onRequestGet(context) {
   }
   if (!bytes) return json({ error: "快照不存在" }, 404);
 
-  // The archive for a given id never changes, so the content hash is a stable
-  // ETag. A good chunk of gallery traffic can then skip unzip + INI parsing.
-  const etag = `"${await sha256Hex(new Uint8Array(bytes))}"`;
+  // A stored archive never changes, so its key is a stable ETag. Hashing the
+  // whole value on every request only bought CPU burn; the id is immutable.
+  const etag = `"${id}"`;
   const cacheHeaders = { ETag: etag, "Cache-Control": "public, max-age=60" };
   if (etagMatches(context.request?.headers.get("If-None-Match"), etag)) {
     return new Response(null, {

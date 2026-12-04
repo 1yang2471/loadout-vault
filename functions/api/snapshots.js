@@ -75,6 +75,9 @@ export async function onRequestGet(context) {
     list = await store.list({ prefix: "snapshots/", limit, cursor });
   } catch (err) {
     console.error("snapshots: KV list 失败：", (err && err.message) || err);
+    // A stale/invalid cursor is the client's problem; answer 400 so it can
+    // drop the cursor and retry instead of treating the gallery as down.
+    if (cursor) return json({ error: "分页游标无效，请从第一页重新加载" }, 400);
     return json({ error: "列表暂时不可用，请稍后重试" }, 500);
   }
   if (!list || !Array.isArray(list.keys)) {

@@ -34,6 +34,11 @@ type App struct {
 	restoring       atomic.Bool
 	installMu       sync.RWMutex
 	logMu           sync.Mutex
+	// writeMu serializes operations that touch either the game config files
+	// or the snapshot library: a recovery must not roll back files while a
+	// restore is still writing them, and a snapshot must not be captured
+	// halfway through an apply.
+	writeMu sync.Mutex
 }
 
 type InstallInfo struct {
@@ -283,6 +288,8 @@ func (a *App) UseInstall(path string) (InstallInfo, error) {
 // locking both require the client to be closed so the game cannot rewrite the
 // file while the attribute changes.
 func (a *App) SetLocked(locked bool) (InstallInfo, error) {
+	a.writeMu.Lock()
+	defer a.writeMu.Unlock()
 	a.beginWrite()
 	defer a.endWrite()
 	inst, err := a.installInfo()
@@ -359,6 +366,8 @@ type SnapshotMeta struct {
 }
 
 func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (SnapshotInfo, error) {
+	a.writeMu.Lock()
+	defer a.writeMu.Unlock()
 	inst, err := a.resolveInstall(installRoot)
 	if err != nil {
 		return SnapshotInfo{}, err
@@ -664,6 +673,8 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 		return RestoreInfo{}, fmt.Errorf("另一个还原正在进行")
 	}
 	defer a.restoring.Store(false)
+	a.writeMu.Lock()
+	defer a.writeMu.Unlock()
 	a.beginWrite()
 	defer a.endWrite()
 	plan, snap, inst, err := a.buildPlan(snapshotPath, includeHardware)
@@ -809,6 +820,8 @@ func (a *App) PendingRecovery() (RecoveryInfo, error) {
 
 // RecoverBackup restores the files an interrupted apply had already written.
 func (a *App) RecoverBackup(backupDir string) (RecoveryResult, error) {
+	a.writeMu.Lock()
+	defer a.writeMu.Unlock()
 	a.beginWrite()
 	defer a.endWrite()
 	if err := a.ensureBackupPath(backupDir); err != nil {
@@ -896,6 +909,9 @@ func (a *App) autoBackupTarget(inst InstallInfo, applied *lolcfg.Snapshot) (stri
 	}
 	snap.Manifest.AccountID = account.ID
 	snap.Manifest.AccountName = account.Name
+	// Without the platform, the next apply's (ID, platform) match fails and
+	// every cross-account restore creates another redundant backup.
+	snap.Manifest.Platform = sanitizePlatform(account.Platform)
 	snap.Manifest.Name = cleanName(account.Name, "", time.Now())
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
 		return "", "", err

@@ -176,7 +176,12 @@
           schema: "版本标记保留本机",
           hardware: "硬件绑定",
           version: "版本不同",
+          missingTargetFile: "目标文件不存在",
+          missingSourceFile: "快照缺少这个文件",
+          missingKey: "目标配置缺少该键",
+          incompatibleType: "目标值的类型不兼容",
         },
+        fileLevel: "文件级",
       },
       client: {
         unknownState: "无法确认客户端状态：写入前会再次检查，请先确认客户端已关闭。",

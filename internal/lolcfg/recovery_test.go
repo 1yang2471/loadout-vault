@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -277,5 +278,41 @@ func TestFailedApplyLeavesNoJournalWhenNothingWasWritten(t *testing.T) {
 	}
 	if pending, err := DetectInterruptedApply(backup); err != nil || pending != nil {
 		t.Fatalf("refused apply wrote a journal: %v %v", pending, err)
+	}
+}
+
+func TestRestoreBackupRefusesTruncatedBackup(t *testing.T) {
+	dir := t.TempDir()
+	writeFileSet(t, dir, recoveryOrigin())
+	backup := filepath.Join(t.TempDir(), "backup")
+	if err := os.MkdirAll(backup, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orig := recoveryOrigin().GameCFG
+	journal := applyJournal{
+		StartedAt: "2026-12-05T00:00:00Z",
+		ConfigDir: dir,
+		Files: []journalEntry{{
+			Name:   FileGameCFG,
+			Perm:   0o644,
+			Size:   int64(len(orig)),
+			SHA256: sha256Hex(orig),
+		}},
+	}
+	data, err := json.Marshal(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(backup, applyJournalName), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(backup, FileGameCFG), orig[:len(orig)/2], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RestoreBackup(backup, dir); err == nil || !strings.Contains(err.Error(), "不一致") {
+		t.Fatalf("RestoreBackup accepted a truncated backup: %v", err)
+	}
+	if got := readFileSet(t, dir); !sameFileSet(got, recoveryOrigin()) {
+		t.Fatal("refused recovery modified the target files")
 	}
 }

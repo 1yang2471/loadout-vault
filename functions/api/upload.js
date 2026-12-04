@@ -67,6 +67,14 @@ export async function onRequestPost(context) {
     return json({ error: "服务端未配置存储（缺少 KV 绑定 SNAPSHOTS）" }, 500);
   }
 
+  // A third-party page can submit a multipart form cross-origin without a
+  // preflight. Browsers label that Sec-Fetch-Site: cross-site; direct API use
+  // (curl, tests) sends no header and stays allowed.
+  const site = context.request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "same-origin" && site !== "none") {
+    return json({ error: "不允许跨站上传" }, 403);
+  }
+
   // Reject an oversized body before formData() buffers all of it; the file
   // size check below only runs after the multipart parser has already run.
   const contentLength = Number(context.request.headers.get("Content-Length"));

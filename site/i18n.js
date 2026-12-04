@@ -18,6 +18,8 @@
       brand: { sub: "设置库" },
       header: { download: "下载客户端", upload: "上传设置" },
       hero: {
+        eyebrow: "海克斯档案 · HEXTECH ARCHIVE",
+        kicker: "配置档案 · LOADOUT",
         quoteOpen: "“",
         quoteText: "改变，就是好事。",
         quoteClose: "”",
@@ -125,6 +127,7 @@
         pick: "选择 .lvs 文件",
         needApp: "还没有 .lvs？先下载客户端创建快照。",
         uploading: "正在上传 {name}…",
+        timeout: "上传超时，请检查网络后重试。",
         success: "已上传：{title}（其他访客约 1 分钟内可见）",
         invalid: "只接受 .lvs 快照文件",
         tooLarge: "文件超过 24MB，请换一个更小的快照。",
@@ -152,6 +155,8 @@
       brand: { sub: "Gallery" },
       header: { download: "Download app", upload: "Upload settings" },
       hero: {
+        eyebrow: "HEXTECH ARCHIVE · LOADOUT LIBRARY",
+        kicker: "LOADOUT // ARCHIVE",
         quoteOpen: "“",
         quoteText: "Change is good.",
         quoteClose: "”",
@@ -259,6 +264,7 @@
         pick: "Choose .lvs file",
         needApp: "No .lvs yet? Download the app and create a snapshot first.",
         uploading: "Uploading {name}…",
+        timeout: "Upload timed out. Check your connection and try again.",
         success: "Uploaded: {title} (visible to other visitors in about a minute)",
         invalid: "Only .lvs snapshots are accepted",
         tooLarge: "The file exceeds 24MB; choose a smaller snapshot.",

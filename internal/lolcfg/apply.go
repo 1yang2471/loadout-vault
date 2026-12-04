@@ -1,6 +1,7 @@
 package lolcfg
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,6 +32,12 @@ type applyJournal struct {
 type journalEntry struct {
 	Name string `json:"name"`
 	Perm uint32 `json:"perm"`
+	// Size and SHA256 describe the backup copy. A crash while the backup was
+	// being written leaves a truncated file; restoring it would corrupt a
+	// target that was still intact. Older journals have neither field, so a
+	// zero-size empty backup cannot be told apart from a legacy entry.
+	Size   int64  `json:"size,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // PendingApply describes a backup directory left behind by an interrupted apply.
@@ -99,6 +106,11 @@ func RestoreBackup(backupDir, configDir string) ([]string, error) {
 		}
 		if err != nil {
 			return written, err
+		}
+		// A crash during the backup write leaves a short file. Never copy that
+		// over the target; the journal records what the backup must contain.
+		if f.SHA256 != "" && (int64(len(orig)) != f.Size || sha256Hex(orig) != f.SHA256) {
+			return written, fmt.Errorf("备份 %s 与写入记录不一致，拒绝恢复", f.Name)
 		}
 		path := filepath.Join(configDir, f.Name)
 		perm := journalPerm(f.Perm)
@@ -281,7 +293,12 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 	}
 	journal := applyJournal{StartedAt: time.Now().UTC().Format(time.RFC3339), ConfigDir: configDir}
 	for _, pw := range pending {
-		journal.Files = append(journal.Files, journalEntry{Name: pw.name, Perm: uint32(pw.perm)})
+		journal.Files = append(journal.Files, journalEntry{
+			Name:   pw.name,
+			Perm:   uint32(pw.perm),
+			Size:   int64(len(pw.orig)),
+			SHA256: sha256Hex(pw.orig),
+		})
 	}
 	journalPath := filepath.Join(opts.BackupDir, applyJournalName)
 	journalData, err := json.MarshalIndent(journal, "", "  ")
@@ -290,7 +307,9 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 	}
 	// The marker goes down before the first write: whatever happens next, the
 	// directory can be recognised as an apply that may not have finished.
-	if err := os.WriteFile(journalPath, journalData, 0o644); err != nil {
+	// Atomic + synced, so a crash cannot leave a half-written journal that
+	// describes backups which do not exist yet.
+	if err := writeFileAtomic(journalPath, journalData, 0o644); err != nil {
 		return nil, fmt.Errorf("写入恢复标记失败: %w", err)
 	}
 	var done []pendingWrite
@@ -304,7 +323,7 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 	for _, pw := range pending {
 		path := filepath.Join(configDir, pw.name)
 		backup := filepath.Join(opts.BackupDir, pw.name)
-		if err := os.WriteFile(backup, pw.orig, 0o644); err != nil {
+		if err := writeFileAtomic(backup, pw.orig, 0o644); err != nil {
 			return fail(fmt.Errorf("backup %s: %w", pw.name, err))
 		}
 		result.Backups = append(result.Backups, backup)
@@ -362,6 +381,11 @@ func rollback(done []pendingWrite, configDir string) []string {
 	return failures
 }
 
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return fmt.Sprintf("%x", sum)
+}
+
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".loadoutvault-*")
@@ -371,6 +395,12 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
 	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	// Flush before rename: otherwise a power loss can leave a renamed file
+	// with empty or partial content on disk.
+	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		return err
 	}

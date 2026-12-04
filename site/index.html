@@ -19,14 +19,16 @@
   <title>LoadoutVault 设置库</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="theme.css">
 </head>
 <body>
   <noscript><p class="noscript" data-i18n="noscript">设置库需要启用 JavaScript 才能浏览。</p></noscript>
   <header class="topbar">
     <div class="brand">
       <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-        <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="var(--accent)"/>
-        <path d="M9.5 16.5l4.3 4.3 8.7-9.2" fill="none" stroke="var(--on-accent)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M16 2.6l10.5 6v9.6c0 5.7-4.4 9.7-10.5 11.4C9.9 27.9 5.5 23.9 5.5 18.2V8.6z" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M16 8.4l5.4 3.1v6.2l-5.4 3.1-5.4-3.1v-6.2z" fill="none" stroke="currentColor" stroke-width="1" stroke-opacity=".7"/>
+        <path d="M16 12.2l2.2 1.3v2.6L16 17.4l-2.2-1.3v-2.6z" fill="currentColor"/>
       </svg>
       <span class="brand-name">LoadoutVault</span>
       <span class="brand-sub" data-i18n="brand.sub">设置库</span>
@@ -44,6 +46,7 @@
   <main class="page">
     <section class="hero">
       <div class="hero-copy">
+        <p class="hero-eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span><span data-i18n="hero.eyebrow">海克斯档案 · HEXTECH ARCHIVE</span></p>
         <h1 class="hero-quote"><span class="quote-mark" data-i18n="hero.quoteOpen">“</span><span data-i18n="hero.quoteText">改变，就是好事。</span><span class="quote-mark" data-i18n="hero.quoteClose">”</span></h1>
         <p class="quote-by" data-i18n="hero.attribution">— 卡兹克</p>
         <p class="hero-body" data-i18n="hero.body">把当前账号的游戏内设置存成快照；登录另一个账号后，还原鼠标、镜头、按键和 HUD。也可以从设置库下载一份快照。</p>
@@ -124,6 +127,7 @@
       <label class="field-label" for="uploadRole" data-i18n="upload.roleLabel">常用位置（可选，方便别人筛选）</label>
       <div id="uploadRoleChips" class="role-chips role-chips-upload" role="group" data-i18n-aria-label="upload.roleGroup" aria-label="常用位置快捷选择"></div>
       <input id="uploadRole" type="text" maxlength="12" autocomplete="off" spellcheck="false" data-i18n-placeholder="upload.rolePlaceholder" placeholder="例如 中单，或自定义">
+      <p id="uploadProgress" class="upload-progress" role="status" aria-live="polite" hidden></p>
       <p id="uploadError" class="form-error" role="alert"></p>
       <div class="modal-actions">
         <button id="uploadCancel" class="btn" type="button" data-i18n="upload.cancel">取消</button>
