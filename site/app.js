@@ -28,6 +28,7 @@
     roleIconNode,
     card,
     paintHero,
+    cacheMark,
     summaryCell,
     renderFullSettings,
     downloadUrl,
@@ -142,12 +143,14 @@
     grid.textContent = "";
     const stat = (value, suffix = "") => (Number.isFinite(value) ? value + suffix : "—");
     grid.append(
-      summaryCell(stat(summary.mouseSpeed), t("detail.mouse")),
-      summaryCell(stat(summary.cameraSpeed, "%"), t("detail.camera")),
-      summaryCell(stat(summary.keyboardCamera, "%"), t("detail.keyboard")),
-      summaryCell(attackLabel(summary.attackMove) || "—", t("detail.attack")),
+      summaryCell(stat(summary.mouseSpeed) + cacheMark(summary, "mouseSpeed"), t("detail.mouse")),
+      summaryCell(stat(summary.cameraSpeed, "%") + cacheMark(summary, "cameraSpeed"), t("detail.camera")),
+      summaryCell(stat(summary.keyboardCamera, "%") + cacheMark(summary, "keyboardCamera"), t("detail.keyboard")),
+      summaryCell((attackLabel(summary.attackMove) || "—") + cacheMark(summary, "attackMove"), t("detail.attack")),
       summaryCell(profile.resolution || "—", t("detail.resolution")),
     );
+    const cacheNote = $("cacheNote");
+    if (cacheNote) cacheNote.hidden = !(summary.sources && Object.keys(summary.sources).length);
     if (profile.dpi) grid.append(summaryCell(profile.dpi + " DPI", t("detail.dpi")));
     const pointer = profile.osPointerSpeed
       ? `${t("detail.pointer")} ${pointerNotch(profile.osPointerSpeed)}/11`

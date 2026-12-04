@@ -53,7 +53,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **`region` 与 `platform` 是两件事**：`region` 是客户端家族（TENCENT/RIOT），`platform` 才是服务器（HN1=艾欧尼亚）。大区名映射表有两份（`internal/riotclient/platforms.go` 与 `functions/snapshot.js` 的 `CN_PLATFORMS`），改一处必须同步另一处；未知 ID 原样显示，不要猜名字。
 - **手感档案 `context` 只做记录，永不参与还原**：它在 manifest 里（`dpi`/`mouse`/`osPointerSpeed`/`osAccel`），还原计划只看三个设置文件。上传时服务端按范围清洗（超范围丢弃、型号截断 40 字符），网站不能直接信任客户端。
 - **Windows 指针速度是 `MouseSensitivity` 1–20，界面 11 档**（1,2,4,…,20）；`MouseSpeed=1` 才是"提高指针精确度"开启。读取在 `internal/osinput`。
-- **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。画廊摘要必须从 `game.cfg` 实算 `DynamicCameraSpeed`/`KeyboardScrollSpeed`，**不要**再硬编码 50/0；`region` 只允许 TENCENT/RIOT，`cfgVersion`/`resolution`/`createdAt` 限长或回退服务端时间。
+- **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。画廊摘要必须从 `game.cfg` 实算 `DynamicCameraSpeed`/`KeyboardScrollSpeed`，**不要**再硬编码 50/0；`game.cfg` 缺键时回退 `PersistedSettings.json` 的 `Game.cfg` 缓存值并在前端标 `*`（详情脚注说明来源），两边都缺才显示「—」，不要猜 0/右键；`region` 只允许 TENCENT/RIOT，`cfgVersion`/`resolution`/`createdAt` 限长或回退服务端时间。
 - **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
 - **解压必须边读边限流**：小体积 deflate 可展开到 GB 级，先完整解压再检查大小会把 Worker 内存打爆；`inflateRaw` 读到 32MB 就中止。
 - **公开上传当前没有防刷/审核（2026-12-04 用户明确接受）**：不要默认它已有 Turnstile 或限流；要加时按 `docs/站点部署.md` 的说明接入。名称只做账号信息剥离，不审核内容。

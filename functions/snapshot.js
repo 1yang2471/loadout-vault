@@ -55,6 +55,38 @@ function iniValue(entries, section, key) {
   return "";
 }
 
+// The summary prefers game.cfg (the file the game itself writes). When a key
+// is absent there, the PersistedSettings cache usually still holds the last
+// synced value; callers mark those values with "*".
+function persistedSetting(files, section, key) {
+  const raw = files.get("PersistedSettings.json");
+  if (!raw) return "";
+  try {
+    const doc = JSON.parse(new TextDecoder().decode(raw));
+    for (const file of doc.files || []) {
+      if (file.name !== "Game.cfg") continue;
+      for (const group of file.sections || []) {
+        if (group.name !== section) continue;
+        for (const setting of group.settings || []) {
+          if (setting.name !== key) continue;
+          const value = setting.value;
+          return value == null ? "" : String(value);
+        }
+      }
+    }
+  } catch {
+    // A broken cache must not hide the rest of the profile.
+  }
+  return "";
+}
+
+function summaryValue(files, iniEntries, section, key) {
+  const fileValue = iniValue(iniEntries, section, key);
+  if (fileValue !== "") return { value: fileValue, cached: false };
+  const cached = persistedSetting(files, section, key);
+  return cached !== "" ? { value: cached, cached: true } : { value: "", cached: false };
+}
+
 function groupINI(text) {
   const grouped = {};
   for (const entry of parseINI(text)) {
@@ -252,13 +284,20 @@ export async function parseAndSanitize(input, options = {}) {
   outFiles.set("manifest.json", new TextEncoder().encode(JSON.stringify(outManifest, null, 4) + "\n"));
 
   const iniEntries = parseINI(new TextDecoder().decode(outFiles.get("game.cfg")));
-  const rawMouseSteps = iniValue(iniEntries, "General", "GameMouseSpeed");
-  const mouseSteps = rawMouseSteps === "" ? NaN : Number(rawMouseSteps);
+  const mouse = summaryValue(outFiles, iniEntries, "General", "GameMouseSpeed");
+  const mouseSteps = mouse.value === "" ? NaN : Number(mouse.value);
   const mouseSpeed = Number.isFinite(mouseSteps) && mouseSteps >= 0 && mouseSteps <= 20 ? mouseSteps * 5 : null;
-  const cameraSpeed = percentValue(iniValue(iniEntries, "General", "DynamicCameraSpeed"));
-  const keyboardCamera = percentValue(iniValue(iniEntries, "HUD", "KeyboardScrollSpeed"));
-  const rawAttack = iniValue(iniEntries, "General", "EnableLeftMouseButtonAttackMove");
-  const attackMove = rawAttack === "" ? "" : rawAttack === "1" ? "左键" : "右键";
+  const camera = summaryValue(outFiles, iniEntries, "General", "DynamicCameraSpeed");
+  const cameraSpeed = percentValue(camera.value);
+  const keyboard = summaryValue(outFiles, iniEntries, "HUD", "KeyboardScrollSpeed");
+  const keyboardCamera = percentValue(keyboard.value);
+  const attack = summaryValue(outFiles, iniEntries, "General", "EnableLeftMouseButtonAttackMove");
+  const attackMove = attack.value === "" ? "" : attack.value === "1" ? "左键" : "右键";
+  const sources = {};
+  if (mouse.cached && mouseSpeed !== null) sources.mouseSpeed = "cache";
+  if (camera.cached && cameraSpeed !== null) sources.cameraSpeed = "cache";
+  if (keyboard.cached && keyboardCamera !== null) sources.keyboardCamera = "cache";
+  if (attack.cached && attackMove !== "") sources.attackMove = "cache";
 
   const region = regionCode === "TENCENT"
     ? "国服"
@@ -288,6 +327,7 @@ export async function parseAndSanitize(input, options = {}) {
       cameraSpeed,
       keyboardCamera,
       attackMove,
+      ...(Object.keys(sources).length ? { sources } : {}),
     },
     settings: {},
   };

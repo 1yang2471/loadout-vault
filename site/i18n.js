@@ -112,6 +112,7 @@
         settingsLoading: "正在读取快照设置…",
         uploadFailed: "快照设置读取失败；下载 .lvs 后可查看。",
         needApp: "需要先安装 LoadoutVault 客户端；下载后在客户端点「导入快照」。",
+        cacheNote: "* 来自本地缓存，game.cfg 未写入。",
         unknown: "未知",
       },
       upload: {
@@ -244,6 +245,7 @@
         settingsLoading: "Loading snapshot settings…",
         uploadFailed: "Could not load the snapshot settings; download the .lvs to inspect it.",
         needApp: "Install the LoadoutVault app first; after downloading, choose “Import snapshot” in the app.",
+        cacheNote: "* From the local cache; game.cfg does not contain this key.",
         unknown: "Unknown",
       },
       upload: {

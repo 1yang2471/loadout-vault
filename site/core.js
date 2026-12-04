@@ -232,9 +232,9 @@
     const meta = el("span", "card-meta", metaParts.join(" · "));
     const stats = el("span", "card-stats");
     const items = [
-      [Number.isFinite(summary.mouseSpeed) ? summary.mouseSpeed : "—", t("card.mouse")],
-      [Number.isFinite(summary.cameraSpeed) ? summary.cameraSpeed + "%" : "—", t("card.camera")],
-      [Number.isFinite(summary.keyboardCamera) ? summary.keyboardCamera + "%" : "—", t("card.keyboard")],
+      [Number.isFinite(summary.mouseSpeed) ? summary.mouseSpeed + cacheMark(summary, "mouseSpeed") : "—", t("card.mouse")],
+      [Number.isFinite(summary.cameraSpeed) ? summary.cameraSpeed + "%" + cacheMark(summary, "cameraSpeed") : "—", t("card.camera")],
+      [Number.isFinite(summary.keyboardCamera) ? summary.keyboardCamera + "%" + cacheMark(summary, "keyboardCamera") : "—", t("card.keyboard")],
     ];
     for (const [value, label] of items) {
       const cell = el("span");
@@ -292,6 +292,12 @@
     ].filter(Boolean);
     card.append(el("p", "hero-card-meta", bits.join(" · ")));
     card.hidden = false;
+  }
+
+  // A "*" marks a summary value read from the PersistedSettings cache because
+  // game.cfg did not contain the key.
+  function cacheMark(summary, key) {
+    return summary && summary.sources && summary.sources[key] === "cache" ? "*" : "";
   }
 
   function summaryCell(value, label) {
@@ -430,6 +436,7 @@
     card,
     renderScale,
     paintHero,
+    cacheMark,
     summaryCell,
     renderFullSettings,
     downloadUrl,
