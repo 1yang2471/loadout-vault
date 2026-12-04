@@ -1,0 +1,342 @@
+// Shared constants, label helpers and DOM builders for the gallery.
+// Loaded after i18n.js and before app.js; app.js owns state and events.
+(() => {
+  "use strict";
+
+  const ALL = "all";
+  const CN_PLATFORMS = [
+    "HN1", "HN2", "HN3", "HN4", "HN5", "HN6", "HN7", "HN8", "HN9", "HN10",
+    "HN11", "HN12", "HN13", "HN14", "HN15", "HN16", "HN17", "HN18", "HN19",
+    "WT1", "WT2", "WT3", "WT4", "WT5", "WT6", "WT7",
+    "EDU1", "BGP1", "BGP2", "NJ100", "GZ100", "CQ100", "TJ100", "TJ101",
+  ];
+  const GLOBAL_PLATFORMS = ["KR", "TW2"];
+  const KNOWN_PLATFORMS = [...CN_PLATFORMS, ...GLOBAL_PLATFORMS];
+  const KNOWN_RESOLUTIONS = [
+    "1280x720", "1366x768", "1600x900", "1680x1050", "1920x1080", "1920x1200",
+    "2560x1080", "2560x1440", "2560x1600", "3440x1440", "3840x1080", "3840x2160", "5120x1440",
+  ];
+
+  // Role names are free text: the five common lanes get a glyph and a filter
+  // key; anything else stays as the author wrote it.
+  const ROLE_KEYS = [
+    ["上单", "top"], ["top", "top"], ["top lane", "top"],
+    ["打野", "jungle"], ["jungle", "jungle"], ["jg", "jungle"],
+    ["中单", "mid"], ["mid", "mid"], ["midlane", "mid"], ["mid lane", "mid"],
+    ["adc", "adc"], ["下路", "adc"], ["bot", "adc"], ["bottom", "adc"], ["bot lane", "adc"],
+    ["辅助", "support"], ["support", "support"], ["sup", "support"],
+  ];
+  const ROLE_ORDER = ["top", "jungle", "mid", "adc", "support"];
+  const ROLE_ASSETS = {
+    top: "position-top.svg",
+    jungle: "position-jungle.svg",
+    mid: "position-middle.svg",
+    adc: "position-bottom.svg",
+    support: "position-utility.svg",
+  };
+
+  const core = {
+    ALL,
+    CN_PLATFORMS,
+    GLOBAL_PLATFORMS,
+    KNOWN_PLATFORMS,
+    KNOWN_RESOLUTIONS,
+    ROLE_KEYS,
+    ROLE_ORDER,
+    ROLE_ASSETS,
+    lang: "zh-CN",
+  };
+
+  function t(key, vars) {
+    const messages = window.LV_I18N || {};
+    const dict = messages[core.lang] || messages["zh-CN"] || {};
+    const raw = key.split(".").reduce((node, part) => (node == null ? undefined : node[part]), dict);
+    let text = typeof raw === "string" ? raw : key;
+    if (vars) {
+      for (const [name, value] of Object.entries(vars)) {
+        text = text.split(`{${name}}`).join(String(value));
+      }
+    }
+    return text;
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function safeFileStem(value) {
+    const stem = String(value || "")
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return [...stem].slice(0, 40).join("") || "loadout";
+  }
+
+  function pointerNotch(sensitivity) {
+    if (!sensitivity || sensitivity <= 1) return 1;
+    return Math.min(11, Math.round(sensitivity / 2) + 1);
+  }
+
+  function roleKey(role) {
+    const needle = String(role || "").trim().toLowerCase();
+    const hit = ROLE_KEYS.find(([name]) => name === needle);
+    return hit ? hit[1] : "";
+  }
+
+  function roleLabel(role) {
+    const raw = String(role || "").trim();
+    const lower = raw.toLowerCase();
+    if (!raw || lower === "未分类" || lower === "unclassified") return t("roles.unclassified");
+    if (lower === "其他" || lower === "other") return t("roles.other");
+    const key = roleKey(raw);
+    return key ? t(`roles.${key}`) : raw;
+  }
+
+  function attackLabel(value) {
+    const raw = String(value || "").trim();
+    const lower = raw.toLowerCase();
+    if (raw === "左键" || lower === "left" || lower === "left click") return t("attack.left");
+    if (raw === "右键" || lower === "right" || lower === "right click") return t("attack.right");
+    return raw;
+  }
+
+  function roleIconNode(role) {
+    const file = ROLE_ASSETS[roleKey(role)];
+    if (!file) return null;
+    const img = document.createElement("img");
+    img.className = "role-icon";
+    img.src = "assets/" + file;
+    img.alt = "";
+    img.width = 12;
+    img.height = 12;
+    return img;
+  }
+
+  function roleTag(role) {
+    const tag = el("span", "tag tag-role");
+    const icon = roleIconNode(role);
+    if (icon) tag.append(icon);
+    tag.append(document.createTextNode(roleLabel(role)));
+    return tag;
+  }
+
+  function canonicalRegion(value) {
+    const raw = String(value || "").trim();
+    const upper = raw.toUpperCase();
+    if (upper === "TENCENT" || raw === "国服") return "TENCENT";
+    if (upper === "RIOT" || raw === "国际服") return "RIOT";
+    return "";
+  }
+
+  function regionLabel(value) {
+    const region = canonicalRegion(value);
+    return region ? t(`regions.${region}`) : t("regions.UNKNOWN");
+  }
+
+  function platformKey(profile) {
+    return profile.platform || "unknown";
+  }
+
+  function platformLabel(value, fallback) {
+    const id = String(value || "");
+    if (!id) return fallback || t("filters.unknown");
+    const messages = window.LV_I18N || {};
+    const dict = (messages[core.lang] && messages[core.lang].platforms) || {};
+    return dict[id] || fallback || id;
+  }
+
+  function platformTag(profile) {
+    const region = canonicalRegion(profile.region);
+    const platform = platformKey(profile) === "unknown" ? "" : platformLabel(platformKey(profile), profile.platformName);
+    return el("span", "tag", platform ? `${regionLabel(region)} · ${platform}` : regionLabel(region));
+  }
+
+  function displayTitle(profile) {
+    if (profile.source === "sample" && profile.id) {
+      const messages = window.LV_I18N || {};
+      const dict = (messages[core.lang] && messages[core.lang].samples) || {};
+      if (dict[profile.id]) return t(`samples.${profile.id}`);
+    }
+    return profile.title || t("detail.unknown");
+  }
+
+  function desktopParts(profile) {
+    const desktop = profile.desktop || {};
+    const resolution = profile.desktopResolution || desktop.resolution
+      || (desktop.width && desktop.height ? `${desktop.width}x${desktop.height}` : "");
+    const refresh = Number(profile.desktopRefresh || desktop.refreshHz || 0);
+    const scale = Number(profile.desktopScale || desktop.scalePercent || 0);
+    if (!resolution && !refresh && !scale) return "";
+    return t("card.desktop", {
+      resolution: resolution || t("detail.unknown"),
+      refresh: refresh || t("detail.unknown"),
+      scale: scale || t("detail.unknown"),
+    });
+  }
+
+  function fillSelect(select, groups) {
+    const current = select.value;
+    select.textContent = "";
+    const all = el("option", null, t("filters.all"));
+    all.value = ALL;
+    select.append(all);
+    for (const group of groups) {
+      const options = group.options || [];
+      if (!options.length) continue;
+      const target = group.label ? document.createElement("optgroup") : select;
+      if (group.label) target.label = group.label;
+      for (const option of options) {
+        const node = el("option", null, option.label);
+        node.value = option.value;
+        target.append(node);
+      }
+      if (group.label) select.append(target);
+    }
+    const keep = [...select.options].some((option) => option.value === current);
+    select.value = keep ? current : ALL;
+  }
+
+  function card(profile, onOpen) {
+    const button = el("button", "card");
+    button.type = "button";
+    button.setAttribute("aria-label", displayTitle(profile));
+    const summary = profile.summary || {};
+    const title = el("span", "card-title", displayTitle(profile));
+    const tags = el("span", "tags");
+    tags.append(platformTag(profile), roleTag(profile.role));
+    const community = profile.source === "community";
+    tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? t("card.community") : t("card.sample")));
+    const metaParts = [
+      profile.resolution,
+      profile.dpi ? `${profile.dpi} DPI` : "",
+      profile.osPointerSpeed ? t("card.pointer", { notch: pointerNotch(profile.osPointerSpeed) }) : "",
+    ].filter(Boolean);
+    const meta = el("span", "card-meta", metaParts.join(" · "));
+    const stats = el("span", "card-stats");
+    const items = [
+      [summary.mouseSpeed, t("card.mouse")],
+      [summary.cameraSpeed + "%", t("card.camera")],
+      [summary.keyboardCamera + "%", t("card.keyboard")],
+    ];
+    for (const [value, label] of items) {
+      const cell = el("span");
+      cell.append(el("span", "stat-value", String(value)), el("span", "stat-label", label));
+      stats.append(cell);
+    }
+    button.append(title, tags, meta, stats);
+    button.addEventListener("click", () => onOpen(profile));
+    return button;
+  }
+
+  function renderScale(container, speed) {
+    const value = Math.max(0, Math.min(100, Math.round(Number(speed) || 0)));
+    container.textContent = "";
+    const head = el("div", "scale-head");
+    head.append(el("span", "scale-value", String(value)), el("span", "scale-unit", t("scale.unit")));
+    const track = el("div", "scale-track");
+    const fill = el("span", "scale-fill");
+    fill.style.width = `${value}%`;
+    track.append(fill);
+    const ticks = el("div", "scale-ticks");
+    for (const tick of [0, 25, 50, 75, 100]) ticks.append(el("span", null, String(tick)));
+    container.append(head, track, ticks);
+    container.hidden = false;
+  }
+
+  let heroPainted = false;
+
+  function paintHero(profile, force = false) {
+    const card = document.getElementById("heroCard");
+    if (!card) return;
+    if (heroPainted && !force) return;
+    card.textContent = "";
+    if (!profile) {
+      card.hidden = true;
+      return;
+    }
+    heroPainted = true;
+    const summary = profile.summary || {};
+    card.append(el("h2", "card-title", displayTitle(profile)));
+    const tags = el("div", "tags");
+    tags.append(platformTag(profile), roleTag(profile.role));
+    const community = profile.source === "community";
+    tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? t("card.community") : t("card.sample")));
+    card.append(tags);
+    const scale = el("div", "hand-scale");
+    scale.style.marginTop = "18px";
+    renderScale(scale, summary.mouseSpeed);
+    card.append(scale);
+    const bits = [
+      profile.resolution,
+      profile.dpi ? `${profile.dpi} DPI` : "",
+      profile.osPointerSpeed ? t("card.pointer", { notch: pointerNotch(profile.osPointerSpeed) }) : "",
+      profile.cfgVersion ? t("card.client", { version: profile.cfgVersion }) : "",
+    ].filter(Boolean);
+    card.append(el("p", "hero-card-meta", bits.join(" · ")));
+    card.hidden = false;
+  }
+
+  function summaryCell(value, label) {
+    const cell = el("div", "summary-cell");
+    cell.append(el("div", "stat-value", String(value)), el("span", "stat-label", label));
+    return cell;
+  }
+
+  function renderFullSettings(profile) {
+    const body = document.getElementById("settingsBody");
+    body.textContent = "";
+    const files = profile.settings || {};
+    for (const [file, sections] of Object.entries(files)) {
+      const wrap = el("section", "settings-file");
+      wrap.append(el("h3", null, file));
+      for (const [section, entries] of Object.entries(sections || {})) {
+        const block = el("div", "settings-section");
+        block.append(el("h4", null, section));
+        const table = el("table", "settings-table");
+        for (const [key, value] of Object.entries(entries || {})) {
+          const row = el("tr");
+          row.append(el("td", null, key), el("td", null, String(value)));
+          table.append(row);
+        }
+        block.append(table);
+        wrap.append(block);
+      }
+      body.append(wrap);
+    }
+  }
+
+  function downloadUrl(profile) {
+    if (profile.downloadUrl) return profile.downloadUrl;
+    if (typeof profile.file === "string" && /^files\/[A-Za-z0-9._-]+\.lvs$/.test(profile.file)) return profile.file;
+    return "";
+  }
+
+  Object.assign(core, {
+    t,
+    el,
+    safeFileStem,
+    pointerNotch,
+    roleKey,
+    roleLabel,
+    attackLabel,
+    roleIconNode,
+    roleTag,
+    canonicalRegion,
+    regionLabel,
+    platformKey,
+    platformLabel,
+    displayTitle,
+    desktopParts,
+    fillSelect,
+    card,
+    renderScale,
+    paintHero,
+    summaryCell,
+    renderFullSettings,
+    downloadUrl,
+  });
+  window.LVCore = core;
+})();

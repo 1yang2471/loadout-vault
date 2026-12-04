@@ -1,5 +1,7 @@
 # LoadoutVault
 
+**English** · [中文](README.zh-CN.md)
+
 An unofficial settings snapshot & profile manager for League of Legends (CN client first).
 
 LoadoutVault captures your in-game settings into a portable snapshot, previews every
@@ -16,7 +18,7 @@ same machine — without touching the game process, memory, or match state.
 - **Portable** (`LoadoutVault-*-win64.zip`) — unzip and run `LoadoutVault.exe`.
 
 Requires Windows 10/11 x64 and the Microsoft Edge WebView2 runtime (preinstalled on
-Windows 11). A Chinese quick-start guide is included as `使用说明.txt`.
+Windows 11). A bilingual quick-start guide is included as `使用说明.txt`.
 
 ## Setting gallery
 
@@ -27,7 +29,7 @@ upload/download, backed by Workers KV (`functions/`, `wrangler.toml`). Preview t
 part locally:
 
 ```bash
-python -m http.server --directory site --port 8786
+python -m http.server 8786 --directory site
 # open http://127.0.0.1:8786
 ```
 
@@ -48,10 +50,15 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
   previous write was interrupted.
 - **Role tag**: snapshots can record a free-text position (上单/打野/中单/ADC/辅助 or
   your own wording); the gallery filters by it and shows the matching lane icon.
-- **Feel context**: a snapshot can record the DPI, mouse model and Windows pointer
-  state. In-game sensitivity is relative, so DPI is the denominator; the desktop
-  pointer is environment information only and does not affect in-game aiming
-  (measured 2026-12-04). Metadata only — never written back to the client.
+- **Feel context**: a snapshot can record the DPI, mouse model, Windows pointer
+  state and desktop display (resolution, refresh rate, DPI scale). In-game
+  sensitivity is relative, so DPI is the denominator; the desktop pointer is
+  environment information only and does not affect in-game aiming (measured
+  2026-12-04). All of it is reference data — never written back to the client or
+  the OS.
+- **Bilingual UI**: the desktop app and the gallery switch between 中文 and English
+  without a reload; the choice is remembered. The quick-start guide is bilingual
+  too.
 - **Update notice**: checks GitHub Releases at startup and shows a quiet link in the
   status bar when a newer build exists (no silent download or install).
 - **Account detection**: reads the logged-in Riot account from the local Riot Client
@@ -132,7 +139,7 @@ go build -tags "desktop,production" -ldflags "-H windowsgui" -o LoadoutVault.exe
 iscc build/windows/LoadoutVault.iss
 
 # portable zip
-# zip LoadoutVault.exe, docs/使用说明.txt, README.md and LICENSE together
+# zip LoadoutVault.exe, docs/使用说明.txt, README.md, CHANGELOG.md and LICENSE together
 
 # CLI
 go run ./cmd/lvault detect

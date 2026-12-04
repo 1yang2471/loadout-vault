@@ -2,252 +2,116 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
-  const state = { region: "全部", platform: "全部", role: "全部", resolution: "全部", query: "" };
+  const core = window.LVCore;
+  const {
+    ALL,
+    CN_PLATFORMS,
+    GLOBAL_PLATFORMS,
+    KNOWN_PLATFORMS,
+    KNOWN_RESOLUTIONS,
+    ROLE_ORDER,
+    t,
+    el,
+    safeFileStem,
+    pointerNotch,
+    roleKey,
+    roleLabel,
+    attackLabel,
+    canonicalRegion,
+    regionLabel,
+    platformKey,
+    platformLabel,
+    displayTitle,
+    desktopParts,
+    fillSelect,
+    roleTag,
+    roleIconNode,
+    card,
+    paintHero,
+    summaryCell,
+    renderFullSettings,
+    downloadUrl,
+  } = core;
+
+  const state = { region: ALL, platform: ALL, role: ALL, resolution: ALL, query: "", lang: "zh-CN" };
   let sampleProfiles = [];
   let uploadedProfiles = [];
   let lastFocus = null;
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  // The download attribute is only a suggestion, but Windows rejects some
-  // characters outright; keep the saved name usable.
-  function safeFileStem(value) {
-    const stem = String(value || "")
-      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    return [...stem].slice(0, 40).join("") || "loadout";
-  }
-
-  // Windows exposes 11 notches for MouseSensitivity 1..20 (1, 2, 4, ... 20).
-  function pointerNotch(sensitivity) {
-    if (!sensitivity || sensitivity <= 1) return 1;
-    return Math.min(11, Math.round(sensitivity / 2) + 1);
-  }
-
-  // Role names are free text: only the five common lanes get a glyph. Anything
-  // else keeps its own wording and a neutral mark.
-  const ROLE_KEYS = [
-    ["上单", "top"], ["top", "top"],
-    ["打野", "jungle"], ["jungle", "jungle"], ["jg", "jungle"],
-    ["中单", "mid"], ["mid", "mid"], ["midlane", "mid"],
-    ["adc", "adc"], ["下路", "adc"], ["bot", "adc"], ["bottom", "adc"],
-    ["辅助", "support"], ["support", "support"], ["sup", "support"],
-  ];
-  const ROLE_ORDER = ["上单", "打野", "中单", "ADC", "辅助"];
-  // Riot client lane icons (Community Dragon), bundled locally so the gallery
-  // does not depend on a CDN or hotlink.
-  const ROLE_ASSETS = {
-    top: "position-top.svg",
-    jungle: "position-jungle.svg",
-    mid: "position-middle.svg",
-    adc: "position-bottom.svg",
-    support: "position-utility.svg",
-  };
-
-  function roleKey(role) {
-    const needle = String(role || "").trim().toLowerCase();
-    const hit = ROLE_KEYS.find(([name]) => name === needle);
-    return hit ? hit[1] : "";
-  }
-
-  function roleIconNode(role) {
-    const file = ROLE_ASSETS[roleKey(role)];
-    if (!file) return null;
-    const img = document.createElement("img");
-    img.className = "role-icon";
-    img.src = "assets/" + file;
-    img.alt = "";
-    img.width = 12;
-    img.height = 12;
-    return img;
-  }
-
-  function roleTag(role) {
-    const label = role || "未分类";
-    const tag = el("span", "tag tag-role");
-    const icon = roleIconNode(label);
-    if (icon) tag.append(icon);
-    tag.append(document.createTextNode(label));
-    return tag;
-  }
-
-  function platformTag(profile) {
-    const text = profile.platformName ? `${profile.region} · ${profile.platformName}` : profile.region;
-    return el("span", "tag", text);
-  }
-
-  function fillSelect(select, values, label) {
-    const current = select.value;
-    select.textContent = "";
-    const all = el("option", null, "全部");
-    all.value = "全部";
-    select.append(all);
-    for (const value of values) {
-      const option = el("option", null, value);
-      option.value = value;
-      select.append(option);
-    }
-    const keep = current && [...select.options].some((option) => option.value === current);
-    select.value = keep ? current : "全部";
-    select.setAttribute("aria-label", label);
-  }
+  let activeProfile = null;
+  let i18n = null;
+  let updatedAt = "";
 
   function allProfiles() {
     return [...uploadedProfiles, ...sampleProfiles];
   }
 
   function matches(profile) {
-    if (state.region !== "全部" && profile.region !== state.region) return false;
-    if (state.platform !== "全部" && profile.platformName !== state.platform) return false;
-    if (state.role !== "全部" && profile.role !== state.role) return false;
-    if (state.resolution !== "全部" && profile.resolution !== state.resolution) return false;
+    if (state.region !== ALL && canonicalRegion(profile.region) !== state.region) return false;
+    if (state.platform !== ALL && platformKey(profile) !== state.platform) return false;
+    if (state.role !== ALL) {
+      const key = roleKey(profile.role);
+      if (state.role === "other") {
+        if (key) return false;
+      } else if (key !== state.role) {
+        return false;
+      }
+    }
+    if (state.resolution !== ALL && profile.resolution !== state.resolution) return false;
     if (!state.query) return true;
-    const haystack = [profile.title, profile.region, profile.platformName, profile.role, profile.resolution, profile.cfgVersion].join(" ").toLowerCase();
+    const haystack = [
+      displayTitle(profile),
+      profile.title,
+      regionLabel(profile.region),
+      platformLabel(platformKey(profile), profile.platformName),
+      roleLabel(profile.role),
+      profile.resolution,
+      profile.cfgVersion,
+    ].join(" ").toLowerCase();
     return haystack.includes(state.query);
   }
 
-  function card(profile) {
-    const button = el("button", "card");
-    button.type = "button";
-    const summary = profile.summary || {};
-    const title = el("span", "card-title", profile.title);
-    const tags = el("span", "tags");
-    tags.append(platformTag(profile), roleTag(profile.role));
-    const community = profile.source === "community";
-    tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? "玩家分享" : "示例"));
-    const metaParts = [
-      profile.resolution,
-      profile.dpi ? `${profile.dpi} DPI` : "",
-      profile.osPointerSpeed ? `桌面指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
-    ].filter(Boolean);
-    const meta = el("span", "card-meta", metaParts.join(" · "));
-    const stats = el("span", "card-stats");
-    const items = [
-      [summary.mouseSpeed, "鼠标速度"],
-      [summary.cameraSpeed + "%", "镜头速度"],
-      [summary.keyboardCamera + "%", "键盘镜头"],
-    ];
-    for (const [value, label] of items) {
-      const cell = el("span");
-      cell.append(el("span", "stat-value", String(value)), el("span", "stat-label", label));
-      stats.append(cell);
-    }
-    button.append(title, tags, meta, stats);
-    button.addEventListener("click", () => openDetail(profile));
-    return button;
-  }
-
-  // The signature detail: mouse speed as a 0-100 scale, not just a number.
-  function renderScale(container, speed) {
-    const value = Math.max(0, Math.min(100, Math.round(Number(speed) || 0)));
-    container.textContent = "";
-    const head = el("div", "scale-head");
-    head.append(el("span", "scale-value", String(value)), el("span", "scale-unit", "鼠标速度 / 100"));
-    const track = el("div", "scale-track");
-    const fill = el("span", "scale-fill");
-    fill.style.width = `${value}%`;
-    track.append(fill);
-    const ticks = el("div", "scale-ticks");
-    for (const tick of [0, 25, 50, 75, 100]) ticks.append(el("span", null, String(tick)));
-    container.append(head, track, ticks);
-    container.hidden = false;
-  }
-
-  let heroPainted = false;
-  function paintHero() {
-    const card = $("heroCard");
-    if (!card || heroPainted) return;
-    const profile = sampleProfiles[0] || allProfiles()[0];
-    if (!profile) return;
-    heroPainted = true;
-    const summary = profile.summary || {};
-    card.append(el("h2", "card-title", profile.title));
-    const tags = el("div", "tags");
-    tags.append(platformTag(profile), roleTag(profile.role));
-    const community = profile.source === "community";
-    tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? "玩家分享" : "示例"));
-    card.append(tags);
-    const scale = el("div", "hand-scale");
-    scale.style.marginTop = "18px";
-    renderScale(scale, summary.mouseSpeed);
-    card.append(scale);
-    const bits = [
-      profile.resolution,
-      profile.dpi ? `${profile.dpi} DPI` : "",
-      profile.osPointerSpeed ? `桌面指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
-      profile.cfgVersion ? `客户端 ${profile.cfgVersion}` : "",
-    ].filter(Boolean);
-    card.append(el("p", "hero-card-meta", bits.join(" · ")));
-    card.hidden = false;
-  }
-
-  function render() {
-    paintHero();
-    const all = allProfiles();
-    const list = all.filter(matches);
-    const grid = $("grid");
-    grid.textContent = "";
-    for (const profile of list) grid.append(card(profile));
-    $("empty").hidden = list.length > 0;
-    $("count").textContent = list.length === all.length
-      ? `共 ${all.length} 份配置`
-      : `筛选出 ${list.length} 份 / 共 ${all.length} 份`;
-  }
-
-  function summaryCell(value, label) {
-    const cell = el("div", "summary-cell");
-    cell.append(el("div", "stat-value", String(value)), el("span", "stat-label", label));
-    return cell;
-  }
-
-  function renderFullSettings(profile) {
-    const body = $("settingsBody");
-    body.textContent = "";
-    const files = profile.settings || {};
-    for (const [file, sections] of Object.entries(files)) {
-      const wrap = el("section", "settings-file");
-      wrap.append(el("h3", null, file));
-      for (const [section, entries] of Object.entries(sections || {})) {
-        const block = el("div", "settings-section");
-        block.append(el("h4", null, section));
-        const table = el("table", "settings-table");
-        for (const [key, value] of Object.entries(entries || {})) {
-          const row = el("tr");
-          row.append(el("td", null, key), el("td", null, String(value)));
-          table.append(row);
-        }
-        block.append(table);
-        wrap.append(block);
-      }
-      body.append(wrap);
-    }
-  }
-
-  function downloadUrl(profile) {
-    if (profile.downloadUrl) return profile.downloadUrl;
-    if (typeof profile.file === "string" && /^files\/[A-Za-z0-9._-]+\.lvs$/.test(profile.file)) return profile.file;
+  function activeFilterLabel() {
+    if (state.platform !== ALL) return platformLabel(state.platform);
+    if (state.region !== ALL) return regionLabel(state.region);
+    if (state.resolution !== ALL) return state.resolution;
+    if (state.role !== ALL) return t(`roles.${state.role}`);
+    if (state.query) return state.query;
     return "";
   }
 
-  function openDetail(profile) {
-    lastFocus = document.activeElement;
-    const kind = profile.source === "community" ? "玩家分享" : "示例";
-    $("detailTitle").textContent = profile.title;
+  function render() {
+    const all = allProfiles();
+    paintHero(sampleProfiles[0] || all[0]);
+    const list = all.filter(matches);
+    const grid = $("grid");
+    grid.textContent = "";
+    for (const profile of list) grid.append(card(profile, openDetail));
+    $("count").textContent = list.length === all.length
+      ? t("count.all", { count: all.length })
+      : t("count.filtered", { count: list.length, total: all.length });
+    const empty = $("empty");
+    empty.hidden = list.length > 0;
+    if (!list.length) {
+      const label = activeFilterLabel();
+      $("emptyText").textContent = label ? t("empty.known", { value: label }) : t("empty.text");
+      $("clearFilters").hidden = !(label);
+    }
+  }
+
+  function openDetail(profile, focus = true) {
+    if (focus) lastFocus = document.activeElement;
+    activeProfile = profile;
+    const kind = profile.source === "community" ? t("detail.community") : t("detail.sample");
+    $("detailTitle").textContent = displayTitle(profile);
     const metaParts = [
       kind,
-      profile.region,
-      profile.platformName,
+      regionLabel(profile.region),
+      platformLabel(platformKey(profile), profile.platformName),
       profile.resolution,
       profile.dpi ? `${profile.dpi} DPI` : "",
-      profile.osPointerSpeed ? `桌面指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
+      profile.osPointerSpeed ? t("card.pointer", { notch: pointerNotch(profile.osPointerSpeed) }) : "",
       profile.mouse,
-      `客户端 ${profile.cfgVersion}`,
+      profile.cfgVersion ? t("detail.client", { version: profile.cfgVersion }) : "",
     ].filter(Boolean);
     const detailMeta = $("detailMeta");
     detailMeta.textContent = "";
@@ -257,15 +121,25 @@
     const grid = $("summaryGrid");
     grid.textContent = "";
     grid.append(
-      summaryCell(summary.mouseSpeed, "鼠标速度"),
-      summaryCell(summary.cameraSpeed + "%", "镜头速度"),
-      summaryCell(summary.keyboardCamera + "%", "键盘镜头"),
-      summaryCell(summary.attackMove, "攻击移动"),
-      summaryCell(profile.resolution, "分辨率"),
+      summaryCell(summary.mouseSpeed, t("detail.mouse")),
+      summaryCell(summary.cameraSpeed + "%", t("detail.camera")),
+      summaryCell(summary.keyboardCamera + "%", t("detail.keyboard")),
+      summaryCell(attackLabel(summary.attackMove), t("detail.attack")),
+      summaryCell(profile.resolution, t("detail.resolution")),
     );
-    if (profile.dpi) grid.append(summaryCell(profile.dpi + " DPI", "鼠标 DPI"));
-    if (profile.osPointerSpeed) {
-      grid.append(summaryCell(`${pointerNotch(profile.osPointerSpeed)}/11`, "桌面指针速度"));
+    if (profile.dpi) grid.append(summaryCell(profile.dpi + " DPI", t("detail.dpi")));
+    const pointer = profile.osPointerSpeed
+      ? `${t("detail.pointer")} ${pointerNotch(profile.osPointerSpeed)}/11`
+      : "";
+    const desktop = desktopParts(profile);
+    if (desktop) {
+      const cell = summaryCell([desktop, pointer].filter(Boolean).join(" · "), t("detail.reference"));
+      cell.classList.add("summary-cell-wide");
+      grid.append(cell);
+    } else if (pointer) {
+      const cell = summaryCell(`${pointerNotch(profile.osPointerSpeed)}/11`, t("detail.pointer"));
+      cell.classList.add("summary-cell-wide");
+      grid.append(cell);
     }
     renderFullSettings(profile);
     const details = document.querySelector(".full-settings");
@@ -276,21 +150,22 @@
       download.href = url;
       const fileName = profile.file
         ? profile.file.split("/").pop()
-        : `loadout-${safeFileStem(profile.title || profile.id)}.lvs`;
+        : `loadout-${safeFileStem(displayTitle(profile) || profile.id)}.lvs`;
       download.setAttribute("download", fileName);
       download.removeAttribute("aria-disabled");
-      download.textContent = "下载 .lvs";
+      download.textContent = t("detail.download");
     } else {
       download.removeAttribute("href");
       download.setAttribute("aria-disabled", "true");
-      download.textContent = "下载不可用";
+      download.textContent = t("detail.unavailable");
     }
     $("detail").hidden = false;
-    $("closeBtn").focus();
+    if (focus) $("closeBtn").focus();
   }
 
   function closeDetail() {
     $("detail").hidden = true;
+    activeProfile = null;
     if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
     lastFocus = null;
   }
@@ -298,16 +173,20 @@
   function toProfile(snapshot) {
     return {
       id: snapshot.id,
-      title: snapshot.title || "未命名",
-      region: snapshot.region || "未知区服",
+      title: snapshot.title || "",
+      region: snapshot.region || "",
       platform: snapshot.platform || "",
       platformName: snapshot.platformName || "",
-      role: snapshot.role || "未分类",
+      role: snapshot.role || "",
       resolution: snapshot.resolution || "",
       dpi: snapshot.dpi || 0,
       mouse: snapshot.mouse || "",
       osPointerSpeed: snapshot.osPointerSpeed || 0,
       osAccel: typeof snapshot.osAccel === "boolean" ? snapshot.osAccel : null,
+      desktop: snapshot.desktop || null,
+      desktopResolution: snapshot.desktopResolution || "",
+      desktopRefresh: snapshot.desktopRefresh || 0,
+      desktopScale: snapshot.desktopScale || 0,
       cfgVersion: snapshot.cfgVersion || "",
       summary: snapshot.summary || {},
       settings: {},
@@ -319,31 +198,26 @@
   function refreshRoleChips() {
     const box = $("role");
     if (!box) return;
-    const roles = [...new Set(allProfiles().map((profile) => profile.role).filter((role) => role && role !== "全部"))];
-    if (state.role !== "全部" && !roles.includes(state.role)) state.role = "全部";
-    roles.sort((a, b) => {
-      const ia = ROLE_ORDER.indexOf(a);
-      const ib = ROLE_ORDER.indexOf(b);
-      if (ia !== -1 || ib !== -1) return (ia === -1 ? ROLE_ORDER.length : ia) - (ib === -1 ? ROLE_ORDER.length : ib);
-      return a.localeCompare(b, "zh-CN");
-    });
+    const hasOther = allProfiles().some((profile) => !roleKey(profile.role));
+    const keys = [ALL, ...ROLE_ORDER, ...(hasOther ? ["other"] : [])];
+    if (state.role !== ALL && !keys.includes(state.role)) state.role = ALL;
     box.textContent = "";
-    for (const role of ["全部", ...roles]) {
+    for (const key of keys) {
       const chip = el("button", "role-chip");
       chip.type = "button";
-      chip.dataset.role = role;
-      const active = state.role === role;
+      chip.dataset.role = key;
+      const active = state.role === key;
       chip.setAttribute("aria-pressed", active ? "true" : "false");
-      if (role !== "全部") {
-        const icon = roleIconNode(role);
+      if (key !== ALL) {
+        const icon = roleIconNode(key);
         if (icon) chip.append(icon);
       }
-      chip.append(document.createTextNode(role));
+      chip.append(document.createTextNode(key === ALL ? t("filters.all") : t(`roles.${key}`)));
       chip.addEventListener("click", () => {
-        state.role = role;
+        state.role = key;
         refreshRoleChips();
         render();
-        const activeChip = [...box.querySelectorAll(".role-chip")].find((node) => node.dataset.role === role);
+        const activeChip = [...box.querySelectorAll(".role-chip")].find((node) => node.dataset.role === key);
         if (activeChip) activeChip.focus();
       });
       box.append(chip);
@@ -352,10 +226,30 @@
 
   function refreshFilters() {
     const all = allProfiles();
-    const unique = (key) => [...new Set(all.map((profile) => profile[key]).filter(Boolean))];
-    fillSelect($("region"), unique("region"), "区服");
-    fillSelect($("platform"), unique("platformName"), "大区");
-    fillSelect($("resolution"), unique("resolution"), "分辨率");
+    fillSelect($("region"), [
+      {
+        options: [
+          { value: "TENCENT", label: t("regions.TENCENT") },
+          { value: "RIOT", label: t("regions.RIOT") },
+        ],
+      },
+    ]);
+    const presentPlatforms = new Set(all.map(platformKey));
+    const groups = [
+      { label: t("regions.TENCENT"), options: CN_PLATFORMS.map((id) => ({ value: id, label: platformLabel(id, id) })) },
+      { label: t("regions.RIOT"), options: GLOBAL_PLATFORMS.map((id) => ({ value: id, label: platformLabel(id, id) })) },
+    ];
+    const extra = [...presentPlatforms].filter((id) => id !== "unknown" && !KNOWN_PLATFORMS.includes(id));
+    if (extra.length) {
+      groups.push({ label: t("filters.other"), options: extra.map((id) => ({ value: id, label: platformLabel(id, id) })) });
+    }
+    if (presentPlatforms.has("unknown")) {
+      groups.push({ options: [{ value: "unknown", label: t("filters.unknown") }] });
+    }
+    fillSelect($("platform"), groups);
+    const presentResolutions = [...new Set(all.map((profile) => profile.resolution).filter(Boolean))];
+    const resolutions = [...new Set([...KNOWN_RESOLUTIONS, ...presentResolutions])].sort();
+    fillSelect($("resolution"), [{ options: resolutions.map((value) => ({ value, label: value })) }]);
     refreshRoleChips();
   }
 
@@ -367,7 +261,7 @@
       uploadedProfiles = (data.snapshots || []).map(toProfile);
     } catch {
       uploadedProfiles = [];
-      setUploadStatus("设置库暂时不可用，先显示示例配置。", true);
+      setUploadStatus(t("upload.unavailable"), true);
     }
   }
 
@@ -385,11 +279,11 @@
       else setUploadStatus(text, true);
     };
     if (!file.name.toLowerCase().endsWith(".lvs")) {
-      fail("只接受 .lvs 快照文件");
+      fail(t("upload.invalid"));
       return;
     }
     $("uploadError").textContent = "";
-    setUploadStatus(`正在上传 ${file.name}…`, false);
+    setUploadStatus(t("upload.uploading", { name: file.name }), false);
     try {
       const form = new FormData();
       form.append("file", file);
@@ -397,13 +291,14 @@
       const response = await fetch("api/upload", { method: "POST", body: form });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-      uploadedProfiles.unshift(toProfile({ ...data.profile, id: data.id, downloadUrl: `/api/download/${data.id}` }));
+      const profile = toProfile({ ...data.profile, id: data.id, downloadUrl: `/api/download/${data.id}` });
+      uploadedProfiles.unshift(profile);
       refreshFilters();
       render();
       closeUpload();
-      setUploadStatus(`已上传：${data.profile.title}`, false);
+      setUploadStatus(t("upload.success", { title: displayTitle(profile) }), false);
     } catch (err) {
-      fail(`上传失败：${err && err.message ? err.message : err}`);
+      fail(t("upload.failed", { error: err && err.message ? err.message : err }));
     }
   }
 
@@ -423,18 +318,72 @@
     const input = $("uploadRole");
     if (!box || !input) return;
     box.textContent = "";
-    for (const role of ROLE_ORDER) {
+    for (const key of ROLE_ORDER) {
       const chip = el("button", "role-chip");
       chip.type = "button";
-      const icon = roleIconNode(role);
+      const icon = roleIconNode(key);
       if (icon) chip.append(icon);
-      chip.append(document.createTextNode(role));
+      chip.append(document.createTextNode(t(`roles.${key}`)));
       chip.addEventListener("click", () => {
-        input.value = role;
+        input.value = t(`roles.${key}`);
         input.focus();
       });
       box.append(chip);
     }
+  }
+
+  function applyStatic() {
+    for (const node of document.querySelectorAll("[data-i18n]")) {
+      const text = t(node.dataset.i18n);
+      if (text !== node.dataset.i18n) node.textContent = text;
+    }
+    for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
+      const text = t(node.dataset.i18nPlaceholder);
+      if (text !== node.dataset.i18nPlaceholder) node.placeholder = text;
+    }
+    for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
+      const text = t(node.dataset.i18nAriaLabel);
+      if (text !== node.dataset.i18nAriaLabel) node.setAttribute("aria-label", text);
+    }
+  }
+
+  function renderUpdated() {
+    $("updated").textContent = updatedAt ? t("footer.updated", { date: updatedAt }) : "";
+  }
+
+  function setMeta() {
+    const meta = i18n[state.lang] || i18n["zh-CN"];
+    document.title = meta.meta.title;
+    document.documentElement.lang = state.lang;
+    const set = (selector, value) => {
+      const node = document.querySelector(selector);
+      if (node) node.setAttribute("content", value);
+    };
+    set('meta[name="description"]', meta.meta.description);
+    set('meta[property="og:title"]', meta.meta.ogTitle);
+    set('meta[property="og:description"]', meta.meta.ogDescription);
+    set('meta[property="og:image:alt"]', meta.meta.ogAlt);
+    set('meta[property="og:locale"]', state.lang === "en" ? "en_US" : "zh_CN");
+  }
+
+  function setLang(lang) {
+    if (!i18n || !i18n[lang] || lang === state.lang) return;
+    state.lang = lang;
+    core.lang = lang;
+    try { localStorage.setItem("lv.lang", lang); } catch {}
+    const apply = () => {
+      applyStatic();
+      setMeta();
+      renderUpdated();
+      refreshFilters();
+      paintHero(sampleProfiles[0] || allProfiles()[0], true);
+      render();
+      renderUploadRoleChips();
+      if (activeProfile && !$("detail").hidden) openDetail(activeProfile, false);
+      $("langSelect").value = lang;
+    };
+    if (document.startViewTransition) document.startViewTransition(apply);
+    else apply();
   }
 
   function bindUpload() {
@@ -461,32 +410,56 @@
   }
 
   async function init() {
+    i18n = window.LV_I18N || { "zh-CN": {} };
+    const saved = (() => { try { return localStorage.getItem("lv.lang"); } catch { return ""; } })();
+    const nav = (navigator.language || "zh-CN").toLowerCase();
+    state.lang = saved && i18n[saved] ? saved : (nav.startsWith("zh") ? "zh-CN" : "en");
+    if (!i18n[state.lang]) state.lang = "zh-CN";
+    core.lang = state.lang;
+    $("langSelect").value = state.lang;
+    document.documentElement.lang = state.lang;
+    applyStatic();
+    setMeta();
+
     let samplesLoaded = false;
     try {
       const response = await fetch("data/settings.json", { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       sampleProfiles = (data.profiles || []).map((profile) => ({ ...profile, source: "sample" }));
-      $("updated").textContent = data.updatedAt ? `更新于 ${data.updatedAt}` : "";
+      updatedAt = data.updatedAt || "";
+      renderUpdated();
       samplesLoaded = true;
     } catch {
-      $("count").textContent = "示例配置加载失败，请刷新重试。";
+      $("count").textContent = t("count.failed");
     }
 
     await loadUploads();
     refreshFilters();
     if (samplesLoaded || uploadedProfiles.length) render();
 
+    $("langSelect").addEventListener("change", (event) => setLang(event.target.value));
     $("search").addEventListener("input", (event) => {
       state.query = event.target.value.trim().toLowerCase();
       render();
     });
-    for (const [id, key] of [["region", "region"], ["platform", "platform"], ["resolution", "resolution"]]) {
+    for (const id of ["region", "platform", "resolution"]) {
       $(id).addEventListener("change", (event) => {
-        state[key] = event.target.value;
+        state[id] = event.target.value;
         render();
       });
     }
+    $("clearFilters").addEventListener("click", () => {
+      state.region = ALL;
+      state.platform = ALL;
+      state.role = ALL;
+      state.resolution = ALL;
+      state.query = "";
+      $("search").value = "";
+      refreshFilters();
+      render();
+      $("search").focus();
+    });
     $("closeBtn").addEventListener("click", closeDetail);
     $("detail").addEventListener("click", (event) => {
       if (event.target === $("detail")) closeDetail();
@@ -496,8 +469,6 @@
         .filter((node) => !node.disabled && node.offsetParent !== null);
       if (!focusables.length) return;
       const index = focusables.indexOf(document.activeElement);
-      // -1 means focus is outside the dialog (background or browser chrome):
-      // wrap forward Tab to the first control and Shift+Tab to the last.
       if (event.shiftKey && (index <= 0 || index === -1)) {
         event.preventDefault();
         focusables[focusables.length - 1].focus();

@@ -8,8 +8,8 @@
 </head>
 <body>
   <div id="runtimeError" class="runtime-error" hidden>
-    <h1>桌面运行时未加载</h1>
-    <p>请通过 LoadoutVault.exe 启动本程序；浏览器预览请加 <span class="mono">?preview=1</span>。</p>
+    <h1 data-i18n="runtime.title">桌面运行时未加载</h1>
+    <p data-i18n="runtime.body">请通过 LoadoutVault.exe 启动本程序；浏览器预览请加 ?preview=1。</p>
   </div>
   <svg class="sprite" aria-hidden="true" focusable="false">
     <symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -23,47 +23,51 @@
       <div class="brand">
         <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
           <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="var(--accent)"/>
-          <path d="M9.5 16.5l4.3 4.3 8.7-9.2" fill="none" stroke="var(--bg)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M9.5 16.5l4.3 4.3 8.7-9.2" fill="none" stroke="var(--on-accent)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span>LoadoutVault</span>
       </div>
       <div class="topbar-right">
+        <select id="langSelect" class="lang-select" data-i18n-aria-label="lang.label" aria-label="语言">
+          <option value="zh-CN">中文</option>
+          <option value="en">English</option>
+        </select>
         <span id="installStatus" class="install-status" role="status">
           <span class="dot" aria-hidden="true"></span>
-          <span id="installText">正在检测客户端</span>
+          <span id="installText" data-i18n="install.detecting">正在检测客户端</span>
         </span>
-        <button id="rescanBtn" class="btn btn-quiet" type="button">重新检测</button>
+        <button id="rescanBtn" class="btn btn-quiet" type="button" data-i18n="install.rescan">重新检测</button>
       </div>
     </header>
 
     <main class="workspace">
-      <aside class="sidebar" aria-label="快照列表">
+      <aside class="sidebar" data-i18n-aria-label="sidebar.label" aria-label="快照列表">
         <div class="sidebar-head">
-          <h1>快照</h1>
+          <h1 data-i18n="sidebar.title">快照</h1>
           <button id="newSnapshotBtn" class="btn" type="button">
             <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
-            新建快照
+            <span data-i18n="sidebar.new">新建快照</span>
           </button>
-          <button id="importBtn" class="btn btn-quiet" type="button">导入快照</button>
+          <button id="importBtn" class="btn btn-quiet" type="button" data-i18n="sidebar.import">导入快照</button>
         </div>
-        <div id="snapshotList" class="snapshot-list" role="listbox" aria-label="设置快照"></div>
+        <div id="snapshotList" class="snapshot-list" role="listbox" data-i18n-aria-label="sidebar.listLabel" aria-label="设置快照"></div>
       </aside>
 
-      <section class="detail" aria-label="快照详情">
+      <section class="detail" data-i18n-aria-label="detail.aria" aria-label="快照详情">
         <div id="recoveryNotice" class="recovery" role="alert" hidden>
           <span id="recoveryText"></span>
-          <button id="recoveryBtn" class="link-btn" type="button">还原应用前的设置</button>
+          <button id="recoveryBtn" class="link-btn" type="button" data-i18n="recovery.restore">还原应用前的设置</button>
         </div>
 
         <div id="detailEmpty" class="empty-state">
-          <h2>还没有快照</h2>
-          <p>把当前游戏内设置存成一份快照。换机、重装或换号后都能还原。</p>
+          <h2 data-i18n="empty.title">还没有快照</h2>
+          <p data-i18n="empty.body">把当前游戏内设置存成一份快照。换机、重装或换号后都能还原。</p>
           <ol class="empty-steps">
-            <li>登录要保存设置的账号</li>
-            <li>点「新建快照」</li>
-            <li>换号后选中快照，点「应用到当前账号」</li>
+            <li data-i18n="empty.step1">登录要保存设置的账号</li>
+            <li data-i18n="empty.step2">点「新建快照」</li>
+            <li data-i18n="empty.step3">换号后选中快照，点「应用到当前账号」</li>
           </ol>
-          <button id="emptyCreateBtn" class="btn btn-primary" type="button">创建第一个快照</button>
+          <button id="emptyCreateBtn" class="btn btn-primary" type="button" data-i18n="empty.create">创建第一个快照</button>
         </div>
 
         <div id="detailContent" hidden>
@@ -72,10 +76,10 @@
               <div class="title-row">
                 <h2 id="snapshotTitle">—</h2>
                 <div class="title-links">
-                  <button id="exportBtn" class="link-quiet" type="button">导出分享</button>
-                  <button id="renameBtn" class="link-quiet" type="button">重命名</button>
-                  <button id="dupBtn" class="link-quiet" type="button">复制</button>
-                  <button id="feelBtn" class="link-quiet" type="button">档案</button>
+                  <button id="exportBtn" class="link-quiet" type="button" data-i18n="detail.export">导出分享</button>
+                  <button id="renameBtn" class="link-quiet" type="button" data-i18n="detail.rename">重命名</button>
+                  <button id="dupBtn" class="link-quiet" type="button" data-i18n="detail.duplicate">复制</button>
+                  <button id="feelBtn" class="link-quiet" type="button" data-i18n="detail.feel">档案</button>
                 </div>
               </div>
               <p id="snapshotMeta" class="meta"></p>
@@ -84,14 +88,14 @@
             <div class="detail-actions">
               <label class="check">
                 <input id="includeHardware" type="checkbox">
-                <span>同时迁移画面设置</span>
+                <span data-i18n="detail.migrateVideo">同时迁移画面设置</span>
               </label>
-              <button id="restoreBtn" class="btn btn-primary" type="button">还原到本机</button>
+              <button id="restoreBtn" class="btn btn-primary" type="button" data-i18n="detail.restore">还原到本机</button>
             </div>
           </div>
 
           <p class="hint meta-line">
-            <span>分辨率、窗口模式、帧率上限与画质默认保留本机</span><span id="versionNote"></span><span id="lockText"></span><button id="lockBtn" class="link-btn" type="button">锁定设置</button>
+            <span data-i18n="detail.hardwareNote">分辨率、窗口模式、帧率上限与画质默认保留本机</span><span id="versionNote"></span><span id="lockText"></span><button id="lockBtn" class="link-btn" type="button" data-i18n="detail.lock">锁定设置</button>
           </p>
           <p id="clientHint" class="hint" hidden></p>
           <p id="planStatus" class="status-line" role="status"></p>
@@ -99,15 +103,15 @@
           <div id="summary" class="summary" hidden>
             <div class="summary-item">
               <span id="sumWrites" class="num">0</span>
-              <span class="label">将写入</span>
+              <span class="label" data-i18n="summary.writes">将写入</span>
             </div>
             <div class="summary-item">
               <span id="sumKept" class="num">0</span>
-              <span class="label">保留本机</span>
+              <span class="label" data-i18n="summary.kept">保留本机</span>
             </div>
             <div class="summary-item">
               <span id="sumSkipped" class="num">0</span>
-              <span class="label">跳过</span>
+              <span class="label" data-i18n="summary.skipped">跳过</span>
             </div>
           </div>
 
@@ -115,13 +119,13 @@
         </div>
 
         <div id="installPrompt" class="install-prompt" hidden>
-          <h2 id="installTitle">未找到英雄联盟客户端</h2>
-          <p id="installHint">选择英雄联盟安装目录（国服是包含 <span class="mono">Game/Config</span> 的那一层，国际服是包含 <span class="mono">Config</span> 的那一层）。</p>
+          <h2 id="installTitle" data-i18n="install.title">未找到英雄联盟客户端</h2>
+          <p id="installHint" data-i18n="install.hint">选择英雄联盟安装目录（国服是包含 Game/Config 的那一层，国际服是包含 Config 的那一层）。</p>
           <div id="installChoices" class="install-choices" hidden></div>
-          <label class="field-label" for="installPath">安装目录</label>
+          <label class="field-label" for="installPath" data-i18n="install.path">安装目录</label>
           <div class="path-row">
-            <input id="installPath" type="text" aria-label="安装目录" placeholder="D:\WeGameApps\英雄联盟（含经典模式）" spellcheck="false" autocomplete="off">
-            <button id="usePathBtn" class="btn" type="button">使用此路径</button>
+            <input id="installPath" type="text" data-i18n-aria-label="install.path" aria-label="安装目录" placeholder="D:\WeGameApps\英雄联盟（含经典模式）" spellcheck="false" autocomplete="off">
+            <button id="usePathBtn" class="btn" type="button" data-i18n="install.usePath">使用此路径</button>
           </div>
           <p id="installError" class="form-error" role="alert"></p>
         </div>
@@ -129,10 +133,10 @@
     </main>
 
     <footer class="statusbar">
-      <span>非官方项目 · 写入前自动备份 · 运行时应用重启后生效</span>
+      <span data-i18n="footer.note">非官方项目 · 写入前自动备份 · 运行时应用重启后生效</span>
       <span class="statusbar-right">
         <button id="updateBtn" class="link-btn" type="button" hidden></button>
-        <button id="openDataBtn" class="link-btn" type="button">数据目录</button>
+        <button id="openDataBtn" class="link-btn" type="button" data-i18n="footer.dataDir">数据目录</button>
         <span id="appVersion" class="version"></span>
         <span id="lastAction" class="last-action"></span>
       </span>
@@ -141,41 +145,42 @@
 
   <div id="modal" class="modal" hidden>
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalBody">
-      <h2 id="modalTitle">还原这份快照？</h2>
+      <h2 id="modalTitle" data-i18n="modal.title">还原这份快照？</h2>
       <p id="modalBody"></p>
-      <p id="modalNote" class="modal-note">写入前会自动备份当前设置。</p>
+      <p id="modalNote" class="modal-note" data-i18n="modal.note">写入前会自动备份当前设置。</p>
       <div class="modal-actions">
-        <button id="cancelBtn" class="btn" type="button">取消</button>
-        <button id="confirmBtn" class="btn btn-primary" type="button">写入并备份</button>
+        <button id="cancelBtn" class="btn" type="button" data-i18n="modal.cancel">取消</button>
+        <button id="confirmBtn" class="btn btn-primary" type="button" data-i18n="modal.confirm">写入并备份</button>
       </div>
     </div>
   </div>
 
   <div id="nameModal" class="modal" hidden>
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="nameTitle">
-      <h2 id="nameTitle">新建快照</h2>
-      <p id="nameHint" class="modal-note">名字只影响显示，不会写入游戏配置。</p>
+      <h2 id="nameTitle" data-i18n="name.title">新建快照</h2>
+      <p id="nameHint" class="modal-note" data-i18n="name.hint">名字只影响显示，不会写入游戏配置。</p>
       <div id="nameField">
-        <label class="field-label" for="nameInput">名称</label>
+        <label class="field-label" for="nameInput" data-i18n="name.name">名称</label>
         <input id="nameInput" type="text" maxlength="40" autocomplete="off" spellcheck="false">
       </div>
       <div id="ctxFields">
-        <label class="field-label" for="roleInput">常用位置（可选）</label>
-        <div id="roleChips" class="role-chips" role="group" aria-label="常用位置快捷选择"></div>
-        <input id="roleInput" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="例如 中单，或自定义">
-        <label class="field-label" for="dpiInput">鼠标 DPI（可选，只做记录）</label>
-        <input id="dpiInput" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" placeholder="例如 800">
-        <label class="field-label" for="mouseInput">鼠标型号（可选）</label>
-        <input id="mouseInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="例如 G Pro X Superlight">
+        <label class="field-label" for="roleInput" data-i18n="name.role">常用位置（可选）</label>
+        <div id="roleChips" class="role-chips" role="group" data-i18n-aria-label="name.role" aria-label="常用位置快捷选择"></div>
+        <input id="roleInput" type="text" maxlength="12" autocomplete="off" spellcheck="false" data-i18n-placeholder="name.rolePlaceholder" placeholder="例如 中单，或自定义">
+        <label class="field-label" for="dpiInput" data-i18n="name.dpi">鼠标 DPI（可选，只做记录）</label>
+        <input id="dpiInput" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" data-i18n-placeholder="name.dpiPlaceholder" placeholder="例如 800">
+        <label class="field-label" for="mouseInput" data-i18n="name.mouse">鼠标型号（可选）</label>
+        <input id="mouseInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" data-i18n-placeholder="name.mousePlaceholder" placeholder="例如 G Pro X Superlight">
       </div>
       <p id="nameError" class="form-error" role="alert"></p>
       <div class="modal-actions">
-        <button id="nameCancelBtn" class="btn" type="button">取消</button>
-        <button id="nameSaveBtn" class="btn btn-primary" type="button">创建</button>
+        <button id="nameCancelBtn" class="btn" type="button" data-i18n="name.cancel">取消</button>
+        <button id="nameSaveBtn" class="btn btn-primary" type="button" data-i18n="name.create">创建</button>
       </div>
     </div>
   </div>
 
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

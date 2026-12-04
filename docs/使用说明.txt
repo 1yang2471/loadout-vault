@@ -15,10 +15,13 @@ LoadoutVault 使用说明
    顶部会自动显示区服、大区、客户端版本和当前账号。
 2. 点左上角「新建快照」，名字默认是账号名，确认即可。
    顺手选一下常用位置，填一下鼠标 DPI 和型号（可选）：只做记录，方便别人参考，不会写进游戏。
+   桌面分辨率、刷新率和 DPI 缩放也会自动记录，同样只作参考。
 3. 退出登录，换成另一个账号。
 4. 在左侧选中刚才的快照，点「应用到当前账号」。
 5. 重启客户端，设置生效。
    之后在游戏里继续调整设置，也会正常保存，不会被工具挡住。
+
+右上角的语言选择可以在 中文 / English 之间切换，不需要重启。
 
 
 它改了什么
@@ -78,3 +81,91 @@ Windows 提示「未知发布者」？
 LoadoutVault 是非官方项目，与 Riot Games 无关，不代表 Riot Games 的观点。
 Riot Games 及相关名称是 Riot Games, Inc. 的商标。
 本项目采用 MIT 许可证。
+
+
+English
+=======
+LoadoutVault is an unofficial League of Legends settings snapshot tool. Save the
+current account's in-game settings, then restore them after switching accounts,
+reinstalling or moving to another PC.
+
+Requirements
+------------
+- Windows 10 / 11 (64-bit)
+- Microsoft Edge WebView2 runtime (included with Windows 11; if Windows 10 asks
+  for it, install it from the prompt)
+
+First run
+---------
+1. Log in to the account you want to save, then open LoadoutVault.
+   The top bar shows the region, server, client version and current account.
+2. Click New snapshot in the top-left. The name defaults to the account name;
+   confirm it. Pick a role and optionally fill in mouse DPI and model: this is
+   reference data and is never written to the game.
+   Desktop resolution, refresh rate and DPI scale are captured automatically
+   for reference as well.
+3. Log out and switch to the other account.
+4. Select the snapshot in the sidebar and click Apply to current account.
+5. Restart the client. Settings apply, and later in-game changes save normally.
+
+Use the language selector in the top-right to switch between 中文 and English
+without restarting.
+
+What it changes
+---------------
+It only reads and writes these files in the client's Game/Config folder:
+  game.cfg, input.ini, PersistedSettings.json
+
+- No process injection, no game memory reads, no gameplay automation.
+- Every write is backed up first in %APPDATA%\LoadoutVault\backups.
+- Snapshots live in %APPDATA%\LoadoutVault\snapshots.
+- The Data folder button in the status bar opens this folder.
+- To delete a snapshot: open Data folder -> snapshots, remove the .lvs file,
+  then restart the app.
+
+Sharing
+-------
+- Select a snapshot and click Export. The exported .lvs has the account ID and
+  account name stripped.
+- To import a snapshot from another player, click Import snapshot and choose
+  the .lvs file.
+- You can also upload snapshots to the gallery:
+  https://loadout-vault.pages.dev
+
+Uninstall
+---------
+Uninstall from Windows Settings -> Apps. Snapshots and backups stay in
+%APPDATA%\LoadoutVault; delete that folder manually to remove them completely.
+
+FAQ
+---
+Client not found?
+  Click Detect again. If that fails, enter the install folder manually: the CN
+  layout contains Game/Config, the global layout contains Config.
+
+Both CN and global clients installed?
+  The app lists the detected clients (region, version, path); pick one. Use
+  Detect again to switch later.
+
+Applied but nothing changed?
+  Fully exit and restart the client. If it was running during the apply, the
+  settings take effect on restart.
+
+In-game changes do not save?
+  Check whether Lock settings is enabled on the detail page. Unlock it before
+  changing settings in-game.
+
+Windows says "Unknown publisher"?
+  The build is not code-signed. Choose More info -> Run anyway.
+
+Resolution / window mode / frame cap did not move?
+  These are hardware-bound and stay with this PC by default. Tick Also migrate
+  video settings to include them.
+
+Disclaimer
+----------
+LoadoutVault is not endorsed by Riot Games and does not reflect the views of Riot
+Games or anyone involved in producing or managing Riot Games properties. Riot
+Games and all associated properties are trademarks or registered trademarks of
+Riot Games, Inc. Riot Games does not endorse or sponsor this project.
+This project is MIT licensed.

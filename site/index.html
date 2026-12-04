@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="英雄联盟设置快照分享库：按区服、大区、位置、分辨率筛选，下载 .lvs 后在 LoadoutVault 客户端导入。">
-  <meta name="theme-color" content="#9A4318">
+  <meta name="theme-color" content="#0B111A">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:site_name" content="LoadoutVault 设置库">
@@ -14,87 +14,96 @@
   <meta property="og:image" content="https://loadout-vault.pages.dev/assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="LoadoutVault 设置库首页：别人的设置，直接拿来用。">
+  <meta property="og:image:alt" content="LoadoutVault 设置库：改变，就是好事。">
   <meta name="twitter:card" content="summary_large_image">
   <title>LoadoutVault 设置库</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <noscript><p class="noscript">设置库需要启用 JavaScript 才能浏览。</p></noscript>
+  <noscript><p class="noscript" data-i18n="noscript">设置库需要启用 JavaScript 才能浏览。</p></noscript>
   <header class="topbar">
     <div class="brand">
       <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
         <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="var(--accent)"/>
-        <path d="M9.5 16.5l4.3 4.3 8.7-9.2" fill="none" stroke="var(--bg)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M9.5 16.5l4.3 4.3 8.7-9.2" fill="none" stroke="var(--on-accent)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <span class="brand-name">LoadoutVault</span>
-      <span class="brand-sub">设置库</span>
+      <span class="brand-sub" data-i18n="brand.sub">设置库</span>
     </div>
     <div class="top-actions">
-      <a class="link-quiet" href="https://github.com/sunrise2471/loadout-vault/releases/latest" target="_blank" rel="noopener">下载客户端</a>
-      <button id="uploadBtn" class="btn btn-primary btn-small" type="button">上传设置</button>
+      <select id="langSelect" class="lang-select" data-i18n-aria-label="lang.label" aria-label="语言">
+        <option value="zh-CN">中文</option>
+        <option value="en">English</option>
+      </select>
+      <a class="link-quiet" href="https://github.com/sunrise2471/loadout-vault/releases/latest" target="_blank" rel="noopener" data-i18n="header.download">下载客户端</a>
+      <button id="uploadBtn" class="btn btn-primary btn-small" type="button" data-i18n="header.upload">上传设置</button>
     </div>
   </header>
 
   <main class="page">
     <section class="hero">
       <div class="hero-copy">
-        <h1>别人的设置，直接拿来用。</h1>
-        <p>按区服、大区、位置、分辨率筛选，下载 <span class="mono">.lvs</span> 快照，在客户端「导入快照」即可。</p>
-        <p class="notice">示例配置可直接下载；点右上角「上传设置」分享你的快照。上传后公开可见，账号信息会被剥离，只保留设置文件与位置/DPI 等手感档案。</p>
+        <h1 class="hero-quote"><span class="quote-mark" data-i18n="hero.quoteOpen">“</span><span data-i18n="hero.quoteText">改变，就是好事。</span><span class="quote-mark" data-i18n="hero.quoteClose">”</span></h1>
+        <p class="quote-by" data-i18n="hero.attribution">— 卡兹克</p>
+        <p class="hero-body" data-i18n="hero.body">把当前账号的游戏内设置存成快照；登录另一个账号后，还原鼠标、镜头、按键和 HUD。也可以从设置库下载一份快照。</p>
+        <p class="notice" data-i18n="hero.notice">示例配置可直接下载；点右上角「上传设置」分享你的快照。上传后公开可见，账号信息会被剥离，只保留三个游戏内设置文件与位置/DPI 等参考档案。</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#grid">浏览配置</a>
+          <a class="btn btn-primary" href="#grid" data-i18n="hero.cta">浏览配置</a>
         </div>
       </div>
       <aside id="heroCard" class="hero-card" aria-hidden="true" hidden></aside>
     </section>
 
-    <section class="filters" aria-label="筛选">
-      <label class="sr-only" for="search">搜索配置</label>
-      <input id="search" class="search" type="search" aria-label="搜索配置" placeholder="搜索标题、大区或位置" autocomplete="off" spellcheck="false">
+    <section class="filters" data-i18n-aria-label="filters.label" aria-label="筛选">
+      <label class="sr-only" for="search" data-i18n="filters.searchLabel">搜索配置</label>
+      <input id="search" class="search" type="search" data-i18n-aria-label="filters.searchLabel" data-i18n-placeholder="filters.searchPlaceholder" aria-label="搜索配置" placeholder="搜索标题、大区或位置" autocomplete="off" spellcheck="false">
       <label class="select-wrap">
-        <span>区服</span>
-        <select id="region"></select>
+        <span data-i18n="filters.region">区服</span>
+        <select id="region" data-i18n-aria-label="filters.region" aria-label="区服"></select>
       </label>
       <label class="select-wrap">
-        <span>大区</span>
-        <select id="platform"></select>
+        <span data-i18n="filters.platform">大区</span>
+        <select id="platform" data-i18n-aria-label="filters.platform" aria-label="大区"></select>
       </label>
       <label class="select-wrap">
-        <span>分辨率</span>
-        <select id="resolution"></select>
+        <span data-i18n="filters.resolution">分辨率</span>
+        <select id="resolution" data-i18n-aria-label="filters.resolution" aria-label="分辨率"></select>
       </label>
       <div class="role-filter">
-        <span class="filter-label">位置</span>
-        <div id="role" class="role-chips" role="group" aria-label="按位置筛选"></div>
+        <span class="filter-label" data-i18n="filters.role">位置</span>
+        <div id="role" class="role-chips" role="group" data-i18n-aria-label="filters.roleGroup" aria-label="按位置筛选"></div>
       </div>
     </section>
 
     <div id="count" class="count" role="status"></div>
     <p id="uploadStatus" class="upload-status" hidden role="status"></p>
-    <section id="grid" class="grid" aria-label="配置列表"></section>
-    <p id="empty" class="empty" hidden>没有匹配的配置。换个筛选条件，或清空搜索试试。</p>
+    <section id="grid" class="grid" data-i18n-aria-label="filters.list" aria-label="配置列表"></section>
+    <p id="empty" class="empty" hidden>
+      <span id="emptyText" data-i18n="empty.text">没有匹配的配置。换个筛选条件，或清空搜索试试。</span>
+      <button id="clearFilters" class="link-btn" type="button" data-i18n="empty.clear">清空筛选</button>
+    </p>
   </main>
 
   <footer class="footer">
-    <span>非官方项目，与 Riot Games 无关。快照下载后可在 LoadoutVault 客户端「导入快照」。</span>
+    <span data-i18n="footer.note">非官方项目，与 Riot Games 无关。快照下载后可在 LoadoutVault 客户端「导入快照」。</span>
+    <a class="link-quiet footer-download" href="https://github.com/sunrise2471/loadout-vault/releases/latest" target="_blank" rel="noopener" data-i18n="header.download">下载客户端</a>
     <span id="updated" class="updated"></span>
   </footer>
 
   <div id="detail" class="modal" hidden>
     <div class="panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
-      <button id="closeBtn" class="close" type="button" aria-label="关闭">×</button>
+      <button id="closeBtn" class="close" type="button" data-i18n-aria-label="detail.close" aria-label="关闭">×</button>
       <div class="detail-head">
         <div>
           <h2 id="detailTitle"></h2>
           <p id="detailMeta" class="detail-meta"></p>
         </div>
-        <a id="downloadBtn" class="btn btn-primary" href="#" download>下载 .lvs</a>
+        <a id="downloadBtn" class="btn btn-primary" href="#" download data-i18n="detail.download">下载 .lvs</a>
       </div>
       <div id="summaryGrid" class="summary-grid"></div>
       <details class="full-settings">
-        <summary>完整设置</summary>
+        <summary data-i18n="detail.fullSettings">完整设置</summary>
         <div id="settingsBody"></div>
       </details>
     </div>
@@ -102,20 +111,22 @@
 
   <div id="uploadModal" class="modal" hidden>
     <div class="panel panel-small" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
-      <button id="uploadClose" class="close" type="button" aria-label="关闭">×</button>
-      <h2 id="uploadTitle">上传快照</h2>
-      <p class="modal-note">上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个核心设置文件与位置/DPI/鼠标型号。</p>
-      <label class="field-label" for="uploadRole">常用位置（可选，方便别人筛选）</label>
-      <div id="uploadRoleChips" class="role-chips role-chips-upload" role="group" aria-label="常用位置快捷选择"></div>
-      <input id="uploadRole" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="例如 中单，或自定义">
+      <button id="uploadClose" class="close" type="button" data-i18n-aria-label="detail.close" aria-label="关闭">×</button>
+      <h2 id="uploadTitle" data-i18n="upload.title">上传快照</h2>
+      <p class="modal-note" data-i18n="upload.note">上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个游戏内设置文件；DPI、鼠标型号、桌面指针与显示环境只作参考，不会写入下载者的游戏或系统。</p>
+      <label class="field-label" for="uploadRole" data-i18n="upload.roleLabel">常用位置（可选，方便别人筛选）</label>
+      <div id="uploadRoleChips" class="role-chips role-chips-upload" role="group" data-i18n-aria-label="filters.roleGroup" aria-label="常用位置快捷选择"></div>
+      <input id="uploadRole" type="text" maxlength="12" autocomplete="off" spellcheck="false" data-i18n-placeholder="upload.rolePlaceholder" placeholder="例如 中单，或自定义">
       <p id="uploadError" class="form-error" role="alert"></p>
       <div class="modal-actions">
-        <button id="uploadCancel" class="btn" type="button">取消</button>
-        <button id="uploadPick" class="btn btn-primary" type="button">选择 .lvs 文件</button>
+        <button id="uploadCancel" class="btn" type="button" data-i18n="upload.cancel">取消</button>
+        <button id="uploadPick" class="btn btn-primary" type="button" data-i18n="upload.pick">选择 .lvs 文件</button>
       </div>
     </div>
   </div>
 
+  <script src="i18n.js"></script>
+  <script src="core.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

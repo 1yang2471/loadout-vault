@@ -111,6 +111,22 @@ function sanitizePlatform(raw) {
  * Anything out of range is dropped rather than rejected — an unknown DPI is
  * better than refusing an otherwise valid snapshot.
  */
+function sanitizeDesktop(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const out = {};
+  const width = Number(raw.width);
+  const height = Number(raw.height);
+  if (Number.isInteger(width) && Number.isInteger(height) && width >= 640 && width <= 10000 && height >= 480 && height <= 10000) {
+    out.width = width;
+    out.height = height;
+  }
+  const refresh = Number(raw.refreshHz);
+  if (Number.isInteger(refresh) && refresh >= 30 && refresh <= 500) out.refreshHz = refresh;
+  const scale = Number(raw.scalePercent);
+  if (Number.isInteger(scale) && scale >= 50 && scale <= 500) out.scalePercent = scale;
+  return Object.keys(out).length ? out : null;
+}
+
 function sanitizeContext(raw) {
   if (!raw || typeof raw !== "object") return null;
   const out = {};
@@ -123,6 +139,8 @@ function sanitizeContext(raw) {
   const speed = Number(raw.osPointerSpeed);
   if (Number.isInteger(speed) && speed >= 1 && speed <= 20) out.osPointerSpeed = speed;
   if (typeof raw.osAccel === "boolean") out.osAccel = raw.osAccel;
+  const desktop = sanitizeDesktop(raw.desktop);
+  if (desktop) out.desktop = desktop;
   return Object.keys(out).length ? out : null;
 }
 
@@ -231,6 +249,10 @@ export async function parseAndSanitize(input, options = {}) {
     mouse: context?.mouse || "",
     osPointerSpeed: context?.osPointerSpeed || 0,
     osAccel: typeof context?.osAccel === "boolean" ? context.osAccel : null,
+    desktop: context?.desktop || null,
+    desktopResolution: context?.desktop ? `${context.desktop.width}x${context.desktop.height}` : "",
+    desktopRefresh: context?.desktop?.refreshHz || 0,
+    desktopScale: context?.desktop?.scalePercent || 0,
     cfgVersion,
     summary: {
       mouseSpeed,

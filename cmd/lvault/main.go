@@ -101,8 +101,16 @@ func cmdSnapshot(args []string) {
 		accel := ptr.Accel
 		ctx.OSAccel = &accel
 	}
+	if display, err := osinput.ReadDisplay(); err == nil {
+		ctx.Desktop = &lolcfg.DesktopContext{
+			Width:        display.Width,
+			Height:       display.Height,
+			RefreshHz:    display.RefreshHz,
+			ScalePercent: display.ScalePercent,
+		}
+	}
 	opts := lolcfg.SnapshotOptions{}
-	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil {
+	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil || ctx.Desktop != nil {
 		opts.Context = &ctx
 	}
 	snap, err := lolcfg.CreateSnapshot(cfg, region, opts)

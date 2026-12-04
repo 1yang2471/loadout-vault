@@ -18,6 +18,7 @@
     support: "position-utility.svg",
   };
   const els = {
+    langSelect: $("langSelect"),
     installStatus: $("installStatus"),
     installText: $("installText"),
     rescanBtn: $("rescanBtn"),
@@ -93,6 +94,7 @@
     fileCount: 3,
     role: "中单",
     dpi: 1600,
+    desktop: { width: 2560, height: 1440, refreshHz: 165, scalePercent: 125 },
   };
   const demoSnapshots = [{ ...demoSnapshot }];
   let demoSeq = 0;
@@ -224,19 +226,82 @@
   let recoveryTarget = null;
   let install = null;
   let currentAccount = "";
+  let currentPlatform = "";
   let currentPlatformName = "";
   let clientRunning = false;
   let clientStateUnknown = false;
   let busy = false;
   let updateURL = "";
+  let updateVersion = "";
   let nameMode = null;
   let nameTarget = null;
   let nameTrigger = null;
+  let i18n = null;
+  let lang = "zh-CN";
+
+  function t(key, vars) {
+    const dict = (i18n && (i18n[lang] || i18n["zh-CN"])) || {};
+    const raw = key.split(".").reduce((node, part) => (node == null ? undefined : node[part]), dict);
+    let text = typeof raw === "string" ? raw : key;
+    if (vars) {
+      for (const [name, value] of Object.entries(vars)) {
+        text = text.split(`{${name}}`).join(String(value));
+      }
+    }
+    return text;
+  }
+
+  function countKey(base, count) {
+    return count === 1 ? `${base}One` : base;
+  }
+
+  function applyStatic() {
+    for (const node of document.querySelectorAll("[data-i18n]")) {
+      const text = t(node.dataset.i18n);
+      if (text !== node.dataset.i18n) node.textContent = text;
+    }
+    for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
+      const text = t(node.dataset.i18nPlaceholder);
+      if (text !== node.dataset.i18nPlaceholder) node.placeholder = text;
+    }
+    for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
+      const text = t(node.dataset.i18nAriaLabel);
+      if (text !== node.dataset.i18nAriaLabel) node.setAttribute("aria-label", text);
+    }
+  }
+
+  const ERROR_MAP = [
+    ["没有需要写入的项", "Nothing to write"],
+    ["快照路径不在应用目录内", "Snapshot path is outside the app data folder"],
+    ["备份路径不在应用目录内", "Backup path is outside the app data folder"],
+    ["不是快照文件", "Not a snapshot file"],
+    ["不是有效的英雄联盟配置目录", "Not a valid League config folder"],
+    ["写入记录缺少客户端安装目录", "The apply record has no client install folder"],
+    ["写入记录中的安装目录无效", "The apply record's install folder is invalid"],
+    ["这份备份属于另一个客户端安装", "This backup belongs to another client install"],
+    ["读取 game.cfg 失败", "Could not read game.cfg"],
+    ["读取 input.ini 失败", "Could not read input.ini"],
+    ["读取 PersistedSettings.json 失败", "Could not read PersistedSettings.json"],
+    ["快照不存在", "Snapshot not found"],
+    ["Riot Client 未返回当前账号", "Riot Client did not return the current account"],
+    ["lockfile 格式无效", "Invalid lockfile format"],
+    ["lockfile 端口无效", "Invalid lockfile port"],
+    ["游戏客户端正在运行", "The game client is running"],
+    ["客户端正在运行", "The client is running"],
+  ];
+
+  function localizeError(text) {
+    if (lang !== "en") return text;
+    for (const [zh, en] of ERROR_MAP) {
+      if (text.startsWith(zh)) return en + text.slice(zh.length);
+    }
+    return text;
+  }
 
   function message(err) {
-    if (!err) return "未知错误";
-    if (typeof err === "string") return err;
-    return err.message || String(err);
+    if (!err) return t("common.unknownError");
+    const text = typeof err === "string" ? err : (err.message || String(err));
+    return localizeError(text);
   }
 
   function displayName(name) {
@@ -244,7 +309,7 @@
   }
 
   function shortVersion(value) {
-    if (!value) return "未知";
+    if (!value) return t("common.unknown");
     const parts = String(value).split(".");
     return parts.length >= 2 ? parts.slice(0, 3).join(".") : String(value);
   }
@@ -256,28 +321,33 @@
   }
 
   function regionLabel(region) {
-    if (region === "TENCENT") return "国服";
-    if (region === "RIOT") return "国际服";
-    return region || "未知区服";
+    if (region === "TENCENT") return t("region.TENCENT");
+    if (region === "RIOT") return t("region.RIOT");
+    return region || t("region.unknown");
+  }
+
+  function platformLabel(id, fallback) {
+    if (!id) return fallback || t("region.unknown");
+    const dict = (i18n && i18n[lang] && i18n[lang].platforms) || {};
+    return dict[id] || fallback || id;
   }
 
   function renderLock(locked) {
-    els.lockText.textContent = locked
-      ? "本机账号设置已锁定，游戏内调整不会保存"
-      : "本机账号设置未锁定，游戏内调整会正常保存";
-    els.lockBtn.textContent = locked ? "解锁设置" : "锁定设置";
+    els.lockText.textContent = locked ? t("status.locked") : t("status.unlocked");
+    els.lockBtn.textContent = locked ? t("detail.unlock") : t("detail.lock");
   }
 
   function updateInstallText() {
     const dot = els.installStatus.querySelector(".dot");
     if (!install) {
       dot.classList.add("is-off");
-      els.installText.textContent = "未检测到客户端";
+      els.installText.textContent = t("status.noClient");
       return;
     }
     dot.classList.remove("is-off");
     const parts = [regionLabel(install.region)];
-    if (currentPlatformName) parts.push(currentPlatformName);
+    const platform = platformLabel(currentPlatform, currentPlatformName);
+    if (platform) parts.push(platform);
     parts.push(shortVersion(install.cfgVersion));
     if (currentAccount) parts.push(currentAccount);
     els.installText.textContent = parts.join(" · ");
@@ -286,6 +356,8 @@
   function setInstall(info) {
     if (!info) {
       currentAccount = "";
+      currentPlatform = "";
+      currentPlatformName = "";
       updateInstallText();
       return;
     }
@@ -361,6 +433,25 @@
     return hit ? hit[1] : "";
   }
 
+  function desktopParts(snapshot) {
+    const desktop = snapshot.desktop || {};
+    const resolution = desktop.resolution
+      || (desktop.width && desktop.height ? `${desktop.width}x${desktop.height}` : "");
+    const refresh = desktop.refreshHz || 0;
+    const scale = desktop.scalePercent || 0;
+    if (!resolution && !refresh && !scale) return "";
+    return t("plan.desktop", {
+      resolution: resolution || t("common.unknown"),
+      refresh: refresh || t("common.unknown"),
+      scale: scale || t("common.unknown"),
+    });
+  }
+
+  function roleLabel(role) {
+    const key = roleKey(role);
+    return key ? t(`role.${key}`) : (role || "");
+  }
+
   function roleIcon(key) {
     const file = ROLE_ASSETS[key];
     if (!file) return null;
@@ -388,15 +479,16 @@
   function renderRoleChips() {
     if (!els.roleChips) return;
     els.roleChips.textContent = "";
-    for (const role of ["上单", "打野", "中单", "ADC", "辅助"]) {
+    for (const key of ["top", "jungle", "mid", "adc", "support"]) {
+      const label = t(`role.${key}`);
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "role-chip";
-      const mark = roleIcon(roleKey(role));
+      const mark = roleIcon(key);
       if (mark) chip.append(mark);
-      chip.append(document.createTextNode(role));
+      chip.append(document.createTextNode(label));
       chip.addEventListener("click", () => {
-        els.roleInput.value = role;
+        els.roleInput.value = label;
         els.roleInput.focus();
       });
       els.roleChips.append(chip);
@@ -420,7 +512,7 @@
       else name.textContent = displayName(snapshot.name);
 
       const feelBits = [];
-      if (snapshot.role) feelBits.push(snapshot.role);
+      if (snapshot.role) feelBits.push(roleLabel(snapshot.role));
       if (snapshot.dpi) feelBits.push(`${snapshot.dpi} DPI`);
       let feel = null;
       if (feelBits.length) {
@@ -483,7 +575,7 @@
   async function loadPlan(path = selectedPath) {
     if (!path || !install) return;
     const seq = ++planSeq;
-    setPlanStatus("读取差异…");
+    setPlanStatus(t("plan.reading"));
     try {
       const plan = withCounts(await api.Plan(path, els.includeHardware.checked));
       if (seq !== planSeq || path !== selectedPath) return;
@@ -506,25 +598,29 @@
     if (titleMark) els.snapshotTitle.append(titleMark, document.createTextNode(displayName(plan.snapshot.name)));
     else els.snapshotTitle.textContent = displayName(plan.snapshot.name);
     const meta = [plan.snapshot.createdAt];
-    if (plan.snapshot.platformName) meta.push(plan.snapshot.platformName);
+    if (plan.snapshot.platformName) meta.push(platformLabel(plan.snapshot.platform, plan.snapshot.platformName));
     if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
-    meta.push(plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`);
+    const versionTail = `${t("plan.version", { version: shortVersion(plan.snapshot.cfgVersion) })} · ${t("plan.files", { count: plan.snapshot.fileCount })}`
+      .replace(/ /g, "\u00a0");
+    meta.push(plan.snapshot.resolution, versionTail);
     els.snapshotMeta.textContent = meta.filter(Boolean).join(" · ");
     const feel = [];
-    if (plan.snapshot.role) feel.push(plan.snapshot.role);
+    if (plan.snapshot.role) feel.push(roleLabel(plan.snapshot.role));
     if (plan.snapshot.dpi) feel.push(`${plan.snapshot.dpi} DPI`);
-    if (plan.snapshot.osPointerSpeed) feel.push(`桌面指针 ${pointerNotch(plan.snapshot.osPointerSpeed)}/11`);
+    if (plan.snapshot.osPointerSpeed) feel.push(t("plan.pointer", { notch: pointerNotch(plan.snapshot.osPointerSpeed) }));
     if (plan.snapshot.mouse) feel.push(plan.snapshot.mouse);
+    const desktop = desktopParts(plan.snapshot);
+    if (desktop) feel.push(desktop);
     els.snapshotFeel.textContent = feel.join(" · ");
     els.snapshotFeel.hidden = feel.length === 0;
 
     const source = shortVersion(plan.sourceVersion);
     const target = shortVersion(plan.targetVersion);
-    let note = `快照 ${source} / 本机 ${target}`;
+    let note = t("plan.snapshotSource", { source, target });
     if (plan.sourceVersion && plan.targetVersion && plan.sourceVersion !== plan.targetVersion) {
-      note += " · 版本不同，只更新两边都有的键";
+      note += t("plan.versionDiff");
     } else if (plan.additionsAllowed) {
-      note += " · 同版本，允许新增键";
+      note += t("plan.sameVersion");
     }
     els.versionNote.textContent = note;
 
@@ -535,8 +631,8 @@
 
     renderDiff(plan);
     els.restoreBtn.textContent = !plan.hasWrites
-      ? "已与快照一致"
-      : (clientRunning ? "应用到当前账号" : "还原到本机");
+      ? t("plan.same")
+      : (clientRunning ? t("plan.applyAccount") : t("plan.restoreLocal"));
     renderClientHint();
     updateControls();
   }
@@ -556,10 +652,10 @@
 
   function reasonText(reason) {
     if (!reason) return "";
-    if (reason === "target section is missing") return "目标配置缺少该分段";
-    if (reason === "schema version stays with the target") return "版本标记保留本机";
-    if (reason === "hardware-bound key") return "硬件绑定";
-    if (reason.startsWith("CfgVersion differs")) return "版本不同";
+    if (reason === "target section is missing") return t("plan.reason.missingSection");
+    if (reason === "schema version stays with the target") return t("plan.reason.schema");
+    if (reason === "hardware-bound key") return t("plan.reason.hardware");
+    if (reason.startsWith("CfgVersion differs")) return t("plan.reason.version");
     return reason;
   }
 
@@ -574,7 +670,7 @@
     if (!groups.size) {
       const p = document.createElement("p");
       p.className = "hint";
-      p.textContent = "快照与本机一致";
+      p.textContent = t("plan.sameAsLocal");
       els.diff.append(p);
       return;
     }
@@ -586,7 +682,9 @@
       name.textContent = formatFile(file);
       const count = document.createElement("span");
       count.className = "count";
-      count.textContent = `${fileChanges.length} 项`;
+      count.textContent = fileChanges.length === 1
+        ? t("plan.itemOne")
+        : t("plan.items", { count: fileChanges.length });
       head.append(name, count);
       group.append(head);
       for (const change of fileChanges) {
@@ -629,13 +727,13 @@
       const note = document.createElement("span");
       note.className = "note";
       if (change.action === "keep-version") {
-        note.textContent = `版本 ${shortVersion(change.new)}`;
+        note.textContent = t("plan.version", { version: shortVersion(change.new) });
       } else if (isKeep) {
         note.textContent = change.new === change.source
           ? change.new
-          : `${change.new} · 快照 ${change.source}`;
+          : `${change.new} · ${t("plan.snapshotTag", { value: change.source })}`;
       } else {
-        note.textContent = `快照值 ${change.source || "—"} · ${reasonText(change.reason)}`;
+        note.textContent = `${t("plan.snapshotValue", { value: change.source || "—" })} · ${reasonText(change.reason)}`;
       }
       note.title = note.textContent;
       row.append(note);
@@ -677,8 +775,8 @@
       els.installChoices.hidden = true;
       return;
     }
-    els.installTitle.textContent = "检测到多个客户端";
-    els.installHint.textContent = "选择这次要操作的客户端；之后可以在「重新检测」里切换。";
+    els.installTitle.textContent = t("install.multipleTitle");
+    els.installHint.textContent = t("install.multipleHint");
     els.installChoices.hidden = false;
     els.installError.textContent = "";
     for (const option of options) {
@@ -687,7 +785,7 @@
       button.className = "btn install-choice";
       const title = document.createElement("span");
       title.className = "install-choice-title";
-      title.textContent = `${option.regionName} · ${shortVersion(option.cfgVersion)}`;
+      title.textContent = `${regionLabel(option.region) || option.regionName} · ${shortVersion(option.cfgVersion)}`;
       const path = document.createElement("span");
       path.className = "install-choice-path";
       path.textContent = option.configDir;
@@ -705,7 +803,7 @@
       setInstall(install);
       els.installPrompt.hidden = true;
       els.installError.textContent = "";
-      setLastAction(`已选择${option.regionName}客户端`);
+      setLastAction(t("action.installSelected", { region: regionLabel(option.region) || option.regionName }));
       await refreshAccount();
       await refreshClientState();
       await refreshRecovery();
@@ -720,6 +818,7 @@
   async function refreshAccount() {
     if (!install) {
       currentAccount = "";
+      currentPlatform = "";
       currentPlatformName = "";
       updateInstallText();
       return;
@@ -727,9 +826,11 @@
     try {
       const account = await api.CurrentAccount();
       currentAccount = account?.name || "";
+      currentPlatform = account?.platform || "";
       currentPlatformName = account?.platformName || "";
     } catch {
       currentAccount = "";
+      currentPlatform = "";
       currentPlatformName = "";
     }
     updateInstallText();
@@ -738,12 +839,12 @@
   function renderClientHint() {
     if (clientStateUnknown) {
       els.clientHint.hidden = false;
-      els.clientHint.textContent = "无法确认客户端状态：写入前会再次检查，请先确认客户端已关闭。";
+      els.clientHint.textContent = t("client.unknownState");
       return;
     }
     els.clientHint.hidden = !clientRunning;
     if (clientRunning) {
-      els.clientHint.textContent = "客户端正在运行：应用后重启客户端生效，之后游戏内调整会正常保存";
+      els.clientHint.textContent = t("client.running");
     }
   }
 
@@ -801,7 +902,7 @@
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    return currentAccount || `配置 ${stamp}`;
+    return currentAccount || t("name.defaultName", { stamp });
   }
 
   // Optional feel context. Values are recorded, never written to the client.
@@ -809,7 +910,7 @@
     const dpiText = els.dpiInput.value.trim();
     const dpi = dpiText ? Number(dpiText) : 0;
     if (dpiText && (!Number.isInteger(dpi) || dpi < 1 || dpi > 32000)) {
-      els.nameError.textContent = "DPI 填 1–32000 之间的整数，或留空";
+      els.nameError.textContent = t("name.dpiError");
       els.dpiInput.focus();
       return null;
     }
@@ -827,31 +928,31 @@
     els.ctxFields.hidden = mode === "rename" || mode === "duplicate";
     els.nameError.textContent = "";
     if (mode === "create") {
-      els.nameTitle.textContent = "新建快照";
+      els.nameTitle.textContent = t("name.createTitle");
       els.nameInput.value = defaultName();
       els.roleInput.value = "";
       els.dpiInput.value = "";
       els.mouseInput.value = "";
-      els.nameHint.textContent = "名字只影响显示。下面的手感档案只做记录，不写入游戏。";
-      els.nameSaveBtn.textContent = "创建";
+      els.nameHint.textContent = t("name.createHint");
+      els.nameSaveBtn.textContent = t("name.createAction");
     } else if (mode === "feel") {
       const snap = currentPlan.snapshot;
-      els.nameTitle.textContent = "手感档案";
+      els.nameTitle.textContent = t("name.feelTitle");
       els.roleInput.value = snap.role || "";
       els.dpiInput.value = snap.dpi ? String(snap.dpi) : "";
       els.mouseInput.value = snap.mouse || "";
-      els.nameHint.textContent = "只做记录，不写入游戏。位置可以自己填，例如 中单、打野、辅助。";
-      els.nameSaveBtn.textContent = "保存";
+      els.nameHint.textContent = t("name.feelHint");
+      els.nameSaveBtn.textContent = t("name.saveAction");
     } else if (mode === "rename") {
-      els.nameTitle.textContent = "重命名快照";
+      els.nameTitle.textContent = t("name.renameTitle");
       els.nameInput.value = currentPlan.snapshot.name;
-      els.nameHint.textContent = "名字只影响显示，不会写入游戏配置。";
-      els.nameSaveBtn.textContent = "保存";
+      els.nameHint.textContent = t("name.renameHint");
+      els.nameSaveBtn.textContent = t("name.saveAction");
     } else {
-      els.nameTitle.textContent = "复制快照";
-      els.nameInput.value = `${currentPlan.snapshot.name} 副本`;
-      els.nameHint.textContent = "名字只影响显示，不会写入游戏配置。";
-      els.nameSaveBtn.textContent = "复制";
+      els.nameTitle.textContent = t("name.duplicateTitle");
+      els.nameInput.value = `${currentPlan.snapshot.name} ${t("name.copySuffix")}`;
+      els.nameHint.textContent = t("name.duplicateHint");
+      els.nameSaveBtn.textContent = t("name.duplicateAction");
     }
     els.nameModal.hidden = false;
     const first = mode === "feel" ? els.roleInput : els.nameInput;
@@ -872,7 +973,7 @@
     const mode = nameMode;
     const name = els.nameInput.value.trim();
     if (mode !== "feel" && !name) {
-      els.nameError.textContent = "名称不能为空";
+      els.nameError.textContent = t("name.emptyError");
       els.nameInput.focus();
       return;
     }
@@ -903,10 +1004,10 @@
       els.nameModal.hidden = true;
       nameTarget = null;
       await refreshSnapshots(snapshot.path);
-      if (mode === "create") setLastAction(`已创建 ${snapshot.name}`);
-      else if (mode === "feel") setLastAction("已更新手感档案");
-      else if (mode === "rename") setLastAction(`已重命名为 ${snapshot.name}`);
-      else setLastAction(`已复制为 ${snapshot.name}`);
+      if (mode === "create") setLastAction(t("action.created", { name: snapshot.name }));
+      else if (mode === "feel") setLastAction(t("action.feelUpdated"));
+      else if (mode === "rename") setLastAction(t("action.renamed", { name: snapshot.name }));
+      else setLastAction(t("action.duplicated", { name: snapshot.name }));
     } catch (err) {
       els.nameError.textContent = message(err);
     } finally {
@@ -924,7 +1025,7 @@
     try {
       const snapshot = await api.ImportSnapshot();
       if (!snapshot || !snapshot.path) return;
-      setLastAction(`已导入 ${snapshot.name || "快照"}`);
+      setLastAction(t("action.imported", { name: snapshot.name || t("sidebar.title") }));
       await refreshSnapshots(snapshot.path);
     } catch (err) {
       setPlanStatus(message(err), true);
@@ -938,7 +1039,7 @@
     setBusy(true);
     try {
       const dest = await api.ExportSnapshot(currentPlan.snapshot.path);
-      if (dest) setLastAction(`已导出 ${dest}`);
+      if (dest) setLastAction(t("action.exported", { path: dest }));
     } catch (err) {
       setPlanStatus(message(err), true);
     } finally {
@@ -961,23 +1062,23 @@
     }
     els.recoveryNotice.hidden = false;
     if (recovery.invalid) {
-      els.recoveryText.textContent = `发现一份损坏的写入记录（${recovery.error || "内容无法读取"}）。为避免写错，未自动恢复；请打开数据目录手动处理。`;
+      els.recoveryText.textContent = t("recovery.invalid", { error: localizeError(recovery.error || t("common.unknown")) });
       return;
     }
     if (!recovery.configDir) {
-      els.recoveryText.textContent = "这份备份来自旧版本，没有记录客户端安装；为避免写错，请打开数据目录手动处理。";
+      els.recoveryText.textContent = t("recovery.old");
       return;
     }
     if (!install) {
-      els.recoveryText.textContent = "有一份中断的写入记录；请先在上方选择对应的客户端。";
+      els.recoveryText.textContent = t("recovery.needInstall");
       return;
     }
     if (String(recovery.configDir).toLowerCase() !== String(install.configDir).toLowerCase()) {
-      els.recoveryText.textContent = "上次写入属于另一个客户端安装；请切换回该客户端后再还原。";
+      els.recoveryText.textContent = t("recovery.otherInstall");
       return;
     }
     const count = (recovery.files || []).length;
-    els.recoveryText.textContent = `上次向本机的写入没有完成（涉及 ${count} 个文件），当前可能是新旧混合的设置。`;
+    els.recoveryText.textContent = t(countKey("recovery.pending", count), { count });
     els.recoveryBtn.hidden = false;
   }
 
@@ -985,11 +1086,12 @@
     if (!recovery || recovery.invalid || !recovery.configDir || busy) return;
     if (!install || String(recovery.configDir).toLowerCase() !== String(install.configDir).toLowerCase()) return;
     recoveryTarget = recovery;
-    els.modalTitle.textContent = "还原应用前的设置？";
-    els.modalBody.textContent = `将把上次写入中断的 ${(recovery.files || []).length} 个文件恢复为应用之前的内容。`;
-    els.modalNote.textContent = "只会改写备份里存在的文件，其余文件不动。";
+    els.modalTitle.textContent = t("modal.restoreRecoveryTitle");
+    const recoveryCount = (recovery.files || []).length;
+    els.modalBody.textContent = t(countKey("modal.restoreRecoveryBody", recoveryCount), { count: recoveryCount });
+    els.modalNote.textContent = t("modal.restoreRecoveryNote");
     els.modalNote.classList.remove("is-error");
-    els.confirmBtn.textContent = "还原";
+    els.confirmBtn.textContent = t("modal.restoreRecoveryAction");
     els.modal.hidden = false;
     els.cancelBtn.focus();
   }
@@ -1003,8 +1105,8 @@
       els.recoveryNotice.hidden = true;
       recovery = null;
       recoveryTarget = null;
-      setLastAction(`已还原 ${result.written.length} 个文件`);
-      if (result.clientRunning) setPlanStatus("设置已还原，重启客户端后生效。", false);
+      setLastAction(t(countKey("action.recoveredFiles", result.written.length), { count: result.written.length }));
+      if (result.clientRunning) setPlanStatus(t("status.recoveredRestart"), false);
       await refreshRecovery();
       await refreshSnapshots(selectedPath);
       const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-selected="true"]');
@@ -1025,31 +1127,31 @@
     await refreshAccount();
     if (plan.snapshot.path !== selectedPath) return;
     restoreTarget = plan;
-    const targetAccount = currentAccount || "未识别到账号";
-    let body = `将写入 ${plan.updates + plan.adds} 项，保留本机 ${plan.kept} 项，跳过 ${plan.skipped} 项。`;
+    const targetAccount = currentAccount || t("common.unknown");
+    let body = t("modal.body", { writes: plan.updates + plan.adds, kept: plan.kept, skipped: plan.skipped });
     if (clientStateUnknown) {
-      body += ` 客户端状态未知（${targetAccount}），写入前会再次检查。`;
+      body += " " + t("modal.statusUnknown", { account: targetAccount });
     } else if (clientRunning) {
-      body += ` 客户端正在运行（${targetAccount}），重启客户端后生效。`;
+      body += " " + t("modal.statusRunning", { account: targetAccount });
     } else {
-      body += " 客户端已关闭，写入立即生效。";
+      body += " " + t("modal.statusClosed");
     }
     if (plan.snapshot.account && currentAccount && plan.snapshot.account !== currentAccount) {
-      body += ` 快照属于 ${plan.snapshot.account}，将复制到 ${currentAccount}。`;
+      body += " " + t("modal.crossAccount", { source: plan.snapshot.account, target: currentAccount });
       const own = snapshots.some((snapshot) => snapshot.account === currentAccount);
-      if (!own) body += " 当前账号还没有快照，应用前会自动保存一份，之后可随时切回。";
+      if (!own) body += " " + t("modal.autoBackup");
     }
     els.modalBody.textContent = body;
     if (clientStateUnknown) {
-      els.modalNote.textContent = "写入前会自动备份当前设置。客户端状态无法确认，写入前会再次检查。";
+      els.modalNote.textContent = t("modal.noteUnknown");
     } else if (clientRunning) {
-      els.modalNote.textContent = "写入前会自动备份当前设置。重启客户端后生效；之后游戏内调整会正常保存。";
+      els.modalNote.textContent = t("modal.noteRunning");
     } else {
-      els.modalNote.textContent = "写入前会自动备份当前设置。";
+      els.modalNote.textContent = t("modal.noteClosed");
     }
     els.modalNote.classList.remove("is-error");
-    els.modalTitle.textContent = clientRunning ? "应用这份快照？" : "还原这份快照？";
-    els.confirmBtn.textContent = clientRunning ? "应用设置" : "写入并备份";
+    els.modalTitle.textContent = clientRunning ? t("modal.applyTitle") : t("modal.restoreTitle");
+    els.confirmBtn.textContent = clientRunning ? t("modal.confirmApply") : t("modal.confirmWrite");
     els.modal.hidden = false;
     els.cancelBtn.focus();
   }
@@ -1070,7 +1172,7 @@
     }
     if (!restoreTarget || busy) return;
     if (restoreTarget.snapshot.path !== selectedPath) {
-      els.modalNote.textContent = "当前快照已切换，请重新打开确认框。";
+      els.modalNote.textContent = t("modal.switched");
       els.modalNote.classList.add("is-error");
       return;
     }
@@ -1078,7 +1180,7 @@
     try {
       const latest = withCounts(await api.Plan(restoreTarget.snapshot.path, els.includeHardware.checked));
       if (planSignature(latest) !== planSignature(restoreTarget)) {
-        els.modalNote.textContent = "设置已变化，请重新预览后再应用。";
+        els.modalNote.textContent = t("modal.changed");
         els.modalNote.classList.add("is-error");
         await loadPlan(restoreTarget.snapshot.path);
         return;
@@ -1088,8 +1190,8 @@
       // guarded again on the Go side and fails closed if the client is up.
       const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning);
       if (result.failed) {
-        els.modalNote.textContent = result.message
-          + (result.backupDir ? ` 备份在 ${result.backupDir}，可用它恢复原设置。` : "");
+        els.modalNote.textContent = t("modal.writeFailed", { error: result.message })
+          + (result.backupDir ? ` ${result.backupDir}` : "");
         els.modalNote.classList.add("is-error");
         return;
       }
@@ -1099,8 +1201,8 @@
         install.locked = !!result.locked;
         setInstall(install);
       }
-      const backupNote = result.autoBackup ? " · 已保存当前账号原设置" : "";
-      setLastAction(`已写入 ${result.written.length} 个文件 · 备份 ${result.backupDir}${backupNote}`);
+      const backupNote = result.autoBackup ? ` · ${t("action.backupSaved")}` : "";
+      setLastAction(t(countKey("action.appliedFiles", result.written.length), { count: result.written.length, path: result.backupDir }) + backupNote);
       if (result.warning) setPlanStatus(result.warning, true);
       await refreshSnapshots(appliedPath);
     } catch (err) {
@@ -1114,7 +1216,7 @@
   async function useInstallPath() {
     const path = els.installPath.value.trim();
     if (!path) {
-      els.installError.textContent = "先填写安装目录";
+      els.installError.textContent = t("install.enterPath");
       return;
     }
     setBusy(true);
@@ -1122,7 +1224,7 @@
       install = await api.UseInstall(path);
       setInstall(install);
       els.installError.textContent = "";
-      setLastAction("已指定客户端目录");
+      setLastAction(t("action.installSelected", { region: regionLabel(install.region) }));
       await refreshAccount();
       await refreshSnapshots();
     } catch (err) {
@@ -1139,7 +1241,7 @@
     try {
       install = await api.SetLocked(target);
       setInstall(install);
-      setLastAction(target ? "已锁定本机账号设置" : "已解锁本机账号设置");
+      setLastAction(target ? t("action.locked") : t("action.unlocked"));
       await loadPlan();
     } catch (err) {
       setPlanStatus(message(err), true);
@@ -1221,6 +1323,13 @@
     });
   }
 
+  function renderUpdate() {
+    if (!updateURL) return;
+    els.updateBtn.textContent = t("update.available", { version: updateVersion });
+    els.updateBtn.title = t("update.title");
+    els.updateBtn.hidden = false;
+  }
+
   async function checkUpdate() {
     let info = null;
     try {
@@ -1230,9 +1339,35 @@
     }
     if (!info || !info.available) return;
     updateURL = info.url;
-    els.updateBtn.textContent = `v${info.version} 可用`;
-    els.updateBtn.title = "有新版本，点此打开发布页";
-    els.updateBtn.hidden = false;
+    updateVersion = info.version;
+    renderUpdate();
+  }
+
+  function setLang(next) {
+    if (!i18n || !i18n[next] || next === lang) return;
+    lang = next;
+    try { localStorage.setItem("lv.lang", lang); } catch {}
+    document.documentElement.lang = lang;
+    if (els.langSelect) els.langSelect.value = lang;
+    els.modal.hidden = true;
+    els.nameModal.hidden = true;
+    restoreTarget = null;
+    recoveryTarget = null;
+    nameTarget = null;
+    applyStatic();
+    renderRoleChips();
+    updateInstallText();
+    if (install) renderLock(install.locked);
+    renderClientHint();
+    renderSnapshots();
+    if (!els.installChoices.hidden) {
+      els.installTitle.textContent = t("install.multipleTitle");
+      els.installHint.textContent = t("install.multipleHint");
+    }
+    if (currentPlan) renderPlan(currentPlan);
+    else if (selectedPath && install) loadPlan();
+    refreshRecovery();
+    renderUpdate();
   }
 
   async function init() {
@@ -1241,7 +1376,16 @@
       document.querySelector(".app").hidden = true;
       return;
     }
+    i18n = window.LV_I18N || { "zh-CN": {} };
+    const saved = (() => { try { return localStorage.getItem("lv.lang"); } catch { return ""; } })();
+    const nav = (navigator.language || "zh-CN").toLowerCase();
+    lang = saved && i18n[saved] ? saved : (nav.startsWith("zh") ? "zh-CN" : "en");
+    if (!i18n[lang]) lang = "zh-CN";
+    if (els.langSelect) els.langSelect.value = lang;
+    document.documentElement.lang = lang;
+    applyStatic();
     bindEvents();
+    els.langSelect.addEventListener("change", (event) => setLang(event.target.value));
     renderRoleChips();
     updateControls();
     try {

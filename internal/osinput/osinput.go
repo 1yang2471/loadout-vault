@@ -13,6 +13,15 @@ type Pointer struct {
 	Accel bool // "提高指针精确度"
 }
 
+// Display is the primary monitor environment at snapshot time. It is reference
+// data only: a snapshot never writes display settings back.
+type Display struct {
+	Width        int
+	Height       int
+	RefreshHz    int
+	ScalePercent int
+}
+
 // parsePointer converts the registry strings into a Pointer.
 func parsePointer(speed, accel string) (Pointer, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(speed))

@@ -109,6 +109,30 @@ test("feel context survives sanitization", async () => {
   assert.equal(result.profile.osAccel, false);
 });
 
+test("desktop reference survives sanitization", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.context = { desktop: { width: 2560, height: 1440, refreshHz: 165, scalePercent: 125 } };
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  const result = await parseAndSanitize(writeZip(files));
+  const out = JSON.parse(new TextDecoder().decode(result.files.get("manifest.json")));
+  assert.deepEqual(out.context.desktop, { width: 2560, height: 1440, refreshHz: 165, scalePercent: 125 });
+  assert.equal(result.profile.desktopResolution, "2560x1440");
+  assert.equal(result.profile.desktopRefresh, 165);
+  assert.equal(result.profile.desktopScale, 125);
+});
+
+test("out-of-range desktop reference is dropped", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.context = { desktop: { width: 10, height: 10, refreshHz: 5, scalePercent: 1000 } };
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  const result = await parseAndSanitize(writeZip(files));
+  const out = JSON.parse(new TextDecoder().decode(result.files.get("manifest.json")));
+  assert.equal(out.context, undefined);
+  assert.equal(result.profile.desktopResolution, "");
+});
+
 test("out-of-range feel context is dropped, not fatal", async () => {
   const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
   const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));

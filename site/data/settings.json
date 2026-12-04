@@ -4,7 +4,7 @@
   "profiles": [
     {
       "id": "mid-55",
-      "title": "稳健中单 · 鼠标 55",
+      "title": "示例 1",
       "region": "国服",
       "platform": "HN1",
       "platformName": "艾欧尼亚",
@@ -42,7 +42,7 @@
     },
     {
       "id": "adc-45",
-      "title": "高分辨率 ADC · 鼠标 45",
+      "title": "示例 2",
       "region": "国际服",
       "platform": "KR",
       "platformName": "韩服",
@@ -80,7 +80,7 @@
     },
     {
       "id": "jg-40",
-      "title": "游走打野 · 鼠标 40",
+      "title": "示例 3",
       "region": "国际服",
       "platform": "TW2",
       "platformName": "台服",
@@ -118,7 +118,7 @@
     },
     {
       "id": "top-45",
-      "title": "稳健上单 · 鼠标 45",
+      "title": "示例 4",
       "region": "国服",
       "platform": "HN10",
       "platformName": "黑色玫瑰",
@@ -156,7 +156,7 @@
     },
     {
       "id": "sup-40",
-      "title": "视野辅助 · 鼠标 40",
+      "title": "示例 5",
       "region": "国服",
       "platform": "BGP2",
       "platformName": "峡谷之巅",

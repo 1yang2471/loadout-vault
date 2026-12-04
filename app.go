@@ -53,10 +53,11 @@ type SnapshotInfo struct {
 	PlatformName string `json:"platformName"`
 	Role         string `json:"role"`
 	// Feel context: metadata only, never restored into the client.
-	DPI            int    `json:"dpi"`
-	Mouse          string `json:"mouse"`
-	OSPointerSpeed int    `json:"osPointerSpeed"`
-	OSAccel        *bool  `json:"osAccel,omitempty"`
+	DPI            int                    `json:"dpi"`
+	Mouse          string                 `json:"mouse"`
+	OSPointerSpeed int                    `json:"osPointerSpeed"`
+	OSAccel        *bool                  `json:"osAccel,omitempty"`
+	Desktop        *lolcfg.DesktopContext `json:"desktop,omitempty"`
 }
 
 type AccountInfo struct {
@@ -285,8 +286,16 @@ func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (Snaps
 			ctx.OSAccel = &accel
 		}
 	}
+	if display, err := osinput.ReadDisplay(); err == nil {
+		ctx.Desktop = &lolcfg.DesktopContext{
+			Width:        display.Width,
+			Height:       display.Height,
+			RefreshHz:    display.RefreshHz,
+			ScalePercent: display.ScalePercent,
+		}
+	}
 	opts := lolcfg.SnapshotOptions{Role: cleanRole(meta.Role)}
-	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil {
+	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil || ctx.Desktop != nil {
 		opts.Context = &ctx
 	}
 	snap, err := lolcfg.CreateSnapshot(inst.ConfigDir, inst.Region, opts)
@@ -328,7 +337,12 @@ func (a *App) UpdateSnapshotMeta(path string, meta SnapshotMeta) (SnapshotInfo, 
 		OSPointerSpeed: meta.OSPointerSpeed,
 		OSAccel:        meta.OSAccel,
 	}
-	if ctx.DPI == 0 && ctx.Mouse == "" && ctx.OSPointerSpeed == 0 && ctx.OSAccel == nil {
+	// Desktop display is captured, not edited: keep it when the player edits
+	// the rest of the feel profile.
+	if snap.Manifest.Context != nil {
+		ctx.Desktop = snap.Manifest.Context.Desktop
+	}
+	if ctx.DPI == 0 && ctx.Mouse == "" && ctx.OSPointerSpeed == 0 && ctx.OSAccel == nil && ctx.Desktop == nil {
 		ctx = nil
 	}
 	snap.Manifest.Context = ctx
@@ -852,8 +866,10 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 	var dpi, pointerSpeed int
 	var mouse string
 	var accel *bool
+	var desktop *lolcfg.DesktopContext
 	if c := s.Manifest.Context; c != nil {
 		dpi, mouse, pointerSpeed, accel = c.DPI, c.Mouse, c.OSPointerSpeed, c.OSAccel
+		desktop = c.Desktop
 	}
 	return SnapshotInfo{
 		Name:           name,
@@ -870,6 +886,7 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 		Mouse:          mouse,
 		OSPointerSpeed: pointerSpeed,
 		OSAccel:        accel,
+		Desktop:        desktop,
 	}
 }
 

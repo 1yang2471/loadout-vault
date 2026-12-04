@@ -43,10 +43,20 @@ type SnapshotOptions struct {
 // information only: a 2026-12-04 measurement showed the game never changes it,
 // in or out of a match, so it does not affect in-game aiming.
 type SnapshotContext struct {
-	DPI            int    `json:"dpi,omitempty"`
-	Mouse          string `json:"mouse,omitempty"`
-	OSPointerSpeed int    `json:"osPointerSpeed,omitempty"`
-	OSAccel        *bool  `json:"osAccel,omitempty"`
+	DPI            int             `json:"dpi,omitempty"`
+	Mouse          string          `json:"mouse,omitempty"`
+	OSPointerSpeed int             `json:"osPointerSpeed,omitempty"`
+	OSAccel        *bool           `json:"osAccel,omitempty"`
+	Desktop        *DesktopContext `json:"desktop,omitempty"`
+}
+
+// DesktopContext records the primary display environment. Like the rest of
+// SnapshotContext it is reference data: it is never restored.
+type DesktopContext struct {
+	Width        int `json:"width,omitempty"`
+	Height       int `json:"height,omitempty"`
+	RefreshHz    int `json:"refreshHz,omitempty"`
+	ScalePercent int `json:"scalePercent,omitempty"`
 }
 
 type FileMeta struct {

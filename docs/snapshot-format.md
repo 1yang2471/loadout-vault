@@ -29,7 +29,8 @@
     "dpi": 800,
     "mouse": "G Pro X Superlight",
     "osPointerSpeed": 12,
-    "osAccel": false
+    "osAccel": false,
+    "desktop": { "width": 2560, "height": 1440, "refreshHz": 165, "scalePercent": 125 }
   },
   "files": [
     { "name": "game.cfg", "sha256": "<hex>", "size": 251 }
@@ -61,8 +62,12 @@
 | `mouse` | 鼠标型号 | ≤40 字符 | 手填 |
 | `osPointerSpeed` | Windows `MouseSensitivity` | 1–20（界面 11 档） | 自动读取 |
 | `osAccel` | "提高指针精确度" | true/false | 自动读取 |
+| `desktop.width` / `height` | 主显示器分辨率 | 640–10000 × 480–10000 | 自动读取 |
+| `desktop.refreshHz` | 主显示器刷新率 | 30–500 | 自动读取 |
+| `desktop.scalePercent` | Windows DPI 缩放 | 50–500 | 自动读取 |
 
 - **只做记录，永远不参与还原**：还原计划只由三个设置文件生成，`context` 不产生任何写入。
+  下载者只会替换游戏内设置；DPI、鼠标、系统指针和显示环境需要用户自己在游戏外调整。
 - 字段全部可选；缺省时整个 `context` 省略，旧快照与未填档案的快照保持原样。
 - 上传时服务端会重新清洗：超范围的值**丢弃而不是拒绝**，型号截断到 40 字符。
 - 浏览器界面按 11 档换算显示：`MouseSensitivity` 1,2,4,…,20 → 第 1…11 格。
