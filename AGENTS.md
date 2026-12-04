@@ -44,6 +44,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。
 - **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
 - **解压必须边读边限流**：小体积 deflate 可展开到 GB 级，先完整解压再检查大小会把 Worker 内存打爆；`inflateRaw` 读到 32MB 就中止。
+- **公开上传当前没有防刷/审核（2026-12-04 用户明确接受）**：不要默认它已有 Turnstile 或限流；要加时按 `docs/站点部署.md` 的说明接入。名称只做账号信息剥离，不审核内容。
 - **R2 自定义元数据上限 2KB**：上传时把画廊需要的字段（名称/区服/分辨率/摘要）放进 `customMetadata`，列表直接读元数据，不解压文件。
 - **国内直连 Cloudflare 不稳定**：这是部署选型的已知取舍，已在 README/CHANGELOG 记录；不要声称国内外都快。
 
