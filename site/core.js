@@ -289,14 +289,17 @@
     const body = document.getElementById("settingsBody");
     body.textContent = "";
     const files = profile.settings || {};
-    for (const [file, sections] of Object.entries(files)) {
+    const entries = Object.entries(files);
+    if (!entries.length) return;
+    body.append(el("p", "settings-note", t("detail.fileValues")));
+    for (const [file, sections] of entries) {
       const wrap = el("section", "settings-file");
       wrap.append(el("h3", null, file));
-      for (const [section, entries] of Object.entries(sections || {})) {
+      for (const [section, values] of Object.entries(sections || {})) {
         const block = el("div", "settings-section");
         block.append(el("h4", null, section));
         const table = el("table", "settings-table");
-        for (const [key, value] of Object.entries(entries || {})) {
+        for (const [key, value] of Object.entries(values || {})) {
           const row = el("tr");
           row.append(el("td", null, key), el("td", null, String(value)));
           table.append(row);
@@ -306,6 +309,31 @@
       }
       body.append(wrap);
     }
+  }
+
+  function toProfile(snapshot) {
+    return {
+      id: snapshot.id,
+      title: snapshot.title || "",
+      region: snapshot.region || "",
+      platform: snapshot.platform || "",
+      platformName: snapshot.platformName || "",
+      role: snapshot.role || "",
+      resolution: snapshot.resolution || "",
+      dpi: snapshot.dpi || 0,
+      mouse: snapshot.mouse || "",
+      osPointerSpeed: snapshot.osPointerSpeed || 0,
+      osAccel: typeof snapshot.osAccel === "boolean" ? snapshot.osAccel : null,
+      desktop: snapshot.desktop || null,
+      desktopResolution: snapshot.desktopResolution || "",
+      desktopRefresh: snapshot.desktopRefresh || 0,
+      desktopScale: snapshot.desktopScale || 0,
+      cfgVersion: snapshot.cfgVersion || "",
+      summary: snapshot.summary || {},
+      settings: {},
+      downloadUrl: snapshot.downloadUrl,
+      source: "community",
+    };
   }
 
   function downloadUrl(profile) {
@@ -378,6 +406,7 @@
     summaryCell,
     renderFullSettings,
     downloadUrl,
+    toProfile,
     localizeUploadError,
   });
   window.LVCore = core;

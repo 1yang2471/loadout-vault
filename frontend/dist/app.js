@@ -676,6 +676,10 @@
 
   function renderDiff(plan) {
     els.diff.textContent = "";
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = t("plan.diffNote");
+    els.diff.append(note);
     const changes = (plan.changes || []).slice().sort((a, b) => actionRank(a) - actionRank(b));
     const groups = new Map();
     for (const change of changes) {
@@ -917,7 +921,9 @@
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    return currentAccount || t("name.defaultName", { stamp });
+    // A neutral name survives share/upload sanitization; an account-named
+    // snapshot would be renamed to "分享快照" and become indistinguishable.
+    return t("name.defaultName", { stamp });
   }
 
   // Optional feel context. Values are recorded, never written to the client.

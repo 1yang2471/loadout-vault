@@ -91,6 +91,24 @@ test("snapshot missing a core file is rejected", async () => {
   await assert.rejects(() => parseAndSanitize(writeZip(files)), /缺少核心文件/);
 });
 
+test("missing summary keys are not reported as zero or right-click", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  const game = new TextEncoder().encode("[General]\n");
+  files.set("game.cfg", game);
+  const meta = manifest.files.find((entry) => entry.name === "game.cfg");
+  const digest = await crypto.subtle.digest("SHA-256", game);
+  meta.sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  meta.size = game.length;
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+
+  const result = await parseAndSanitize(writeZip(files));
+  assert.equal(result.profile.summary.mouseSpeed, null);
+  assert.equal(result.profile.summary.cameraSpeed, null);
+  assert.equal(result.profile.summary.keyboardCamera, null);
+  assert.equal(result.profile.summary.attackMove, "");
+});
+
 test("account identity is stripped and the name sanitized", async () => {
   const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
   const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));

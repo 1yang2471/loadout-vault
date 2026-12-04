@@ -31,6 +31,7 @@
     summaryCell,
     renderFullSettings,
     downloadUrl,
+    toProfile,
     localizeUploadError,
   } = core;
 
@@ -43,6 +44,7 @@
   let updatedAt = "";
   let uploadStatus = null;
   let samplesLoaded = false;
+  let uploadsAvailable = true;
 
   function allProfiles() {
     return [...uploadedProfiles, ...sampleProfiles];
@@ -160,7 +162,14 @@
     }
     renderFullSettings(profile);
     const details = document.querySelector(".full-settings");
-    if (details) details.hidden = !profile.settings || Object.keys(profile.settings).length === 0;
+    if (details) {
+      const hasSettings = profile.settings && Object.keys(profile.settings).length > 0;
+      details.hidden = false;
+      if (!hasSettings) {
+        $("settingsBody").textContent = "";
+        $("settingsBody").append(el("p", "settings-note", t("detail.uploadOnly")));
+      }
+    }
     const download = $("downloadBtn");
     const url = downloadUrl(profile);
     if (url) {
@@ -187,31 +196,6 @@
     activeProfile = null;
     if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
     lastFocus = null;
-  }
-
-  function toProfile(snapshot) {
-    return {
-      id: snapshot.id,
-      title: snapshot.title || "",
-      region: snapshot.region || "",
-      platform: snapshot.platform || "",
-      platformName: snapshot.platformName || "",
-      role: snapshot.role || "",
-      resolution: snapshot.resolution || "",
-      dpi: snapshot.dpi || 0,
-      mouse: snapshot.mouse || "",
-      osPointerSpeed: snapshot.osPointerSpeed || 0,
-      osAccel: typeof snapshot.osAccel === "boolean" ? snapshot.osAccel : null,
-      desktop: snapshot.desktop || null,
-      desktopResolution: snapshot.desktopResolution || "",
-      desktopRefresh: snapshot.desktopRefresh || 0,
-      desktopScale: snapshot.desktopScale || 0,
-      cfgVersion: snapshot.cfgVersion || "",
-      summary: snapshot.summary || {},
-      settings: {},
-      downloadUrl: snapshot.downloadUrl,
-      source: "community",
-    };
   }
 
   function refreshRoleChips() {
@@ -254,10 +238,13 @@
       },
     ]);
     const presentPlatforms = new Set(all.map(platformKey));
-    const groups = [
-      { label: t("regions.TENCENT"), options: CN_PLATFORMS.map((id) => ({ value: id, label: platformLabel(id, id) })) },
-      { label: t("regions.RIOT"), options: GLOBAL_PLATFORMS.map((id) => ({ value: id, label: platformLabel(id, id) })) },
-    ];
+    const groups = [];
+    if (state.region !== "RIOT") {
+      groups.push({ label: t("regions.TENCENT"), options: CN_PLATFORMS.map((id) => ({ value: id, label: platformLabel(id, id) })) });
+    }
+    if (state.region !== "TENCENT") {
+      groups.push({ label: t("regions.RIOT"), options: GLOBAL_PLATFORMS.map((id) => ({ value: id, label: platformLabel(id, id) })) });
+    }
     const extra = [...presentPlatforms].filter((id) => id !== "unknown" && !KNOWN_PLATFORMS.includes(id));
     if (extra.length) {
       groups.push({ label: t("filters.other"), options: extra.map((id) => ({ value: id, label: platformLabel(id, id) })) });
@@ -281,10 +268,21 @@
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       uploadedProfiles = (data.snapshots || []).map(toProfile);
+      setUploadAvailability(true);
     } catch {
       uploadedProfiles = [];
+      setUploadAvailability(false);
       setUploadStatus("upload.unavailable", null, true);
     }
+  }
+
+  function setUploadAvailability(available) {
+    uploadsAvailable = available;
+    const button = $("uploadBtn");
+    if (!button) return;
+    button.disabled = !available;
+    if (available) button.removeAttribute("aria-disabled");
+    else button.setAttribute("aria-disabled", "true");
   }
 
   function paintUploadStatus() {
@@ -307,6 +305,7 @@
   }
 
   async function uploadFile(file, role) {
+    if (!uploadsAvailable) return;
     const fail = (key, vars) => {
       if (!$("uploadModal").hidden) $("uploadError").textContent = t(key, vars);
       else setUploadStatus(key, vars, true);
@@ -337,6 +336,7 @@
   }
 
   function openUpload() {
+    if (!uploadsAvailable) return;
     $("uploadError").textContent = "";
     $("uploadModal").hidden = false;
     lockScroll();
@@ -485,7 +485,14 @@
       state.query = event.target.value.trim().toLowerCase();
       render();
     });
-    for (const id of ["region", "platform", "resolution"]) {
+    $("region").addEventListener("change", (event) => {
+      state.region = event.target.value;
+      // A server from the previous region is never valid in the new one.
+      state.platform = ALL;
+      refreshFilters();
+      render();
+    });
+    for (const id of ["platform", "resolution"]) {
       $(id).addEventListener("change", (event) => {
         state[id] = event.target.value;
         render();

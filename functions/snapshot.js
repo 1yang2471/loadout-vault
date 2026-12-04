@@ -20,8 +20,9 @@ function cleanText(value, max) {
 }
 
 function percentValue(value) {
+  if (value === "") return null;
   const number = Number(value);
-  if (!Number.isFinite(number)) return 0;
+  if (!Number.isFinite(number)) return null;
   return Math.max(0, Math.min(100, Math.round(number * 100)));
 }
 
@@ -232,11 +233,13 @@ export async function parseAndSanitize(input, options = {}) {
   outFiles.set("manifest.json", new TextEncoder().encode(JSON.stringify(outManifest, null, 4) + "\n"));
 
   const iniEntries = parseINI(new TextDecoder().decode(outFiles.get("game.cfg")));
-  const mouseSteps = Number(iniValue(iniEntries, "General", "GameMouseSpeed"));
-  const mouseSpeed = Number.isFinite(mouseSteps) && mouseSteps >= 0 && mouseSteps <= 20 ? mouseSteps * 5 : 0;
+  const rawMouseSteps = iniValue(iniEntries, "General", "GameMouseSpeed");
+  const mouseSteps = rawMouseSteps === "" ? NaN : Number(rawMouseSteps);
+  const mouseSpeed = Number.isFinite(mouseSteps) && mouseSteps >= 0 && mouseSteps <= 20 ? mouseSteps * 5 : null;
   const cameraSpeed = percentValue(iniValue(iniEntries, "General", "DynamicCameraSpeed"));
   const keyboardCamera = percentValue(iniValue(iniEntries, "HUD", "KeyboardScrollSpeed"));
-  const attackMove = iniValue(iniEntries, "General", "EnableLeftMouseButtonAttackMove") === "1" ? "左键" : "右键";
+  const rawAttack = iniValue(iniEntries, "General", "EnableLeftMouseButtonAttackMove");
+  const attackMove = rawAttack === "" ? "" : rawAttack === "1" ? "左键" : "右键";
 
   const region = regionCode === "TENCENT"
     ? "国服"
