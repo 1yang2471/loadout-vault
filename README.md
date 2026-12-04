@@ -168,6 +168,9 @@ Lane icons are League of Legends client assets sourced from Community Dragon and
 locally; all rights remain with Riot Games. They are used only to identify a snapshot's
 position.
 
+The Cinzel typeface is licensed under the SIL Open Font License 1.1 (see
+`site/assets/OFL-Cinzel.txt`). It is bundled for headings and figures only.
+
 ## License
 
 MIT
