@@ -26,5 +26,14 @@ func TestCommittedSampleSnapshots(t *testing.T) {
 				t.Fatalf("%s: %s is empty", name, core)
 			}
 		}
+		// The gallery cards advertise a DPI and pointer speed for every sample,
+		// so the downloadable file must carry the same context.
+		ctx := snap.Manifest.Context
+		if ctx == nil {
+			t.Fatalf("%s: sample lost its feel context", name)
+		}
+		if ctx.DPI < 1 || ctx.OSPointerSpeed < 1 || ctx.OSPointerSpeed > 20 {
+			t.Fatalf("%s: implausible context %+v", name, *ctx)
+		}
 	}
 }
