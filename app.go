@@ -167,6 +167,14 @@ func (a *App) DetectInstall() (InstallInfo, error) {
 	return a.installInfo()
 }
 
+// ResetInstall forgets the manual choice and re-detects. "重新检测" must be
+// able to show the picker again, otherwise a dual-client user is stuck on the
+// first client until the app restarts.
+func (a *App) ResetInstall() (InstallInfo, error) {
+	a.installOverride = ""
+	return a.installInfo()
+}
+
 // CurrentAccount reads the logged-in Riot account, if the client is running.
 func (a *App) CurrentAccount() (AccountInfo, error) {
 	inst, err := a.installInfo()
@@ -566,7 +574,13 @@ type RecoveryInfo struct {
 	Found     bool     `json:"found"`
 	BackupDir string   `json:"backupDir"`
 	StartedAt string   `json:"startedAt"`
+	ConfigDir string   `json:"configDir"`
 	Files     []string `json:"files"`
+	// Invalid marks a journal that cannot be read. It may still describe a
+	// real interrupted apply, so the UI must show it instead of silently
+	// skipping it; it must not offer the automatic restore.
+	Invalid bool   `json:"invalid,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 type RecoveryResult struct {
@@ -582,32 +596,40 @@ func (a *App) PendingRecovery() (RecoveryInfo, error) {
 		}
 		return RecoveryInfo{}, err
 	}
-	var newest *lolcfg.PendingApply
+	var newest *RecoveryInfo
 	var newestName string
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		dir := filepath.Join(a.backupsDir(), entry.Name())
-		pending, err := lolcfg.DetectInterruptedApply(dir)
-		if err != nil || pending == nil {
-			continue
-		}
 		// Backup directories are named restore-<timestamp>-*, so the greatest
 		// name is the most recent run.
-		if newest == nil || entry.Name() > newestName {
-			newest, newestName = pending, entry.Name()
+		if newest != nil && entry.Name() <= newestName {
+			continue
 		}
+		dir := filepath.Join(a.backupsDir(), entry.Name())
+		pending, err := lolcfg.DetectInterruptedApply(dir)
+		if err != nil {
+			newest = &RecoveryInfo{Found: true, BackupDir: dir, Invalid: true, Error: err.Error()}
+			newestName = entry.Name()
+			continue
+		}
+		if pending == nil {
+			continue
+		}
+		newest = &RecoveryInfo{
+			Found:     true,
+			BackupDir: pending.BackupDir,
+			StartedAt: pending.StartedAt,
+			ConfigDir: pending.ConfigDir,
+			Files:     pending.Files,
+		}
+		newestName = entry.Name()
 	}
 	if newest == nil {
 		return RecoveryInfo{}, nil
 	}
-	return RecoveryInfo{
-		Found:     true,
-		BackupDir: newest.BackupDir,
-		StartedAt: newest.StartedAt,
-		Files:     newest.Files,
-	}, nil
+	return *newest, nil
 }
 
 // RecoverBackup restores the files an interrupted apply had already written.
@@ -784,7 +806,13 @@ func (a *App) resolveInstall(root string) (InstallInfo, error) {
 	if strings.TrimSpace(root) == "" {
 		return a.installInfo()
 	}
-	return a.UseInstall(root)
+	// Resolving an explicit root must not change the global selection: a
+	// one-off CLI/create call should not silently redirect later operations.
+	cfg, err := resolveConfigDir(root)
+	if err != nil {
+		return InstallInfo{}, err
+	}
+	return infoForConfigDir(cfg)
 }
 
 func infoForConfigDir(cfg string) (InstallInfo, error) {

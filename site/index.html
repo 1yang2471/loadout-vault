@@ -3,18 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="英雄联盟设置快照分享库：按区服、大区、位置、分辨率筛选，下载 .lvs 后在 LoadoutVault 客户端导入。">
   <title>LoadoutVault 设置库</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <svg class="sprite" aria-hidden="true" focusable="false">
-    <symbol id="i-server" viewBox="0 0 16 16">
-      <rect x="2.5" y="3" width="11" height="4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.3"/>
-      <rect x="2.5" y="9" width="11" height="4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.3"/>
-      <circle cx="5" cy="5" r=".8" fill="currentColor"/>
-      <circle cx="5" cy="11" r=".8" fill="currentColor"/>
-    </symbol>
-  </svg>
   <noscript><p class="noscript">设置库需要启用 JavaScript 才能浏览。</p></noscript>
   <header class="topbar">
     <div class="brand">
@@ -35,8 +28,8 @@
     <section class="hero">
       <div class="hero-copy">
         <h1>别人的设置，直接拿来用。</h1>
-        <p>按大区、位置、DPI 筛选，下载 <span class="mono">.lvs</span> 快照，在客户端「导入快照」即可。</p>
-        <p class="notice">示例配置可直接下载；点右上角「上传设置」分享你自己的快照。上传时会剥离账号信息，只保留三个核心设置文件。</p>
+        <p>按区服、大区、位置、分辨率筛选，下载 <span class="mono">.lvs</span> 快照，在客户端「导入快照」即可。</p>
+        <p class="notice">示例配置可直接下载；点右上角「上传设置」分享你的快照。上传后公开可见，账号信息会被剥离，只保留设置文件与位置/DPI 等手感档案。</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#grid">浏览配置</a>
         </div>
@@ -87,7 +80,6 @@
         <a id="downloadBtn" class="btn btn-primary" href="#" download>下载 .lvs</a>
       </div>
       <div id="summaryGrid" class="summary-grid"></div>
-      <div id="handScale" class="hand-scale" hidden></div>
       <details class="full-settings">
         <summary>完整设置</summary>
         <div id="settingsBody"></div>
@@ -99,7 +91,7 @@
     <div class="panel panel-small" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
       <button id="uploadClose" class="close" type="button" aria-label="关闭">×</button>
       <h2 id="uploadTitle">上传快照</h2>
-      <p class="modal-note">上传时会剥离账号信息，只保留三个核心设置文件。</p>
+      <p class="modal-note">上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个核心设置文件与位置/DPI/鼠标型号。</p>
       <label class="field-label" for="uploadRole">常用位置（可选，方便别人筛选）</label>
       <div id="uploadRoleChips" class="role-chips role-chips-upload" role="group" aria-label="常用位置快捷选择"></div>
       <input id="uploadRole" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="例如 中单，或自定义">

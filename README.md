@@ -27,9 +27,12 @@ upload/download, backed by Workers KV (`functions/`, `wrangler.toml`). Preview t
 part locally:
 
 ```bash
-python -m http.server --directory site
+python -m http.server --directory site --port 8786
 # open http://127.0.0.1:8786
 ```
+
+Access from mainland China can be unstable; this is a known trade-off of the free
+Cloudflare deployment.
 
 Uploads are validated and sanitized server-side (core files only, account identity
 stripped, SHA-256 checked) before they are stored. Deployment steps live in
@@ -46,8 +49,9 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
 - **Role tag**: snapshots can record a free-text position (上单/打野/中单/ADC/辅助 or
   your own wording); the gallery filters by it and shows the matching lane icon.
 - **Feel context**: a snapshot can record the DPI, mouse model and Windows pointer
-  settings it was tuned against (in-game sensitivity is relative, so the number is
-  meaningless without them). Metadata only — never written back to the client.
+  state. In-game sensitivity is relative, so DPI is the denominator; the desktop
+  pointer is environment information only and does not affect in-game aiming
+  (measured 2026-12-04). Metadata only — never written back to the client.
 - **Update notice**: checks GitHub Releases at startup and shows a quiet link in the
   status bar when a newer build exists (no silent download or install).
 - **Account detection**: reads the logged-in Riot account from the local Riot Client
@@ -56,7 +60,8 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
   account on this PC to share one configuration. Off by default, so in-game changes
   keep saving normally.
 - **Named snapshots**: rename or duplicate a snapshot to keep variants for different
-  accounts; switching is selecting a snapshot and restoring it.
+  accounts; switching is selecting a snapshot and restoring it. To delete one, open
+  the Data folder and remove its `.lvs` file under `snapshots`.
 - **Share safely**: export a `.lvs` with the account ID and account name stripped;
   import snapshots received from other players.
 - **Profiles** (next): automatic switching when the logged-in account changes.
@@ -140,8 +145,9 @@ Riot Games or anyone officially involved in producing or managing Riot Games pro
 Riot Games and all associated properties are trademarks or registered trademarks of Riot
 Games, Inc. Riot Games does not endorse or sponsor this project.
 
-Lane icons are League of Legends client assets served via Community Dragon; all rights
-remain with Riot Games. They are used here only to identify a snapshot's position.
+Lane icons are League of Legends client assets sourced from Community Dragon and bundled
+locally; all rights remain with Riot Games. They are used only to identify a snapshot's
+position.
 
 ## License
 

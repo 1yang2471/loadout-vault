@@ -38,21 +38,22 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **客户端状态无法确认时必须按”未知”处理，不能默认”未运行”**：`winproc.RunningErr()` 返回错误，`ClientRunning()` 返回 `(bool, error)`，前端区分「状态未知」并按 fail-closed 传给 `Restore`（`allowRunning=false`，写入前再查一次）。
 - `sanitizeForShare` 移除账号名：名字等于账号名 →「分享快照」；账号名足够长（≥4 字符，真实账号名必然是”游戏名#标签”）→ 全局移除；账号名过短无法可靠识别 → 整体替换。不要无条件 `ReplaceAll` 成「分享快照」，短账号名会把普通文字破坏成多个「分享快照」拼接。
 - `CreateSnapshot` 读 `PersistedSettings.json` 后必须校验是合法 JSON：客户端正在写入时可能读到半截文件，不校验会把坏快照存进库。
-- `LoadSnapshot` 拒绝重复 `manifest.json` 条目、要求 `game.cfg` + `PersistedSettings.json` 核心文件齐备，避免静默加载出空计划的坏快照。
+- `LoadSnapshot` 拒绝重复 `manifest.json` 条目、要求 `game.cfg` + `PersistedSettings.json` 核心文件齐备，只接受三个核心文件、manifest 上限 256KB；避免静默加载出空计划或夹带额外文件的坏快照。
 - `ApplyPlan` 在任何写入前检查备份目录已有同名文件，整体拒绝，不覆盖旧备份。
 - **中断写入靠备份目录里的 `.applying.json` 标记识别**：写入前落下，全部成功或回滚成功才删除；崩溃时它留着。启动时 `PendingRecovery` 扫 `backups/`（按 `restore-<时间戳>-*` 目录名取最新）并让 UI 提示，`RecoverBackup` 只还原备份里存在的文件，并按记录里的 perm 复原只读属性。**不要**把标记的删除改成无条件执行，否则崩溃状态就再也无法识别。
+- **恢复必须认准客户端安装**：journal 记录 `configDir`，`RestoreBackup` 校验当前配置目录与记录一致，不一致直接拒绝；双客户端下把 CN 的旧文件写进国际服是数据丢失。损坏的 journal 要在横幅里显示，不能静默 `continue`。切换/重新检测安装后要刷新恢复横幅。
 - 崩溃恢复实测在 `internal/lolcfg/recovery_test.go`：四种"写到第几个文件"的状态都用真实写入原语重建，恢复后必须与原文件逐字节一致。
 - Riot Client API 客户端：不跟随重定向（`CheckRedirect` 返回 `http.ErrUseLastResponse`），共享一个 `http.Client` 避免连接泄漏，调用后 `CloseIdleConnections()`。
 - `tasklist` CSV 输出被截断（引号未闭合）时返回错误，不静默判定为”未运行”。
 - Go 版本升级到 1.27.4（govulncheck 零漏洞）；改 `go.mod` 的 `go` 指令后用 `GOTOOLCHAIN` 自动拉取对应工具链。
-- **多个客户端时不能替用户猜**：`DetectInstall` 在检测到 >1 个安装时返回错误，`ListInstalls` 给出候选，前端渲染选择器；用户选定后走 `UseInstall`（会写入 installOverride）。测试通过 `App.installProvider` 注入候选，不要去造真实磁盘结构。
+- **多个客户端时不能替用户猜**：`DetectInstall` 在检测到 >1 个安装时返回错误，`ListInstalls` 给出候选，前端渲染选择器；用户选定后走 `UseInstall`（会写入 installOverride）。「重新检测」走 `ResetInstall` 清掉 override 再检测，否则永远看不到另一个客户端；`resolveInstall(root)` 只解析一次，**不要**改全局 override。测试通过 `App.installProvider` 注入候选，不要去造真实磁盘结构。
 - **位置（role）是自由文本，不做枚举**：玩家用自己的说法；桌面端 `cleanRole` 与云函数 `sanitizeRole` 都只剔控制字符、截断 12 字符。不要把它改成固定下拉白名单，也不要据此推断分路。
 - **分路图标用 Riot 客户端同源素材**：`site/assets/position-*.svg` 与 `frontend/dist/assets/position-*.svg` 来自 Community Dragon（社区维护的 Riot 客户端资源镜像），已去掉半透明棕色阴影层以便在 15–18px 下显示；不要换回自绘图标，也不要改成热链 CDN。
 - **系统指针速度不影响游戏内（2026-12-04 实测）**：改游戏内鼠标速度、以及整个对局期间，注册表 `MouseSensitivity` 始终 12、`MouseSpeed` 始终 0，游戏只写 `game.cfg`（11→6→11）。所以 `osPointerSpeed` 是桌面环境信息，**不要**再写成"手感的分母"或暗示它影响游戏内瞄准；DPI 才是那个分母。
 - **`region` 与 `platform` 是两件事**：`region` 是客户端家族（TENCENT/RIOT），`platform` 才是服务器（HN1=艾欧尼亚）。大区名映射表有两份（`internal/riotclient/platforms.go` 与 `functions/snapshot.js` 的 `CN_PLATFORMS`），改一处必须同步另一处；未知 ID 原样显示，不要猜名字。
 - **手感档案 `context` 只做记录，永不参与还原**：它在 manifest 里（`dpi`/`mouse`/`osPointerSpeed`/`osAccel`），还原计划只看三个设置文件。上传时服务端按范围清洗（超范围丢弃、型号截断 40 字符），网站不能直接信任客户端。
 - **Windows 指针速度是 `MouseSensitivity` 1–20，界面 11 档**（1,2,4,…,20）；`MouseSpeed=1` 才是"提高指针精确度"开启。读取在 `internal/osinput`。
-- **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。
+- **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。画廊摘要必须从 `game.cfg` 实算 `DynamicCameraSpeed`/`KeyboardScrollSpeed`，**不要**再硬编码 50/0；`region` 只允许 TENCENT/RIOT，`cfgVersion`/`resolution`/`createdAt` 限长或回退服务端时间。
 - **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
 - **解压必须边读边限流**：小体积 deflate 可展开到 GB 级，先完整解压再检查大小会把 Worker 内存打爆；`inflateRaw` 读到 32MB 就中止。
 - **公开上传当前没有防刷/审核（2026-12-04 用户明确接受）**：不要默认它已有 Turnstile 或限流；要加时按 `docs/站点部署.md` 的说明接入。名称只做账号信息剥离，不审核内容。
@@ -63,6 +64,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **存储选 KV 不选 R2**：R2 免费额度更大，但开通必须给账户绑定银行卡；KV 免费且不需要付款方式，代价是每天 1000 次写入、单值 25MB。2026-12-04 用户无卡，据此选型。
 - **KV 的 API 与 R2 不同**：`list()` 返回 `keys` + `list_complete`（不是 `objects`/`truncated`），`get(key, "arrayBuffer")` 取二进制，`put(key, bytes, { metadata })`（不是 `customMetadata`）。
 - **国内直连 Cloudflare 不稳定**：这是部署选型的已知取舍，已在 README/CHANGELOG 记录；不要声称国内外都快。
+- **版本资源在 `build/windows/winres.json`**：`main.go`/`.iss` 改了版本还要同步 `file_version`/`product_version` 并 `go generate ./...` 重建 `rsrc_windows_*.syso`，否则 exe 属性仍显示旧版本。
 
 ## 结构
 

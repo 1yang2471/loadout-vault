@@ -56,7 +56,9 @@ export async function onRequestPost(context) {
         role: result.profile.role,
         resolution: result.profile.resolution,
         cfgVersion: result.profile.cfgVersion,
-        createdAt: result.manifest.createdAt,
+        // Gallery order is by upload time; the manifest's own timestamp is
+        // preserved inside the file but is not trusted for sorting.
+        createdAt: new Date().toISOString(),
         summary: JSON.stringify(result.profile.summary),
         dpi: result.profile.dpi,
         mouse: result.profile.mouse,

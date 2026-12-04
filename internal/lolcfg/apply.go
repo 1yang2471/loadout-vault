@@ -16,7 +16,10 @@ import (
 const applyJournalName = ".applying.json"
 
 type applyJournal struct {
-	StartedAt string         `json:"startedAt"`
+	StartedAt string `json:"startedAt"`
+	// ConfigDir is the install this apply targeted. Without it a recovery run
+	// cannot tell the CN client from the international one.
+	ConfigDir string         `json:"configDir,omitempty"`
 	Files     []journalEntry `json:"files"`
 }
 
@@ -29,6 +32,7 @@ type journalEntry struct {
 type PendingApply struct {
 	BackupDir string
 	StartedAt string
+	ConfigDir string
 	Files     []string
 }
 
@@ -45,7 +49,7 @@ func DetectInterruptedApply(backupDir string) (*PendingApply, error) {
 	if err := json.Unmarshal(data, &j); err != nil {
 		return nil, fmt.Errorf("读取写入记录失败: %w", err)
 	}
-	pending := &PendingApply{BackupDir: backupDir, StartedAt: j.StartedAt}
+	pending := &PendingApply{BackupDir: backupDir, StartedAt: j.StartedAt, ConfigDir: j.ConfigDir}
 	for _, f := range j.Files {
 		pending.Files = append(pending.Files, f.Name)
 	}
@@ -62,6 +66,20 @@ func RestoreBackup(backupDir, configDir string) ([]string, error) {
 	var j applyJournal
 	if err := json.Unmarshal(data, &j); err != nil {
 		return nil, fmt.Errorf("读取写入记录失败: %w", err)
+	}
+	if strings.TrimSpace(j.ConfigDir) == "" {
+		return nil, fmt.Errorf("写入记录缺少客户端安装目录，无法确认恢复目标")
+	}
+	want, err := filepath.Abs(j.ConfigDir)
+	if err != nil {
+		return nil, fmt.Errorf("写入记录中的安装目录无效: %w", err)
+	}
+	got, err := filepath.Abs(configDir)
+	if err != nil {
+		return nil, fmt.Errorf("当前安装目录无效: %w", err)
+	}
+	if !strings.EqualFold(want, got) {
+		return nil, fmt.Errorf("这份备份属于另一个客户端安装，不能恢复到当前目录")
 	}
 	var written []string
 	for _, f := range j.Files {
@@ -228,7 +246,7 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 			return nil, fmt.Errorf("backup %s already exists in %s", pw.name, opts.BackupDir)
 		}
 	}
-	journal := applyJournal{StartedAt: time.Now().UTC().Format(time.RFC3339)}
+	journal := applyJournal{StartedAt: time.Now().UTC().Format(time.RFC3339), ConfigDir: configDir}
 	for _, pw := range pending {
 		journal.Files = append(journal.Files, journalEntry{Name: pw.name, Perm: uint32(pw.perm)})
 	}

@@ -9,6 +9,8 @@
   --border-strong: #C7C2B7;
   --accent: #9A4318;
   --accent-hover: #7F3512;
+  --on-accent: #FFFFFF;
+  --selection: #E7D8CC;
   --success: #2F6B4F;
   --danger: #A33A2A;
   --row-hover: #EFECE5;
@@ -206,7 +208,7 @@ body {
   cursor: pointer;
 }
 .link-quiet:hover { color: var(--ink); }
-.link-quiet:disabled { opacity: .45; cursor: default; }
+.link-quiet:disabled { opacity: .45; color: var(--muted); text-decoration: none; cursor: default; }
 .meta {
   margin: 0;
   font: 12px/1.5 var(--mono);
@@ -255,7 +257,7 @@ body {
   cursor: pointer;
 }
 .link-btn:hover { color: var(--accent-hover); }
-.link-btn:disabled { opacity: .45; cursor: default; }
+.link-btn:disabled { opacity: .45; color: var(--muted); cursor: default; }
 .status-line {
   min-height: 18px;
   margin: 14px 0 0;
@@ -428,7 +430,7 @@ body {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #FFFFFF;
+  color: var(--on-accent);
 }
 .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn-quiet {
@@ -438,9 +440,10 @@ body {
   padding: 0 8px;
 }
 .btn-quiet:hover { background: var(--row-hover); }
-.btn:disabled { opacity: .45; cursor: default; }
+.btn:disabled { opacity: .45; color: var(--muted); cursor: default; }
 .btn:disabled:hover { background: var(--surface); }
 .btn-primary:disabled {
+  color: var(--muted);
   background: var(--border);
   border-color: var(--border);
   color: var(--muted);
@@ -468,7 +471,7 @@ input[type="text"]:focus-visible {
   outline-offset: 0;
   border-color: var(--accent);
 }
-::selection { background: #E7D8CC; color: var(--ink); }
+::selection { background: var(--selection); color: var(--ink); }
 
 /* status bar */
 .statusbar {

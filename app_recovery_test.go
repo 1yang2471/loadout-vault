@@ -1,0 +1,51 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+)
+
+func TestPendingRecoverySurfacesBrokenJournal(t *testing.T) {
+	app, _ := newTestInstall(t)
+	dir := filepath.Join(app.backupsDir(), "restore-20260101-000000-broken")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".applying.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, err := app.PendingRecovery()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Found || !info.Invalid || info.Error == "" {
+		t.Fatalf("broken journal = %+v; want a visible invalid recovery", info)
+	}
+}
+
+func TestRecoverBackupRefusesAnotherInstall(t *testing.T) {
+	app, currentCfg := newTestInstall(t)
+	otherInstall := filepath.Join(t.TempDir(), "Game", "Config")
+	backup := filepath.Join(app.backupsDir(), "restore-20260101-000000-test")
+	if err := os.MkdirAll(backup, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	journal := `{"startedAt":"2026-01-01T00:00:00Z","configDir":` +
+		strconv.Quote(otherInstall) +
+		`,"files":[{"name":"game.cfg","perm":420}]}`
+	if err := os.WriteFile(filepath.Join(backup, ".applying.json"), []byte(journal), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(backup, "game.cfg"), []byte("[General]\nGameMouseSpeed=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := app.RecoverBackup(backup); err == nil {
+		t.Fatal("RecoverBackup wrote a backup belonging to another install")
+	}
+	if got := string(mustRead(t, filepath.Join(currentCfg, "game.cfg"))); got != appGameCFG {
+		t.Fatalf("current install changed:\n%s", got)
+	}
+}

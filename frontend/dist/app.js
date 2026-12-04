@@ -138,6 +138,7 @@
 
   const mockApi = {
     DetectInstall: async () => demoInstall,
+    ResetInstall: async () => demoInstall,
     CurrentAccount: async () => ({ id: "4131172136", name: "叶的事业#33827", platform: "HN1", platformName: "艾欧尼亚" }),
     ClientRunning: async () => false,
     UseInstall: async (path) => ({ ...demoInstall, root: path }),
@@ -189,7 +190,7 @@
     ListInstalls: async () => [],
     CheckUpdate: async () => ({ available: false, version: "", url: "" }),
     OpenUpdatePage: async () => {},
-    Version: async () => "0.1.0",
+    Version: async () => "0.1.1",
     OpenDataFolder: async () => {},
     ExportSnapshot: async () => "C:\\Users\\abc\\Desktop\\LoadoutVault-分享快照.lvs",
     ImportSnapshot: async () => {
@@ -370,6 +371,20 @@
     return img;
   }
 
+  function trapFocus(container, event) {
+    const focusables = [...container.querySelectorAll('button, a[href], input:not([type="hidden"]), select, textarea, summary, [tabindex]:not([tabindex="-1"])')]
+      .filter((node) => !node.disabled && node.offsetParent !== null);
+    if (!focusables.length) return;
+    const index = focusables.indexOf(document.activeElement);
+    if (event.shiftKey && (index <= 0 || index === -1)) {
+      event.preventDefault();
+      focusables[focusables.length - 1].focus();
+    } else if (!event.shiftKey && (index === -1 || index === focusables.length - 1)) {
+      event.preventDefault();
+      focusables[0].focus();
+    }
+  }
+
   function renderRoleChips() {
     if (!els.roleChips) return;
     els.roleChips.textContent = "";
@@ -394,6 +409,7 @@
       const row = document.createElement("button");
       row.type = "button";
       row.className = "snapshot-row";
+      row.dataset.path = snapshot.path;
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", snapshot.path === selectedPath ? "true" : "false");
 
@@ -433,6 +449,18 @@
     selectedPath = path;
     currentPlan = null;
     renderSnapshots();
+    const selectedRow = [...els.snapshotList.querySelectorAll(".snapshot-row")].find((row) => row.dataset.path === path);
+    if (selectedRow) selectedRow.focus();
+    // Do not leave the previous snapshot's diff on screen while this one loads;
+    // a failed plan must not look like the new snapshot's contents.
+    const selectedSnapshot = snapshots.find((snapshot) => snapshot.path === path);
+    els.snapshotTitle.textContent = selectedSnapshot ? displayName(selectedSnapshot.name) : "";
+    els.snapshotMeta.textContent = "";
+    els.snapshotFeel.hidden = true;
+    els.diff.textContent = "";
+    els.summary.hidden = true;
+    setPlanStatus("");
+    showDetail();
     updateControls();
     await loadPlan(path);
   }
@@ -620,9 +648,9 @@
     updateControls();
   }
 
-  async function detectInstall() {
+  async function detectInstall(fresh = false) {
     try {
-      install = await api.DetectInstall();
+      install = await (fresh ? api.ResetInstall() : api.DetectInstall());
       setInstall(install);
       els.installError.textContent = "";
     } catch (err) {
@@ -680,6 +708,7 @@
       setLastAction(`已选择${option.regionName}客户端`);
       await refreshAccount();
       await refreshClientState();
+      await refreshRecovery();
       await refreshSnapshots();
     } catch (err) {
       els.installError.textContent = message(err);
@@ -760,9 +789,10 @@
 
   async function refreshInstall() {
     setBusy(true);
-    await detectInstall();
+    await detectInstall(true);
     await refreshAccount();
     await refreshClientState();
+    await refreshRecovery();
     await refreshSnapshots();
     setBusy(false);
   }
@@ -924,17 +954,36 @@
       info = null;
     }
     recovery = info && info.found ? info : null;
+    els.recoveryBtn.hidden = true;
     if (!recovery) {
       els.recoveryNotice.hidden = true;
       return;
     }
+    els.recoveryNotice.hidden = false;
+    if (recovery.invalid) {
+      els.recoveryText.textContent = `发现一份损坏的写入记录（${recovery.error || "内容无法读取"}）。为避免写错，未自动恢复；请打开数据目录手动处理。`;
+      return;
+    }
+    if (!recovery.configDir) {
+      els.recoveryText.textContent = "这份备份来自旧版本，没有记录客户端安装；为避免写错，请打开数据目录手动处理。";
+      return;
+    }
+    if (!install) {
+      els.recoveryText.textContent = "有一份中断的写入记录；请先在上方选择对应的客户端。";
+      return;
+    }
+    if (String(recovery.configDir).toLowerCase() !== String(install.configDir).toLowerCase()) {
+      els.recoveryText.textContent = "上次写入属于另一个客户端安装；请切换回该客户端后再还原。";
+      return;
+    }
     const count = (recovery.files || []).length;
     els.recoveryText.textContent = `上次向本机的写入没有完成（涉及 ${count} 个文件），当前可能是新旧混合的设置。`;
-    els.recoveryNotice.hidden = false;
+    els.recoveryBtn.hidden = false;
   }
 
   function openRecoveryModal() {
-    if (!recovery || busy) return;
+    if (!recovery || recovery.invalid || !recovery.configDir || busy) return;
+    if (!install || String(recovery.configDir).toLowerCase() !== String(install.configDir).toLowerCase()) return;
     recoveryTarget = recovery;
     els.modalTitle.textContent = "还原应用前的设置？";
     els.modalBody.textContent = `将把上次写入中断的 ${(recovery.files || []).length} 个文件恢复为应用之前的内容。`;
@@ -958,6 +1007,9 @@
       if (result.clientRunning) setPlanStatus("设置已还原，重启客户端后生效。", false);
       await refreshRecovery();
       await refreshSnapshots(selectedPath);
+      const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-selected="true"]');
+      if (selectedRow) selectedRow.focus();
+      else els.rescanBtn.focus();
     } catch (err) {
       els.modalNote.textContent = message(err);
       els.modalNote.classList.add("is-error");
@@ -1140,16 +1192,7 @@
         return;
       }
       if (event.key !== "Tab") return;
-      const focusables = [els.cancelBtn, els.confirmBtn].filter((button) => !button.disabled);
-      if (!focusables.length) return;
-      const index = focusables.indexOf(document.activeElement);
-      if (event.shiftKey && index <= 0) {
-        event.preventDefault();
-        focusables[focusables.length - 1].focus();
-      } else if (!event.shiftKey && index === focusables.length - 1) {
-        event.preventDefault();
-        focusables[0].focus();
-      }
+      trapFocus(els.modal, event);
     });
     els.nameModal.addEventListener("click", (event) => {
       if (event.target === els.nameModal) closeNameModal();
@@ -1161,22 +1204,20 @@
         return;
       }
       if (event.key === "Enter") {
-        event.preventDefault();
-        if (document.activeElement === els.nameCancelBtn) closeNameModal();
-        else submitName();
+        const active = document.activeElement;
+        if (active === els.nameCancelBtn) {
+          event.preventDefault();
+          closeNameModal();
+        } else if (active === els.nameSaveBtn || active === els.nameInput || active === els.roleInput ||
+          active === els.dpiInput || active === els.mouseInput) {
+          event.preventDefault();
+          submitName();
+        }
+        // A role chip or another button keeps its native Enter activation.
         return;
       }
       if (event.key !== "Tab") return;
-      const focusables = [els.nameInput, els.nameCancelBtn, els.nameSaveBtn].filter((el) => !el.disabled);
-      if (!focusables.length) return;
-      const index = focusables.indexOf(document.activeElement);
-      if (event.shiftKey && index <= 0) {
-        event.preventDefault();
-        focusables[focusables.length - 1].focus();
-      } else if (!event.shiftKey && index === focusables.length - 1) {
-        event.preventDefault();
-        focusables[0].focus();
-      }
+      trapFocus(els.nameModal, event);
     });
   }
 

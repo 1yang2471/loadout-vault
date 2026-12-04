@@ -30,6 +30,7 @@ LoadoutVault 使用说明
 - 每次写入前都会自动备份，备份在：%APPDATA%\LoadoutVault\backups
 - 快照保存在：%APPDATA%\LoadoutVault\snapshots
 - 主界面右下角的「数据目录」可以直接打开这个文件夹。
+- 要删除某份快照：打开「数据目录」→ snapshots，删除对应的 .lvs 文件，重启应用。
 
 
 分享给别人

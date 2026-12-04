@@ -13,15 +13,15 @@ import { readZip, writeZip } from "../functions/zip.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const samplePath = (name) => join(here, "..", "site", "files", `${name}.lvs`);
 const SAMPLES = [
-  { name: "mid-55", mouse: 55, region: "国服", platformName: "艾欧尼亚", role: "中单" },
-  { name: "adc-45", mouse: 45, region: "国际服", platformName: "韩服", role: "ADC" },
-  { name: "jg-40", mouse: 40, region: "国际服", platformName: "台服", role: "打野" },
-  { name: "top-45", mouse: 45, region: "国服", platformName: "黑色玫瑰", role: "上单" },
-  { name: "sup-40", mouse: 40, region: "国服", platformName: "峡谷之巅", role: "辅助" },
+  { name: "mid-55", mouse: 55, camera: 50, keyboard: 0, region: "国服", platformName: "艾欧尼亚", role: "中单" },
+  { name: "adc-45", mouse: 45, camera: 50, keyboard: 10, region: "国际服", platformName: "韩服", role: "ADC" },
+  { name: "jg-40", mouse: 40, camera: 50, keyboard: 0, region: "国际服", platformName: "台服", role: "打野" },
+  { name: "top-45", mouse: 45, camera: 45, keyboard: 10, region: "国服", platformName: "黑色玫瑰", role: "上单" },
+  { name: "sup-40", mouse: 40, camera: 50, keyboard: 5, region: "国服", platformName: "峡谷之巅", role: "辅助" },
 ];
 
 test("sample snapshots load, sanitize and round-trip", async () => {
-  for (const { name, mouse, region, platformName, role } of SAMPLES) {
+  for (const { name, mouse, camera, keyboard, region, platformName, role } of SAMPLES) {
     const raw = new Uint8Array(await readFile(samplePath(name)));
     const result = await parseAndSanitize(raw);
     assert.deepEqual(
@@ -39,8 +39,26 @@ test("sample snapshots load, sanitize and round-trip", async () => {
     assert.equal(result.profile.platformName, platformName, `${name}: platform name`);
     assert.equal(result.profile.role, role, `${name}: role`);
     assert.equal(result.profile.summary.mouseSpeed, mouse, `${name}: mouse speed ${mouse}`);
+    assert.equal(result.profile.summary.cameraSpeed, camera, `${name}: camera speed`);
+    assert.equal(result.profile.summary.keyboardCamera, keyboard, `${name}: keyboard camera`);
     assert.ok(result.profile.title.length > 0);
   }
+});
+
+test("display fields from an untrusted manifest are normalized", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.region = "X".repeat(80);
+  manifest.cfgVersion = "v".repeat(80);
+  manifest.resolution = "r".repeat(80);
+  manifest.createdAt = "not-a-date";
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+
+  const out = await parseAndSanitize(writeZip(files));
+  assert.equal(out.profile.region, "未知区服");
+  assert.equal(out.profile.cfgVersion.length, 32, "cfgVersion is capped");
+  assert.equal(out.profile.resolution.length, 20, "resolution is capped");
+  assert.match(out.manifest.createdAt, /^\d{4}-\d{2}-\d{2}T/, "createdAt falls back to a real timestamp");
 });
 
 test("corrupted snapshot is rejected", async () => {

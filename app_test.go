@@ -318,6 +318,24 @@ func TestListInstallsWhenTwoClientsArePresent(t *testing.T) {
 	if again, err := app.DetectInstall(); err != nil || again.ConfigDir != riotCfg {
 		t.Fatalf("after choosing, DetectInstall = %+v, %v", again, err)
 	}
+
+	// "重新检测" must drop the manual choice and offer both clients again.
+	if _, err := app.ResetInstall(); err == nil {
+		t.Fatal("ResetInstall picked one install silently")
+	}
+	if app.installOverride != "" {
+		t.Fatalf("ResetInstall kept the old choice: %q", app.installOverride)
+	}
+	if _, err := app.DetectInstall(); err == nil {
+		t.Fatal("DetectInstall still used the old choice after reset")
+	}
+	// Resolving an explicit root is one-off and must not replace the choice.
+	if got, err := app.resolveInstall(cnRoot); err != nil || got.ConfigDir != cnCfg {
+		t.Fatalf("resolveInstall(cnRoot) = %+v, %v", got, err)
+	}
+	if app.installOverride != "" {
+		t.Fatalf("resolveInstall changed the global choice to %q", app.installOverride)
+	}
 }
 
 func TestUseInstallKeepsStateWhenValidationFails(t *testing.T) {

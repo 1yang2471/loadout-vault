@@ -21,6 +21,7 @@ const (
 	maxSnapshotFiles    = 64
 	maxSnapshotBytes    = 32 << 20
 	maxSnapshotFileSize = 64 << 20
+	maxManifestBytes    = 256 << 10
 )
 
 type SnapshotOptions struct {
@@ -216,12 +217,12 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 			if err != nil {
 				return nil, err
 			}
-			raw, err := io.ReadAll(io.LimitReader(rc, maxSnapshotBytes+1))
+			raw, err := io.ReadAll(io.LimitReader(rc, maxManifestBytes+1))
 			rc.Close()
 			if err != nil {
 				return nil, err
 			}
-			if int64(len(raw)) > maxSnapshotBytes {
+			if int64(len(raw)) > maxManifestBytes {
 				return nil, fmt.Errorf("snapshot manifest is too large")
 			}
 			if err := json.Unmarshal(raw, &manifest); err != nil {
@@ -232,6 +233,11 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 		}
 		if strings.Contains(name, "..") || strings.HasPrefix(name, "/") {
 			return nil, fmt.Errorf("unsafe path in snapshot: %q", name)
+		}
+		switch name {
+		case FileGameCFG, FileInputINI, FilePersisted:
+		default:
+			return nil, fmt.Errorf("snapshot contains unsupported file %q", name)
 		}
 		if _, dup := files[name]; dup {
 			return nil, fmt.Errorf("duplicate file in snapshot: %q", name)

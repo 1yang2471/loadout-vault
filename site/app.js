@@ -58,16 +58,6 @@
     return img;
   }
 
-  function svgIcon(name) {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "icon");
-    svg.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", "#i-" + name);
-    svg.append(use);
-    return svg;
-  }
-
   function roleTag(role) {
     const label = role || "未分类";
     const tag = el("span", "tag tag-role");
@@ -79,10 +69,7 @@
 
   function platformTag(profile) {
     const text = profile.platformName ? `${profile.region} · ${profile.platformName}` : profile.region;
-    const tag = el("span", "tag tag-platform");
-    tag.append(svgIcon("server"));
-    tag.append(document.createTextNode(text));
-    return tag;
+    return el("span", "tag", text);
   }
 
   function fillSelect(select, values, label) {
@@ -122,14 +109,10 @@
     const title = el("span", "card-title", profile.title);
     const tags = el("span", "tags");
     tags.append(platformTag(profile), roleTag(profile.role));
-    const version = el("span", "tag", profile.cfgVersion);
-    version.title = "客户端版本";
-    tags.append(version);
     const community = profile.source === "community";
     tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? "玩家分享" : "示例"));
     const metaParts = [
       profile.resolution,
-      profile.screenSize,
       profile.dpi ? `${profile.dpi} DPI` : "",
       profile.osPointerSpeed ? `桌面指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
     ].filter(Boolean);
@@ -177,7 +160,8 @@
     card.append(el("h2", "card-title", profile.title));
     const tags = el("div", "tags");
     tags.append(platformTag(profile), roleTag(profile.role));
-    tags.append(el("span", "tag tag-source is-sample", "示例"));
+    const community = profile.source === "community";
+    tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? "玩家分享" : "示例"));
     card.append(tags);
     const scale = el("div", "hand-scale");
     scale.style.marginTop = "18px";
@@ -250,7 +234,6 @@
       profile.region,
       profile.platformName,
       profile.resolution,
-      profile.screenSize,
       profile.dpi ? `${profile.dpi} DPI` : "",
       profile.osPointerSpeed ? `桌面指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
       profile.mouse,
@@ -274,9 +257,6 @@
     if (profile.osPointerSpeed) {
       grid.append(summaryCell(`${pointerNotch(profile.osPointerSpeed)}/11`, "桌面指针速度"));
     }
-    const scale = $("handScale");
-    if (summary.mouseSpeed) renderScale(scale, summary.mouseSpeed);
-    else scale.hidden = true;
     renderFullSettings(profile);
     const details = document.querySelector(".full-settings");
     if (details) details.hidden = !profile.settings || Object.keys(profile.settings).length === 0;
@@ -311,7 +291,6 @@
       platformName: snapshot.platformName || "",
       role: snapshot.role || "未分类",
       resolution: snapshot.resolution || "",
-      screenSize: "",
       dpi: snapshot.dpi || 0,
       mouse: snapshot.mouse || "",
       osPointerSpeed: snapshot.osPointerSpeed || 0,
@@ -351,6 +330,8 @@
         state.role = role;
         refreshRoleChips();
         render();
+        const activeChip = [...box.querySelectorAll(".role-chip")].find((node) => node.dataset.role === role);
+        if (activeChip) activeChip.focus();
       });
       box.append(chip);
     }
@@ -449,6 +430,9 @@
     button.addEventListener("click", openUpload);
     $("uploadClose").addEventListener("click", closeUpload);
     $("uploadCancel").addEventListener("click", closeUpload);
+    $("uploadModal").addEventListener("click", (event) => {
+      if (event.target === $("uploadModal")) closeUpload();
+    });
     $("uploadPick").addEventListener("click", () => {
       const input = document.createElement("input");
       input.type = "file";

@@ -99,7 +99,7 @@ func crashState(t *testing.T, k int, after FileSet) (dir, backup string) {
 	if err := os.MkdirAll(backup, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	journal := applyJournal{StartedAt: "2026-12-04T00:00:00Z"}
+	journal := applyJournal{StartedAt: "2026-12-04T00:00:00Z", ConfigDir: dir}
 	for _, name := range applyOrder {
 		journal.Files = append(journal.Files, journalEntry{Name: name, Perm: 0o644})
 	}
@@ -189,6 +189,9 @@ func TestInterruptedApplyIsDetectableAndUndone(t *testing.T) {
 	if len(pending.Files) != len(applyOrder) {
 		t.Fatalf("journal lists %d files; want %d", len(pending.Files), len(applyOrder))
 	}
+	if pending.ConfigDir != dir {
+		t.Fatalf("journal target = %q; want %q", pending.ConfigDir, dir)
+	}
 
 	written, err := RestoreBackup(backup, dir)
 	if err != nil {
@@ -202,6 +205,20 @@ func TestInterruptedApplyIsDetectableAndUndone(t *testing.T) {
 	}
 	if pending, err := DetectInterruptedApply(backup); err != nil || pending != nil {
 		t.Fatalf("journal survived a successful restore: %v %v", pending, err)
+	}
+}
+
+func TestRestoreBackupRefusesAnotherInstall(t *testing.T) {
+	after := appliedSet(t)
+	_, backup := crashState(t, 1, after)
+	other := t.TempDir()
+	writeFileSet(t, other, recoveryOrigin())
+
+	if _, err := RestoreBackup(backup, other); err == nil {
+		t.Fatal("RestoreBackup wrote a CN backup into another install")
+	}
+	if got := readFileSet(t, other); !sameFileSet(got, recoveryOrigin()) {
+		t.Fatal("the other install was modified before the target check")
 	}
 }
 

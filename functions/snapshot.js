@@ -3,7 +3,7 @@
 // This is the browser-side port of the desktop app's checks:
 //   - LoadSnapshot: manifest format, checksums, sizes, core files
 //   - sanitizeForShare: keep only the three core files, strip account identity
-// The output is what gets stored in R2 and offered for download.
+// The output is what gets stored in Workers KV and offered for download.
 
 import { readZip, writeZip } from "./zip.js";
 
@@ -11,6 +11,19 @@ const CORE_FILES = ["game.cfg", "input.ini", "PersistedSettings.json"];
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_NAME_RUNES = 40;
 const MAX_ROLE_RUNES = 12;
+const MAX_CFG_VERSION_RUNES = 32;
+const MAX_RESOLUTION_RUNES = 20;
+const MAX_CREATED_AT_RUNES = 40;
+
+function cleanText(value, max) {
+  return [...stripControl(String(value ?? ""))].slice(0, max).join("").trim();
+}
+
+function percentValue(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.max(0, Math.min(100, Math.round(number * 100)));
+}
 
 async function sha256Hex(data) {
   const digest = await crypto.subtle.digest("SHA-256", data);
@@ -123,7 +136,7 @@ function sanitizeContext(raw) {
  */
 function sanitizeRole(raw) {
   if (typeof raw !== "string") return "";
-  return [...stripControl(raw).trim()].slice(0, MAX_ROLE_RUNES).join("");
+  return cleanText(raw, MAX_ROLE_RUNES);
 }
 
 export async function parseAndSanitize(input, options = {}) {
@@ -171,15 +184,21 @@ export async function parseAndSanitize(input, options = {}) {
   const platform = sanitizePlatform(manifest.platform);
   // The uploader may describe the position; the file's own value is the fallback.
   const role = sanitizeRole(options.role) || sanitizeRole(manifest.role);
+  const rawRegion = cleanText(manifest.region, 20).toUpperCase();
+  const regionCode = rawRegion === "TENCENT" || rawRegion === "RIOT" ? rawRegion : "";
+  const rawCreatedAt = cleanText(manifest.createdAt, MAX_CREATED_AT_RUNES);
+  const createdAt = Number.isFinite(Date.parse(rawCreatedAt)) ? rawCreatedAt : new Date().toISOString();
+  const cfgVersion = cleanText(manifest.cfgVersion, MAX_CFG_VERSION_RUNES);
+  const resolution = cleanText(manifest.resolution, MAX_RESOLUTION_RUNES);
   const outManifest = {
     formatVersion: 1,
     name: sanitizeName(manifest.name, manifest.accountName, manifest.accountId),
-    createdAt: manifest.createdAt || new Date().toISOString(),
-    region: manifest.region || "",
+    createdAt,
+    region: regionCode,
     ...(platform ? { platform } : {}),
     ...(role ? { role } : {}),
-    cfgVersion: manifest.cfgVersion || "",
-    resolution: manifest.resolution || "",
+    cfgVersion,
+    resolution,
     ...(context ? { context } : {}),
     files: [],
   };
@@ -190,32 +209,33 @@ export async function parseAndSanitize(input, options = {}) {
   outFiles.set("manifest.json", new TextEncoder().encode(JSON.stringify(outManifest, null, 4) + "\n"));
 
   const iniEntries = parseINI(new TextDecoder().decode(outFiles.get("game.cfg")));
-  const mouseRaw = iniValue(iniEntries, "General", "GameMouseSpeed");
-  const mouseSpeed = mouseRaw ? Number(mouseRaw) * 5 : 0;
+  const mouseSteps = Number(iniValue(iniEntries, "General", "GameMouseSpeed"));
+  const mouseSpeed = Number.isFinite(mouseSteps) && mouseSteps >= 0 && mouseSteps <= 20 ? mouseSteps * 5 : 0;
+  const cameraSpeed = percentValue(iniValue(iniEntries, "General", "DynamicCameraSpeed"));
+  const keyboardCamera = percentValue(iniValue(iniEntries, "HUD", "KeyboardScrollSpeed"));
   const attackMove = iniValue(iniEntries, "General", "EnableLeftMouseButtonAttackMove") === "1" ? "左键" : "右键";
 
-  const region = outManifest.region === "TENCENT"
+  const region = regionCode === "TENCENT"
     ? "国服"
-    : outManifest.region === "RIOT"
+    : regionCode === "RIOT"
       ? "国际服"
-      : (outManifest.region || "未知区服");
+      : "未知区服";
   const profile = {
     title: outManifest.name,
     region,
     platform,
     platformName: platformName(platform),
     role: role || "未分类",
-    resolution: outManifest.resolution || "",
-    screenSize: "",
+    resolution,
     dpi: context?.dpi || 0,
     mouse: context?.mouse || "",
     osPointerSpeed: context?.osPointerSpeed || 0,
     osAccel: typeof context?.osAccel === "boolean" ? context.osAccel : null,
-    cfgVersion: outManifest.cfgVersion || "",
+    cfgVersion,
     summary: {
-      mouseSpeed: Number.isFinite(mouseSpeed) ? mouseSpeed : 0,
-      cameraSpeed: 50,
-      keyboardCamera: 0,
+      mouseSpeed,
+      cameraSpeed,
+      keyboardCamera,
       attackMove,
     },
     settings: {},

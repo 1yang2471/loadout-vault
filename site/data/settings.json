@@ -11,7 +11,6 @@
       "role": "中单",
       "cfgVersion": "16.23.843",
       "resolution": "1920x1080",
-      "screenSize": "24 英寸",
       "dpi": 1600,
       "summary": {
         "mouseSpeed": 55,
@@ -50,7 +49,6 @@
       "role": "ADC",
       "cfgVersion": "16.23.843",
       "resolution": "2560x1440",
-      "screenSize": "27 英寸",
       "dpi": 800,
       "summary": {
         "mouseSpeed": 45,
@@ -89,7 +87,6 @@
       "role": "打野",
       "cfgVersion": "16.23.843",
       "resolution": "1920x1080",
-      "screenSize": "24.5 英寸",
       "dpi": 1200,
       "summary": {
         "mouseSpeed": 40,
@@ -128,11 +125,10 @@
       "role": "上单",
       "cfgVersion": "16.23.843",
       "resolution": "2560x1440",
-      "screenSize": "27 英寸",
       "dpi": 800,
       "summary": {
         "mouseSpeed": 45,
-        "cameraSpeed": 50,
+        "cameraSpeed": 45,
         "keyboardCamera": 10,
         "attackMove": "右键"
       },
@@ -143,7 +139,7 @@
             "SystemMouseSpeed": "0",
             "CameraZoomOnMouseScroll": "1",
             "EnableLeftMouseButtonAttackMove": "0",
-            "DynamicCameraSpeed": "0.5000"
+            "DynamicCameraSpeed": "0.4500"
           },
           "HUD": {
             "MapScrollSpeed": "0.5500",
@@ -167,12 +163,11 @@
       "role": "辅助",
       "cfgVersion": "16.23.843",
       "resolution": "1920x1080",
-      "screenSize": "24.5 英寸",
       "dpi": 1200,
       "summary": {
         "mouseSpeed": 40,
         "cameraSpeed": 50,
-        "keyboardCamera": 0,
+        "keyboardCamera": 5,
         "attackMove": "左键"
       },
       "settings": {
@@ -186,7 +181,7 @@
           },
           "HUD": {
             "MapScrollSpeed": "0.4500",
-            "KeyboardScrollSpeed": "0.0000"
+            "KeyboardScrollSpeed": "0.0500"
           }
         },
         "Input.ini": {
