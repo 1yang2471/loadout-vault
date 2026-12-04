@@ -63,7 +63,7 @@
       profile.resolution,
       profile.screenSize,
       profile.dpi ? `${profile.dpi} DPI` : "",
-      profile.osPointerSpeed ? `指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
+      profile.osPointerSpeed ? `桌面指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
     ].filter(Boolean);
     const meta = el("span", "card-meta", metaParts.join(" · "));
     const stats = el("span", "card-stats");
@@ -141,7 +141,7 @@
       profile.resolution,
       profile.screenSize,
       profile.dpi ? `${profile.dpi} DPI` : "",
-      profile.osPointerSpeed ? `指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
+      profile.osPointerSpeed ? `桌面指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
       profile.mouse,
       `客户端 ${profile.cfgVersion}`,
     ].filter(Boolean);
@@ -158,7 +158,7 @@
     );
     if (profile.dpi) grid.append(summaryCell(profile.dpi + " DPI", "鼠标 DPI"));
     if (profile.osPointerSpeed) {
-      grid.append(summaryCell(`${pointerNotch(profile.osPointerSpeed)}/11`, "系统指针速度"));
+      grid.append(summaryCell(`${pointerNotch(profile.osPointerSpeed)}/11`, "桌面指针速度"));
     }
     renderFullSettings(profile);
     const details = document.querySelector(".full-settings");

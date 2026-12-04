@@ -35,7 +35,9 @@ type SnapshotOptions struct {
 
 // SnapshotContext records the out-of-game half of mouse feel. The client stores
 // a relative sensitivity, so a bare "55" cannot be reproduced without the DPI
-// and Windows pointer settings it was tuned against.
+// it was tuned against. The Windows pointer speed is recorded as environment
+// information only: a 2026-12-04 measurement showed the game never changes it,
+// in or out of a match, so it does not affect in-game aiming.
 type SnapshotContext struct {
 	DPI            int    `json:"dpi,omitempty"`
 	Mouse          string `json:"mouse,omitempty"`

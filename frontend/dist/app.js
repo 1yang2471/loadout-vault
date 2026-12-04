@@ -393,7 +393,7 @@
     if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
     meta.push(plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`);
     if (plan.snapshot.dpi) meta.push(`${plan.snapshot.dpi} DPI`);
-    if (plan.snapshot.osPointerSpeed) meta.push(`指针 ${pointerNotch(plan.snapshot.osPointerSpeed)}/11`);
+    if (plan.snapshot.osPointerSpeed) meta.push(`桌面指针 ${pointerNotch(plan.snapshot.osPointerSpeed)}/11`);
     if (plan.snapshot.mouse) meta.push(plan.snapshot.mouse);
     els.snapshotMeta.textContent = meta.filter(Boolean).join(" · ");
 
