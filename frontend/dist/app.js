@@ -421,17 +421,22 @@
     updateControls();
   }
 
+  function selectedSnapshot() {
+    return snapshots.find((snapshot) => snapshot.path === selectedPath) || null;
+  }
+
   function updateControls() {
     const canCreate = !!install && !busy;
+    const canManage = !!selectedSnapshot();
     if (els.langSelect) els.langSelect.disabled = busy;
     els.newSnapshotBtn.disabled = !canCreate;
     els.emptyCreateBtn.disabled = !canCreate;
     els.importBtn.disabled = busy;
-    els.exportBtn.disabled = busy || !currentPlan;
+    els.exportBtn.disabled = busy || !canManage;
     els.restoreBtn.disabled = busy || !currentPlan || !currentPlan.hasWrites;
-    els.renameBtn.disabled = busy || !currentPlan;
-    els.dupBtn.disabled = busy || !currentPlan;
-    els.deleteBtn.disabled = busy || !currentPlan;
+    els.renameBtn.disabled = busy || !canManage;
+    els.dupBtn.disabled = busy || !canManage;
+    els.deleteBtn.disabled = busy || !canManage;
     els.confirmBtn.disabled = busy;
     els.cancelBtn.disabled = busy;
     els.rescanBtn.disabled = busy;
@@ -578,8 +583,9 @@
     els.diff.textContent = "";
     els.summary.hidden = true;
     setPlanStatus("");
-    showDetail();
     updateControls();
+    if (!install) return; // keep the install prompt; file management still works
+    showDetail();
     await loadPlan(path);
   }
 
@@ -971,10 +977,11 @@
   }
 
   function openNameModal(mode) {
-    if (busy || !install) return;
-    if ((mode === "rename" || mode === "duplicate" || mode === "feel") && !currentPlan) return;
+    if (busy) return;
+    const selected = selectedSnapshot();
+    if (mode === "create" ? !install : !selected) return;
     nameMode = mode;
-    nameTarget = currentPlan ? currentPlan.snapshot.path : null;
+    nameTarget = mode === "create" ? null : selected.path;
     nameTrigger = document.activeElement;
     els.nameField.hidden = mode === "feel";
     els.ctxFields.hidden = mode === "rename" || mode === "duplicate";
@@ -985,14 +992,14 @@
       els.dpiInput.value = "";
       els.mouseInput.value = "";
     } else if (mode === "feel") {
-      const snap = currentPlan.snapshot;
+      const snap = selected;
       els.roleInput.value = snap.role || "";
       els.dpiInput.value = snap.dpi ? String(snap.dpi) : "";
       els.mouseInput.value = snap.mouse || "";
     } else if (mode === "rename") {
-      els.nameInput.value = currentPlan.snapshot.name;
+      els.nameInput.value = selected.name;
     } else {
-      els.nameInput.value = `${currentPlan.snapshot.name} ${t("name.copySuffix")}`;
+      els.nameInput.value = `${selected.name} ${t("name.copySuffix")}`;
     }
     renderNameModalLabels(mode);
     els.nameModal.hidden = false;
@@ -1029,7 +1036,7 @@
       if (mode === "create") {
         snapshot = await api.CreateSnapshot("", name, profile);
       } else if (mode === "feel") {
-        const cur = currentPlan ? currentPlan.snapshot : {};
+        const cur = (currentPlan && currentPlan.snapshot) || selectedSnapshot() || {};
         snapshot = await api.UpdateSnapshotMeta(nameTarget, {
           dpi: profile.dpi,
           mouse: profile.mouse,
@@ -1076,10 +1083,11 @@
   }
 
   async function exportSnapshot() {
-    if (!currentPlan || busy) return;
+    const selected = selectedSnapshot();
+    if (!selected || busy) return;
     setBusy(true);
     try {
-      const dest = await api.ExportSnapshot(currentPlan.snapshot.path);
+      const dest = await api.ExportSnapshot(selected.path);
       if (dest) setLastAction(() => t("action.exported", { path: dest }));
     } catch (err) {
       setPlanStatus(() => message(err), true);
@@ -1141,8 +1149,9 @@
   }
 
   function openDeleteModal() {
-    if (!currentPlan || busy) return;
-    deleteTarget = currentPlan.snapshot;
+    const selected = selectedSnapshot();
+    if (!selected || busy) return;
+    deleteTarget = selected;
     renderDeleteModal(deleteTarget);
     els.modal.hidden = false;
     els.cancelBtn.focus();
@@ -1166,7 +1175,8 @@
       els.recoveryNotice.hidden = true;
       recovery = null;
       recoveryTarget = null;
-      setLastAction(() => t(countKey("action.recoveredFiles", result.written.length), { count: result.written.length }));
+      const recovered = result.written || [];
+      setLastAction(() => t(countKey("action.recoveredFiles", recovered.length), { count: recovered.length }));
       if (result.clientRunning) setPlanStatus(() => t("status.recoveredRestart"), false);
       await refreshRecovery();
       await refreshSnapshots(selectedPath);
@@ -1298,7 +1308,8 @@
       }
       setLastAction(() => {
         const backupNote = result.autoBackup ? ` · ${t("action.backupSaved")}` : "";
-        return t(countKey("action.appliedFiles", result.written.length), { count: result.written.length, path: result.backupDir }) + backupNote;
+        const applied = result.written || [];
+        return t(countKey("action.appliedFiles", applied.length), { count: applied.length, path: result.backupDir }) + backupNote;
       });
       if (result.warning) setPlanStatus(() => localizeError(result.warning), true);
       await refreshSnapshots(appliedPath);

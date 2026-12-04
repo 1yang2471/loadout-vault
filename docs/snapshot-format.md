@@ -4,7 +4,7 @@
 
 桌面端（Go）与网站上传（Cloudflare Functions，JS）都读写这个格式。两份实现互不共享代码，
 所以规则写在本文，并用 `site/files/*.lvs` 作为双方共用的黄金样例：
-`go test ./internal/lolcfg` 与 `node --test tests/` 都会读同一批文件。
+`go test ./internal/lolcfg` 与 `node --test tests/*.test.mjs` 都会读同一批文件。
 
 ## 容器
 

@@ -468,6 +468,7 @@ body {
 .summary-cell-wide { flex-basis: 100%; }
 .summary-cell .stat-label { display: block; margin-top: 2px; }
 .cache-note { margin: -6px 0 14px; font-size: 12px; color: var(--muted); }
+.cache-note[hidden] { display: none; }
 
 .full-settings { border-top: 1px solid var(--border); padding-top: 14px; }
 .settings-note { margin: 0 0 10px; font-size: 12px; color: var(--muted); }

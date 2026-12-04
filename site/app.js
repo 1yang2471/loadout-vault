@@ -28,6 +28,7 @@
     roleIconNode,
     card,
     paintHero,
+    cacheSources,
     cacheMark,
     summaryCell,
     renderFullSettings,
@@ -94,7 +95,7 @@
 
   function render() {
     const all = allProfiles();
-    paintHero(sampleProfiles[0] || all[0]);
+    paintHero(sampleProfiles[0]);
     const list = all.filter(matches);
     const grid = $("grid");
     grid.textContent = "";
@@ -150,7 +151,7 @@
       summaryCell(profile.resolution || "—", t("detail.resolution")),
     );
     const cacheNote = $("cacheNote");
-    if (cacheNote) cacheNote.hidden = !(summary.sources && Object.keys(summary.sources).length);
+    if (cacheNote) cacheNote.hidden = !cacheSources(summary);
     if (profile.dpi) grid.append(summaryCell(profile.dpi + " DPI", t("detail.dpi")));
     const pointer = profile.osPointerSpeed
       ? `${t("detail.pointer")} ${pointerNotch(profile.osPointerSpeed)}/11`
@@ -256,7 +257,7 @@
           { value: "RIOT", label: t("regions.RIOT") },
         ],
       },
-    ]);
+    ], state.region);
     const presentPlatforms = new Set(all.map(platformKey));
     const groups = [];
     if (state.region !== "RIOT") {
@@ -272,10 +273,10 @@
     if (presentPlatforms.has("unknown")) {
       groups.push({ options: [{ value: "unknown", label: t("filters.unknown") }] });
     }
-    fillSelect($("platform"), groups);
+    fillSelect($("platform"), groups, state.platform);
     const presentResolutions = [...new Set(all.map((profile) => profile.resolution).filter(Boolean))];
     const resolutions = [...new Set([...KNOWN_RESOLUTIONS, ...presentResolutions])].sort();
-    fillSelect($("resolution"), [{ options: resolutions.map((value) => ({ value, label: value })) }]);
+    fillSelect($("resolution"), [{ options: resolutions.map((value) => ({ value, label: value })) }], state.resolution);
     refreshRoleChips();
   }
 
@@ -418,7 +419,7 @@
       setMeta();
       renderUpdated();
       refreshFilters();
-      paintHero(sampleProfiles[0] || allProfiles()[0], true);
+      paintHero(sampleProfiles[0], true);
       if (samplesLoaded || uploadedProfiles.length) render();
       else $("count").textContent = t("count.failed");
       paintUploadStatus();

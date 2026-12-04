@@ -5,7 +5,7 @@ English · [中文](snapshot-format.md)
 The desktop app (Go) and the gallery upload (Cloudflare Functions, JavaScript) both
 read and write this format. The two implementations share no code, so the rules live
 in this document, and `site/files/*.lvs` are golden samples read by both test suites:
-`go test ./internal/lolcfg` and `node --test tests/`.
+`go test ./internal/lolcfg` and `node --test tests/*.test.mjs`.
 
 ## Container
 

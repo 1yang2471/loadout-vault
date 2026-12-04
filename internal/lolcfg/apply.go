@@ -81,7 +81,7 @@ func RestoreBackup(backupDir, configDir string) ([]string, error) {
 	if !strings.EqualFold(want, got) {
 		return nil, fmt.Errorf("这份备份属于另一个客户端安装，不能恢复到当前目录")
 	}
-	var written []string
+	written := []string{}
 	for _, f := range j.Files {
 		// The journal is written by us, but a name outside the three known files
 		// would still let a tampered file redirect a write anywhere.
@@ -238,7 +238,7 @@ func ApplyPlan(plan *Plan, configDir string, opts ApplyOptions) (*ApplyResult, e
 		return nil, err
 	}
 
-	result := &ApplyResult{}
+	result := &ApplyResult{Written: []string{}, Backups: []string{}}
 	// Refuse before touching anything if a previous backup is already there:
 	// overwriting it would destroy the only older copy of these files.
 	for _, pw := range pending {

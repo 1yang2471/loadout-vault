@@ -178,8 +178,8 @@
     return t("card.desktop", { parts: parts.join(" · ") });
   }
 
-  function fillSelect(select, groups) {
-    const current = select.value;
+  function fillSelect(select, groups, selected) {
+    const current = selected !== undefined ? selected : select.value;
     select.textContent = "";
     const all = el("option", null, t("filters.all"));
     all.value = ALL;
@@ -296,8 +296,16 @@
 
   // A "*" marks a summary value read from the PersistedSettings cache because
   // game.cfg did not contain the key.
+  function cacheSources(summary) {
+    const sources = summary && summary.sources;
+    return sources && typeof sources === "object" && !Array.isArray(sources) && Object.keys(sources).length
+      ? sources
+      : null;
+  }
+
   function cacheMark(summary, key) {
-    return summary && summary.sources && summary.sources[key] === "cache" ? "*" : "";
+    const sources = cacheSources(summary);
+    return sources && sources[key] === "cache" ? "*" : "";
   }
 
   function summaryCell(value, label) {
@@ -436,6 +444,7 @@
     card,
     renderScale,
     paintHero,
+    cacheSources,
     cacheMark,
     summaryCell,
     renderFullSettings,

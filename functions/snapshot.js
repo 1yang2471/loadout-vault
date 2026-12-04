@@ -9,6 +9,7 @@ import { readZip, writeZip } from "./zip.js";
 
 const CORE_FILES = ["game.cfg", "input.ini", "PersistedSettings.json"];
 const MAX_MANIFEST_BYTES = 256 * 1024;
+const MAX_CORE_FILE_BYTES = 1024 * 1024;
 const MAX_NAME_RUNES = 40;
 const MAX_ROLE_RUNES = 12;
 const MAX_CFG_VERSION_RUNES = 32;
@@ -22,8 +23,10 @@ function cleanText(value, max) {
 function percentValue(value) {
   if (value === "") return null;
   const number = Number(value);
-  if (!Number.isFinite(number)) return null;
-  return Math.max(0, Math.min(100, Math.round(number * 100)));
+  // The game stores these as 0..1; anything outside that is not a percentage
+  // we can trust, so leave it empty instead of clamping it to 0/100.
+  if (!Number.isFinite(number) || number < 0 || number > 1) return null;
+  return Math.round(number * 100);
 }
 
 async function sha256Hex(data) {
@@ -58,39 +61,63 @@ function iniValue(entries, section, key) {
 // The summary prefers game.cfg (the file the game itself writes). When a key
 // is absent there, the PersistedSettings cache usually still holds the last
 // synced value; callers mark those values with "*".
-function persistedSetting(files, section, key) {
+function readPersistedDoc(files) {
   const raw = files.get("PersistedSettings.json");
-  if (!raw) return "";
+  // A real cache is tens of KB; do not parse a 32 MB upload just for a summary.
+  if (!raw || raw.length > 1024 * 1024) return null;
   try {
-    const doc = JSON.parse(new TextDecoder().decode(raw));
-    for (const file of doc.files || []) {
-      if (file.name !== "Game.cfg") continue;
-      for (const group of file.sections || []) {
-        if (group.name !== section) continue;
-        for (const setting of group.settings || []) {
-          if (setting.name !== key) continue;
-          const value = setting.value;
-          return value == null ? "" : String(value);
-        }
+    return JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return null; // a broken cache must not hide the rest of the profile
+  }
+}
+
+function persistedSetting(doc, section, key) {
+  if (!doc || !Array.isArray(doc.files)) return "";
+  for (const file of doc.files) {
+    if (!file || file.name !== "Game.cfg" || !Array.isArray(file.sections)) continue;
+    for (const group of file.sections) {
+      if (!group || group.name !== section || !Array.isArray(group.settings)) continue;
+      for (const setting of group.settings) {
+        if (!setting || setting.name !== key) continue;
+        const value = setting.value;
+        if (typeof value === "boolean") return value ? "true" : "false";
+        if (typeof value === "number" && Number.isFinite(value)) return String(value);
+        if (typeof value === "string") return value.trim();
+        return ""; // arrays and objects are not settings values
       }
     }
-  } catch {
-    // A broken cache must not hide the rest of the profile.
   }
   return "";
 }
 
-function summaryValue(files, iniEntries, section, key) {
-  const fileValue = iniValue(iniEntries, section, key);
-  if (fileValue !== "") return { value: fileValue, cached: false };
-  const cached = persistedSetting(files, section, key);
-  return cached !== "" ? { value: cached, cached: true } : { value: "", cached: false };
+function summaryParsed(doc, iniEntries, section, key, parse) {
+  const fromFile = parse(iniValue(iniEntries, section, key));
+  if (fromFile !== null) return { value: fromFile, cached: false };
+  // An unparsable game.cfg value is as unusable as a missing one; the cache
+  // is the fallback for both.
+  const fromCache = parse(persistedSetting(doc, section, key));
+  return fromCache !== null ? { value: fromCache, cached: true } : { value: null, cached: false };
+}
+
+function parseMouseSpeed(value) {
+  if (value === "") return null;
+  const steps = Number(value);
+  return Number.isInteger(steps) && steps >= 0 && steps <= 20 ? steps * 5 : null;
+}
+
+function parseAttackMove(value) {
+  if (value === "1" || value === "true") return "左键";
+  if (value === "0" || value === "false") return "右键";
+  return null;
 }
 
 function groupINI(text) {
-  const grouped = {};
+  // Null-prototype maps: a section named "__proto__" must stay a plain key
+  // instead of writing through to Object.prototype for every later request.
+  const grouped = Object.create(null);
   for (const entry of parseINI(text)) {
-    if (!grouped[entry.section]) grouped[entry.section] = {};
+    if (!grouped[entry.section]) grouped[entry.section] = Object.create(null);
     grouped[entry.section][entry.key] = entry.value;
   }
   return grouped;
@@ -101,8 +128,11 @@ function groupINI(text) {
 // PersistedSettings cache only mirrors them.
 export function parseSettingsFiles(files) {
   const out = {};
-  if (files.has("game.cfg")) out["game.cfg"] = groupINI(new TextDecoder().decode(files.get("game.cfg")));
-  if (files.has("input.ini")) out["input.ini"] = groupINI(new TextDecoder().decode(files.get("input.ini")));
+  for (const name of ["game.cfg", "input.ini"]) {
+    const data = files.get(name);
+    // Do not split a multi-megabyte INI into one array entry per line.
+    if (data && data.length <= MAX_CORE_FILE_BYTES) out[name] = groupINI(new TextDecoder().decode(data));
+  }
   return out;
 }
 
@@ -224,15 +254,24 @@ export async function parseAndSanitize(input, options = {}) {
   } catch {
     throw new Error("manifest 不是合法 JSON");
   }
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    throw new Error("manifest 不是 JSON 对象");
+  }
   if (manifest.formatVersion !== 1) {
     throw new Error(`不支持的快照格式：${manifest.formatVersion}`);
   }
   const listed = Array.isArray(manifest.files) ? manifest.files : [];
   if (listed.length === 0) throw new Error("manifest 没有列出任何文件");
 
+  const seen = new Set();
   for (const meta of listed) {
+    if (!meta || typeof meta.name !== "string") throw new Error("manifest 文件条目不合法");
+    if (!CORE_FILES.includes(meta.name)) throw new Error(`快照包含不支持的文件：${meta.name}`);
+    if (seen.has(meta.name)) throw new Error(`manifest 重复列出文件：${meta.name}`);
+    seen.add(meta.name);
     const data = files.get(meta.name);
     if (!data) throw new Error(`manifest 中列出的文件缺失：${meta.name}`);
+    if (data.length > MAX_CORE_FILE_BYTES) throw new Error(`文件超过 1MB：${meta.name}`);
     const sum = await sha256Hex(data);
     if (sum !== meta.sha256) throw new Error(`文件校验失败：${meta.name}`);
     if (data.length !== meta.size) throw new Error(`文件大小不符：${meta.name}`);
@@ -262,7 +301,10 @@ export async function parseAndSanitize(input, options = {}) {
   const rawRegion = cleanText(manifest.region, 20).toUpperCase();
   const regionCode = rawRegion === "TENCENT" || rawRegion === "RIOT" ? rawRegion : "";
   const rawCreatedAt = cleanText(manifest.createdAt, MAX_CREATED_AT_RUNES);
-  const createdAt = Number.isFinite(Date.parse(rawCreatedAt)) ? rawCreatedAt : new Date().toISOString();
+  const parsedCreatedAt = Date.parse(rawCreatedAt);
+  // Go's time.Time only accepts RFC3339; normalize instead of echoing the
+  // uploader's format, or the downloaded .lvs cannot be imported.
+  const createdAt = Number.isFinite(parsedCreatedAt) ? new Date(parsedCreatedAt).toISOString() : new Date().toISOString();
   const cfgVersion = cleanText(manifest.cfgVersion, MAX_CFG_VERSION_RUNES);
   const resolution = cleanText(manifest.resolution, MAX_RESOLUTION_RUNES);
   const outManifest = {
@@ -284,20 +326,20 @@ export async function parseAndSanitize(input, options = {}) {
   outFiles.set("manifest.json", new TextEncoder().encode(JSON.stringify(outManifest, null, 4) + "\n"));
 
   const iniEntries = parseINI(new TextDecoder().decode(outFiles.get("game.cfg")));
-  const mouse = summaryValue(outFiles, iniEntries, "General", "GameMouseSpeed");
-  const mouseSteps = mouse.value === "" ? NaN : Number(mouse.value);
-  const mouseSpeed = Number.isFinite(mouseSteps) && mouseSteps >= 0 && mouseSteps <= 20 ? mouseSteps * 5 : null;
-  const camera = summaryValue(outFiles, iniEntries, "General", "DynamicCameraSpeed");
-  const cameraSpeed = percentValue(camera.value);
-  const keyboard = summaryValue(outFiles, iniEntries, "HUD", "KeyboardScrollSpeed");
-  const keyboardCamera = percentValue(keyboard.value);
-  const attack = summaryValue(outFiles, iniEntries, "General", "EnableLeftMouseButtonAttackMove");
-  const attackMove = attack.value === "" ? "" : attack.value === "1" ? "左键" : "右键";
+  const persistedDoc = readPersistedDoc(outFiles);
+  const mouse = summaryParsed(persistedDoc, iniEntries, "General", "GameMouseSpeed", parseMouseSpeed);
+  const mouseSpeed = mouse.value;
+  const camera = summaryParsed(persistedDoc, iniEntries, "General", "DynamicCameraSpeed", percentValue);
+  const cameraSpeed = camera.value;
+  const keyboard = summaryParsed(persistedDoc, iniEntries, "HUD", "KeyboardScrollSpeed", percentValue);
+  const keyboardCamera = keyboard.value;
+  const attack = summaryParsed(persistedDoc, iniEntries, "General", "EnableLeftMouseButtonAttackMove", parseAttackMove);
+  const attackMove = attack.value || "";
   const sources = {};
   if (mouse.cached && mouseSpeed !== null) sources.mouseSpeed = "cache";
   if (camera.cached && cameraSpeed !== null) sources.cameraSpeed = "cache";
   if (keyboard.cached && keyboardCamera !== null) sources.keyboardCamera = "cache";
-  if (attack.cached && attackMove !== "") sources.attackMove = "cache";
+  if (attack.cached && attack.value !== null) sources.attackMove = "cache";
 
   const region = regionCode === "TENCENT"
     ? "国服"

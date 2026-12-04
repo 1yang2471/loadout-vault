@@ -17,8 +17,15 @@ function json(body, status = 200) {
   });
 }
 
+const MAX_METADATA_BYTES = 1024;
+
+function metadataBytes(metadata) {
+  return new TextEncoder().encode(JSON.stringify(metadata)).length;
+}
+
 // Everything the gallery needs to render a card without unzipping the stored
-// archive. KV metadata is capped at 1 KB, so only compact fields go here.
+// archive. KV metadata is capped at 1 KB, so optional fields are dropped in
+// priority order if a long name plus the cache markers would overflow it.
 export function buildMetadata(profile) {
   const metadata = {
     name: profile.title,
@@ -38,12 +45,27 @@ export function buildMetadata(profile) {
     osAccel: profile.osAccel,
   };
   if (profile.desktop) metadata.desktop = profile.desktop;
+  if (metadataBytes(metadata) > MAX_METADATA_BYTES) {
+    const slim = { ...profile.summary };
+    delete slim.sources;
+    metadata.summary = JSON.stringify(slim);
+  }
+  for (const key of ["desktop", "dpi", "mouse", "osPointerSpeed", "osAccel", "cfgVersion", "resolution"]) {
+    if (metadataBytes(metadata) <= MAX_METADATA_BYTES) break;
+    delete metadata[key];
+  }
+  if (metadataBytes(metadata) > MAX_METADATA_BYTES) metadata.summary = "{}";
   return metadata;
 }
 
 export async function onRequestPost(context) {
   const store = context.env.SNAPSHOTS;
   if (!store) return json({ error: "服务端未配置存储（缺少 KV 绑定 SNAPSHOTS）" }, 500);
+
+  // Reject an oversized body before formData() buffers all of it; the file
+  // size check below only runs after the multipart parser has already run.
+  const contentLength = Number(context.request.headers.get("Content-Length") || 0);
+  if (contentLength > MAX_UPLOAD + 64 * 1024) return json({ error: "文件超过 24MB" }, 413);
 
   let form;
   try {
@@ -57,11 +79,10 @@ export async function onRequestPost(context) {
   if (file.size > MAX_UPLOAD) return json({ error: "文件超过 24MB" }, 413);
 
   const roleField = form.get("role");
+  const role = typeof roleField === "string" && roleField.length <= 64 ? roleField : "";
   let result;
   try {
-    result = await parseAndSanitize(new Uint8Array(await file.arrayBuffer()), {
-      role: typeof roleField === "string" ? roleField : "",
-    });
+    result = await parseAndSanitize(new Uint8Array(await file.arrayBuffer()), { role });
   } catch (err) {
     return json({ error: (err && err.message) || String(err) }, 400);
   }

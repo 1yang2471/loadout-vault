@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -30,6 +31,8 @@ type App struct {
 	installProvider func() ([]lolcfg.Install, error)
 	ensureClosed    func() error
 	writing         atomic.Bool
+	restoring       atomic.Bool
+	installMu       sync.RWMutex
 }
 
 type InstallInfo struct {
@@ -182,7 +185,9 @@ func (a *App) DetectInstall() (InstallInfo, error) {
 // able to show the picker again, otherwise a dual-client user is stuck on the
 // first client until the app restarts.
 func (a *App) ResetInstall() (InstallInfo, error) {
+	a.installMu.Lock()
 	a.installOverride = ""
+	a.installMu.Unlock()
 	return a.installInfo()
 }
 
@@ -231,7 +236,9 @@ func (a *App) UseInstall(path string) (InstallInfo, error) {
 	if err != nil {
 		return InstallInfo{}, err
 	}
+	a.installMu.Lock()
 	a.installOverride = cfg
+	a.installMu.Unlock()
 	return inst, nil
 }
 
@@ -550,6 +557,10 @@ func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) 
 }
 
 func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bool) (RestoreInfo, error) {
+	if !a.restoring.CompareAndSwap(false, true) {
+		return RestoreInfo{}, fmt.Errorf("另一个还原正在进行")
+	}
+	defer a.restoring.Store(false)
 	a.writing.Store(true)
 	defer a.writing.Store(false)
 	plan, snap, inst, err := a.buildPlan(snapshotPath, includeHardware)
@@ -567,7 +578,7 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 			return RestoreInfo{}, err
 		}
 	}
-	autoBackup, err := a.autoBackupTarget(inst, snap)
+	autoBackup, backupWarning, err := a.autoBackupTarget(inst, snap)
 	if err != nil {
 		return RestoreInfo{}, fmt.Errorf("备份当前账号设置失败：%w", err)
 	}
@@ -592,18 +603,24 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 			AutoBackup: autoBackup,
 			Failed:     true,
 			Message:    err.Error(),
+			Warning:    backupWarning,
 		}, nil
 	}
 	locked, err := lolcfg.IsLocked(inst.ConfigDir)
 	if err != nil {
+		warning := backupWarning
+		if warning != "" {
+			warning += " "
+		}
+		warning += "设置已写入，但读取锁定状态失败：" + err.Error()
 		return RestoreInfo{
 			Written:    result.Written,
 			BackupDir:  backup,
 			AutoBackup: autoBackup,
-			Warning:    "设置已写入，但读取锁定状态失败：" + err.Error(),
+			Warning:    warning,
 		}, nil
 	}
-	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, AutoBackup: autoBackup}, nil
+	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, AutoBackup: autoBackup, Warning: backupWarning}, nil
 }
 
 // RecoveryInfo reports a backup directory left behind by an apply that never
@@ -711,17 +728,22 @@ func (a *App) ensureBackupPath(path string) error {
 // autoBackupTarget saves the logged-in account's current settings before they are
 // overwritten, unless that account already has a snapshot or the applied snapshot
 // belongs to it.
-func (a *App) autoBackupTarget(inst InstallInfo, applied *lolcfg.Snapshot) (string, error) {
+func (a *App) autoBackupTarget(inst InstallInfo, applied *lolcfg.Snapshot) (string, string, error) {
 	account, err := a.currentAccount(inst.Root)
 	if err != nil || account.Name == "" {
-		return "", nil
+		return "", "未能读取当前账号，应用前没有自动保存快照", nil
 	}
-	if applied.Manifest.AccountName == account.Name {
-		return "", nil
+	// AccountID alone is not unique across regions; the platform disambiguates.
+	if applied.Manifest.AccountID != "" && account.ID != "" &&
+		applied.Manifest.AccountID == account.ID && applied.Manifest.Platform == account.Platform {
+		return "", "", nil
+	}
+	if applied.Manifest.AccountID == "" && applied.Manifest.AccountName == account.Name {
+		return "", "", nil
 	}
 	entries, err := filepath.Glob(filepath.Join(a.snapshotsDir(), "*.lvs"))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, path := range entries {
 		existing, err := lolcfg.LoadSnapshot(path)
@@ -729,30 +751,30 @@ func (a *App) autoBackupTarget(inst InstallInfo, applied *lolcfg.Snapshot) (stri
 			continue
 		}
 		if existing.Manifest.AccountID != "" && account.ID != "" {
-			if existing.Manifest.AccountID == account.ID {
-				return "", nil
+			if existing.Manifest.AccountID == account.ID && existing.Manifest.Platform == account.Platform {
+				return "", "", nil
 			}
 			continue
 		}
 		if existing.Manifest.AccountName == account.Name {
-			return "", nil
+			return "", "", nil
 		}
 	}
 	snap, err := lolcfg.CreateSnapshot(inst.ConfigDir, inst.Region, lolcfg.SnapshotOptions{})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	snap.Manifest.AccountID = account.ID
 	snap.Manifest.AccountName = account.Name
 	snap.Manifest.Name = cleanName(account.Name, "", time.Now())
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
-		return "", err
+		return "", "", err
 	}
 	path := a.newSnapshotPath()
 	if err := snap.Save(path); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return path, nil
+	return path, "", nil
 }
 
 func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan, *lolcfg.Snapshot, InstallInfo, error) {
@@ -782,8 +804,11 @@ func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan
 }
 
 func (a *App) installInfo() (InstallInfo, error) {
-	if a.installOverride != "" {
-		return infoForConfigDir(a.installOverride)
+	a.installMu.RLock()
+	override := a.installOverride
+	a.installMu.RUnlock()
+	if override != "" {
+		return infoForConfigDir(override)
 	}
 	installs, err := a.detectInstalls()
 	if err != nil {

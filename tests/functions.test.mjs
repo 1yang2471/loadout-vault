@@ -1,4 +1,4 @@
-// Cloud Functions tests. Run with: node --test tests/
+// Cloud Functions tests. Run with: node --test tests/*.test.mjs
 // The fixtures are the sample snapshots committed under site/files/ — the same
 // files the Go tests read, so both implementations are checked against one set.
 import test from "node:test";
@@ -207,6 +207,35 @@ test("upload metadata keeps the desktop reference under the KV limit", async () 
   assert.deepEqual(metadata.desktop, { width: 2560, height: 1440, refreshHz: 165, scalePercent: 125 });
   const bytes = new TextEncoder().encode(JSON.stringify(metadata)).length;
   assert.ok(bytes < 1024, `metadata is ${bytes} bytes`);
+});
+
+test("metadata stays under 1 KB even with four-byte names and cache markers", async () => {
+  const metadata = buildMetadata({
+    title: "😀".repeat(40),
+    region: "国服",
+    platform: "HN1",
+    platformName: "艾欧尼亚",
+    role: "😀".repeat(12),
+    resolution: "3840x2160",
+    cfgVersion: "v".repeat(32),
+    dpi: 32000,
+    mouse: "x".repeat(40),
+    osPointerSpeed: 20,
+    osAccel: false,
+    desktop: { width: 3840, height: 2160, refreshHz: 540, scalePercent: 200 },
+    summary: {
+      mouseSpeed: 100,
+      cameraSpeed: 100,
+      keyboardCamera: 100,
+      attackMove: "左键",
+      sources: { mouseSpeed: "cache", cameraSpeed: "cache", keyboardCamera: "cache", attackMove: "cache" },
+    },
+  });
+  const bytes = new TextEncoder().encode(JSON.stringify(metadata)).length;
+  assert.ok(bytes <= 1024, `metadata is ${bytes} bytes`);
+  assert.equal(metadata.name, "😀".repeat(40), "the display name is never dropped");
+  const summary = JSON.parse(metadata.summary);
+  assert.equal(summary.sources?.attackMove, "cache", "cache markers are never dropped alone");
 });
 
 test("snapshot list returns the stored desktop reference", async () => {

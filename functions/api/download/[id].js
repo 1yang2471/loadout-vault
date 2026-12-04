@@ -13,6 +13,7 @@ export async function onRequestGet(context) {
 
   const headers = new Headers();
   headers.set("Content-Type", "application/zip");
+  headers.set("Content-Length", String(bytes.byteLength));
   headers.set("Content-Disposition", `attachment; filename="loadout-${id}.lvs"`);
   headers.set("Cache-Control", "public, max-age=3600");
   headers.set("X-Content-Type-Options", "nosniff");

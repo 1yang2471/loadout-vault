@@ -6,7 +6,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 
 - `go test ./...`（提交前必须全绿；工作区提交测试门自动探测 `go.mod`）
 - **提交前钩子**：`.githooks/pre-commit` 拒绝新增/修改大于 20KB 的文本文件（`core.hooksPath` 已指向 `.githooks`）。被拒就按报错拆文件，不要往 `size-allowlist.txt` 里加。
-- `node --test tests/functions.test.mjs`（Cloudflare 云函数；没有自动门，提交前手动跑，零依赖）
+- `node --test tests/*.test.mjs`（云函数、摘要回退与双语词典；没有自动门，提交前手动跑，零依赖）
 - 云函数与 Go 的核心逻辑是两份实现，`site/files/*.lvs` 是双方共用的黄金样例；改 `.lvs` 格式必须两边测试都过，规范见 `docs/snapshot-format.md`
 - 用本机真实配置做只读验证：`go run ./cmd/lvault detect`；**禁止**把任何用户配置样本提交进仓库
 - 核心逻辑在 `internal/lolcfg`，纯 Go、无 UI 依赖；Wails UI 只做薄层
@@ -53,8 +53,10 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **`region` 与 `platform` 是两件事**：`region` 是客户端家族（TENCENT/RIOT），`platform` 才是服务器（HN1=艾欧尼亚）。大区名映射表有两份（`internal/riotclient/platforms.go` 与 `functions/snapshot.js` 的 `CN_PLATFORMS`），改一处必须同步另一处；未知 ID 原样显示，不要猜名字。
 - **手感档案 `context` 只做记录，永不参与还原**：它在 manifest 里（`dpi`/`mouse`/`osPointerSpeed`/`osAccel`），还原计划只看三个设置文件。上传时服务端按范围清洗（超范围丢弃、型号截断 40 字符），网站不能直接信任客户端。
 - **Windows 指针速度是 `MouseSensitivity` 1–20，界面 11 档**（1,2,4,…,20）；`MouseSpeed=1` 才是"提高指针精确度"开启。读取在 `internal/osinput`。
-- **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。画廊摘要必须从 `game.cfg` 实算 `DynamicCameraSpeed`/`KeyboardScrollSpeed`，**不要**再硬编码 50/0；`game.cfg` 缺键时回退 `PersistedSettings.json` 的 `Game.cfg` 缓存值并在前端标 `*`（详情脚注说明来源），两边都缺才显示「—」，不要猜 0/右键；`region` 只允许 TENCENT/RIOT，`cfgVersion`/`resolution`/`createdAt` 限长或回退服务端时间。
+- **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。画廊摘要必须从 `game.cfg` 实算 `DynamicCameraSpeed`/`KeyboardScrollSpeed`，**不要**再硬编码 50/0；`game.cfg` 缺键或值为空时回退 `PersistedSettings.json` 的 `Game.cfg` 缓存值并在前端标 `*`（详情脚注说明来源），两边都缺才显示「—」，不要猜 0/右键；`region` 只允许 TENCENT/RIOT，`cfgVersion`/`resolution`/`createdAt` 限长或回退服务端时间。
 - **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
+- **INI 的 section/key 是上传者可控的**：`functions/snapshot.js` 的 `groupINI` 必须用 `Object.create(null)` 建映射，否则 `[__proto__]` 会写穿 `Object.prototype`，污染同一个 Worker isolate 里的后续请求。manifest 条目必须走 `CORE_FILES` 白名单、按 name 去重、每个核心文件 ≤1MB；不要每个 manifest 条目都重复哈希同一文件（重复条目会放大 CPU）。
+- **上传入口先看 `Content-Length` 再 `formData()`**：大 body 会在解析 multipart 时先吃内存，24MB 的文件大小检查来不及；`role` 文本字段限 64 字符。`createdAt` 必须规范化为 RFC3339（`new Date(x).toISOString()`），Go 的 `time.Time` 不接受 `2026-12-04` 这类格式，否则网站生成的 `.lvs` 桌面端无法导入。
 - **解压必须边读边限流**：小体积 deflate 可展开到 GB 级，先完整解压再检查大小会把 Worker 内存打爆；`inflateRaw` 读到 32MB 就中止。
 - **公开上传当前没有防刷/审核（2026-12-04 用户明确接受）**：不要默认它已有 Turnstile 或限流；要加时按 `docs/站点部署.md` 的说明接入。名称只做账号信息剥离，不审核内容。
 - **自动更新只做"检查 + 打开发布页"，不做静默下载安装**：`internal/update` 调 GitHub `releases/latest`，比较 `x.y.z`；请求失败（离线、限流）一律返回空结果，不能弹错误。未认证 API 每小时 60 次，每台机器启动查一次够用。
