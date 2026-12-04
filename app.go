@@ -59,8 +59,10 @@ type SnapshotInfo struct {
 }
 
 type AccountInfo struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Platform     string `json:"platform"`
+	PlatformName string `json:"platformName"`
 }
 
 type ChangeInfo struct {
@@ -174,7 +176,12 @@ func (a *App) CurrentAccount() (AccountInfo, error) {
 	if err != nil {
 		return AccountInfo{}, err
 	}
-	return AccountInfo{ID: acct.ID, Name: acct.Name}, nil
+	return AccountInfo{
+		ID:           acct.ID,
+		Name:         acct.Name,
+		Platform:     acct.Platform,
+		PlatformName: riotclient.PlatformName(acct.Platform),
+	}, nil
 }
 
 // ClientRunning reports whether the League client is running. It returns an

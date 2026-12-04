@@ -185,6 +185,7 @@
   let recoveryTarget = null;
   let install = null;
   let currentAccount = "";
+  let currentPlatformName = "";
   let clientRunning = false;
   let clientStateUnknown = false;
   let busy = false;
@@ -236,7 +237,9 @@
       return;
     }
     dot.classList.remove("is-off");
-    const parts = [regionLabel(install.region), shortVersion(install.cfgVersion)];
+    const parts = [regionLabel(install.region)];
+    if (currentPlatformName) parts.push(currentPlatformName);
+    parts.push(shortVersion(install.cfgVersion));
     if (currentAccount) parts.push(currentAccount);
     els.installText.textContent = parts.join(" · ");
   }
@@ -595,14 +598,17 @@
   async function refreshAccount() {
     if (!install) {
       currentAccount = "";
+      currentPlatformName = "";
       updateInstallText();
       return;
     }
     try {
       const account = await api.CurrentAccount();
       currentAccount = account?.name || "";
+      currentPlatformName = account?.platformName || "";
     } catch {
       currentAccount = "";
+      currentPlatformName = "";
     }
     updateInstallText();
   }

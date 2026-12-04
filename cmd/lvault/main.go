@@ -38,7 +38,7 @@ func usage() {
 
 Usage:
   lvault detect
-  lvault snapshot [--dir <install|Game/Config>] [--out file.lvs]
+  lvault snapshot [--dir <install|Game/Config>] [--out file.lvs] [--dpi 800] [--mouse <模型>]
   lvault plan     <file.lvs> [--dir <install|Game/Config>] [--include-hardware]
   lvault restore  <file.lvs> [--dir <install|Game/Config>] [--include-hardware] [--backup dir] [--yes]`)
 }
