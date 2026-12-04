@@ -178,6 +178,8 @@ body {
   border: 1px solid var(--hairline);
   border-radius: 4px;
 }
+.tag-source { color: var(--accent); border-color: rgba(154, 67, 24, .28); }
+.tag-source.is-sample { color: var(--muted); border-color: var(--hairline); }
 .card-meta { display: block; font-size: 12px; color: var(--muted); }
 .card-stats {
   display: grid;

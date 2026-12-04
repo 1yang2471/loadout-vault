@@ -84,7 +84,7 @@ export async function readZip(input) {
     if (method === 0) {
       content = bytes.slice(dataStart, dataEnd);
     } else if (method === 8) {
-      content = await inflateRaw(bytes.subarray(dataStart, dataEnd));
+      content = await inflateRaw(bytes.subarray(dataStart, dataEnd), MAX_TOTAL);
     } else {
       throw new Error(`不支持的压缩方式：${method}`);
     }
@@ -97,7 +97,7 @@ export async function readZip(input) {
   return files;
 }
 
-async function inflateRaw(data) {
+async function inflateRaw(data, limit) {
   const stream = new ReadableStream({
     start(controller) {
       controller.enqueue(data);
@@ -105,7 +105,28 @@ async function inflateRaw(data) {
     },
   });
   const inflated = stream.pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(inflated).arrayBuffer());
+  const reader = inflated.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    // Stop a decompression bomb before it fills memory: a tiny deflate stream
+    // can expand to gigabytes, so bound the output while reading it.
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error("解压后过大");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, pos);
+    pos += chunk.length;
+  }
+  return out;
 }
 
 export function writeZip(files) {

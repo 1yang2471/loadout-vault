@@ -5,6 +5,8 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 ## 测试约定
 
 - `go test ./...`（提交前必须全绿；工作区提交测试门自动探测 `go.mod`）
+- `node --test tests/functions.test.mjs`（Cloudflare 云函数；没有自动门，提交前手动跑，零依赖）
+- 云函数与 Go 的核心逻辑是两份实现，`site/files/*.lvs` 是双方共用的黄金样例；改 `.lvs` 格式必须两边测试都过，规范见 `docs/snapshot-format.md`
 - 用本机真实配置做只读验证：`go run ./cmd/lvault detect`；**禁止**把任何用户配置样本提交进仓库
 - 核心逻辑在 `internal/lolcfg`，纯 Go、无 UI 依赖；Wails UI 只做薄层
 
@@ -41,6 +43,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - Go 版本升级到 1.27.4（govulncheck 零漏洞）；改 `go.mod` 的 `go` 指令后用 `GOTOOLCHAIN` 自动拉取对应工具链。
 - **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。
 - **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
+- **解压必须边读边限流**：小体积 deflate 可展开到 GB 级，先完整解压再检查大小会把 Worker 内存打爆；`inflateRaw` 读到 32MB 就中止。
 - **R2 自定义元数据上限 2KB**：上传时把画廊需要的字段（名称/区服/分辨率/摘要）放进 `customMetadata`，列表直接读元数据，不解压文件。
 - **国内直连 Cloudflare 不稳定**：这是部署选型的已知取舍，已在 README/CHANGELOG 记录；不要声称国内外都快。
 

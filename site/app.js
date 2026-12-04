@@ -50,6 +50,8 @@
     const title = el("span", "card-title", profile.title);
     const tags = el("span", "tags");
     for (const text of [profile.region, profile.role, "客户端 " + profile.cfgVersion]) tags.append(el("span", "tag", text));
+    const community = profile.source === "community";
+    tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? "玩家分享" : "示例"));
     const metaParts = [profile.resolution, profile.screenSize, profile.dpi ? `${profile.dpi} DPI` : ""].filter(Boolean);
     const meta = el("span", "card-meta", metaParts.join(" · "));
     const stats = el("span", "card-stats");
@@ -117,8 +119,9 @@
 
   function openDetail(profile) {
     lastFocus = document.activeElement;
+    const kind = profile.source === "community" ? "玩家分享" : "示例";
     $("detailTitle").textContent = profile.title;
-    $("detailMeta").textContent = `${profile.region} · ${profile.role} · ${profile.resolution} · ${profile.screenSize} · ${profile.dpi} DPI · 客户端 ${profile.cfgVersion}`;
+    $("detailMeta").textContent = `${kind} · ${profile.region} · ${profile.role} · ${profile.resolution} · ${profile.screenSize} · ${profile.dpi} DPI · 客户端 ${profile.cfgVersion}`;
     const summary = profile.summary || {};
     const grid = $("summaryGrid");
     grid.textContent = "";
@@ -168,6 +171,7 @@
       summary: snapshot.summary || {},
       settings: {},
       downloadUrl: snapshot.downloadUrl,
+      source: "community",
     };
   }
 
@@ -239,7 +243,7 @@
       const response = await fetch("data/settings.json", { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
-      sampleProfiles = data.profiles || [];
+      sampleProfiles = (data.profiles || []).map((profile) => ({ ...profile, source: "sample" }));
       $("updated").textContent = data.updatedAt ? `更新于 ${data.updatedAt}` : "";
       samplesLoaded = true;
     } catch {

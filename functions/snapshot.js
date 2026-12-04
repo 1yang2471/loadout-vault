@@ -40,22 +40,6 @@ function iniValue(entries, section, key) {
   return "";
 }
 
-function persistedValue(doc, file, section, key) {
-  if (!doc || !Array.isArray(doc.files)) return "";
-  for (const f of doc.files) {
-    if (!f || f.name !== file) continue;
-    for (const s of f.sections || []) {
-      if (!s || s.name !== section) continue;
-      for (const setting of s.settings || []) {
-        if (setting && setting.name === key) {
-          return typeof setting.value === "string" ? setting.value : String(setting.value ?? "");
-        }
-      }
-    }
-  }
-  return "";
-}
-
 function stripControl(text) {
   return [...text].filter((ch) => {
     const code = ch.codePointAt(0);
@@ -148,13 +132,6 @@ export async function parseAndSanitize(input) {
   const mouseRaw = iniValue(iniEntries, "General", "GameMouseSpeed");
   const mouseSpeed = mouseRaw ? Number(mouseRaw) * 5 : 0;
   const attackMove = iniValue(iniEntries, "General", "EnableLeftMouseButtonAttackMove") === "1" ? "左键" : "右键";
-  let persisted = null;
-  try {
-    persisted = JSON.parse(new TextDecoder().decode(outFiles.get("PersistedSettings.json")));
-  } catch {
-    persisted = null;
-  }
-  const persistedMouse = persistedValue(persisted, "Game.cfg", "General", "GameMouseSpeed");
 
   const region = outManifest.region === "TENCENT" ? "国服" : (outManifest.region || "未知区服");
   const profile = {
@@ -173,7 +150,6 @@ export async function parseAndSanitize(input) {
     },
     settings: {},
   };
-  void persistedMouse; // recorded for future use; the gallery uses game.cfg
 
   return {
     files: outFiles,

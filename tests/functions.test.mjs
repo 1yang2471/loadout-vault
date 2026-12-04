@@ -1,0 +1,135 @@
+// Cloud Functions tests. Run with: node --test tests/
+// The fixtures are the sample snapshots committed under site/files/ — the same
+// files the Go tests read, so both implementations are checked against one set.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+import { parseAndSanitize } from "../functions/snapshot.js";
+import { readZip, writeZip } from "../functions/zip.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const samplePath = (name) => join(here, "..", "site", "files", `${name}.lvs`);
+const SAMPLES = [
+  { name: "mid-55", mouse: 55 },
+  { name: "adc-45", mouse: 45 },
+  { name: "jg-40", mouse: 40 },
+];
+
+test("sample snapshots load, sanitize and round-trip", async () => {
+  for (const { name, mouse } of SAMPLES) {
+    const raw = new Uint8Array(await readFile(samplePath(name)));
+    const result = await parseAndSanitize(raw);
+    assert.deepEqual(
+      [...result.files.keys()].sort(),
+      ["PersistedSettings.json", "game.cfg", "input.ini", "manifest.json"],
+      `${name}: only the three core files plus the manifest`,
+    );
+    const reread = await readZip(result.bytes);
+    assert.ok(reread.has("manifest.json"), `${name}: re-read has a manifest`);
+    const manifest = JSON.parse(new TextDecoder().decode(reread.get("manifest.json")));
+    assert.equal(manifest.formatVersion, 1);
+    assert.equal(manifest.accountId, undefined, `${name}: accountId stripped`);
+    assert.equal(manifest.accountName, undefined, `${name}: accountName stripped`);
+    assert.equal(result.profile.region, "国服");
+    assert.equal(result.profile.summary.mouseSpeed, mouse, `${name}: mouse speed ${mouse}`);
+    assert.ok(result.profile.title.length > 0);
+  }
+});
+
+test("corrupted snapshot is rejected", async () => {
+  const raw = new Uint8Array(await readFile(samplePath("mid-55")));
+  const broken = raw.slice();
+  broken[Math.floor(broken.length / 2)] ^= 0xff;
+  await assert.rejects(() => parseAndSanitize(broken), /校验失败|不是有效/);
+});
+
+test("non-zip input is rejected", async () => {
+  await assert.rejects(() => parseAndSanitize(new TextEncoder().encode("not a zip")), /不是有效的 ZIP/);
+});
+
+test("snapshot missing a core file is rejected", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  files.delete("game.cfg");
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.files = manifest.files.filter((meta) => meta.name !== "game.cfg");
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  await assert.rejects(() => parseAndSanitize(writeZip(files)), /缺少核心文件/);
+});
+
+test("account identity is stripped and the name sanitized", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.accountId = "4131172136";
+  manifest.accountName = "叶的事业#33827";
+  manifest.name = "叶的事业#33827 副本";
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  const result = await parseAndSanitize(writeZip(files));
+  const out = JSON.parse(new TextDecoder().decode(result.files.get("manifest.json")));
+  assert.equal(out.accountId, undefined);
+  assert.equal(out.accountName, undefined);
+  assert.equal(out.name, "副本");
+});
+
+test("a decompression bomb is refused before it fills memory", async () => {
+  // 34MB of zeros compresses to a few KB but would expand past the 32MB cap.
+  const size = 34 * 1024 * 1024;
+  const zeros = new Uint8Array(size);
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(zeros);
+      controller.close();
+    },
+  });
+  const compressed = new Uint8Array(
+    await new Response(stream.pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(),
+  );
+  const zip = deflateZip("bomb", size, compressed);
+  await assert.rejects(() => readZip(zip), /解压后过大/);
+});
+
+// Build a zip with one deflate-compressed entry (writeZip only supports store).
+function deflateZip(name, uncompressedSize, compressed) {
+  const nameBytes = new TextEncoder().encode(name);
+  const local = new Uint8Array(30 + nameBytes.length);
+  const lv = new DataView(local.buffer);
+  lv.setUint32(0, 0x04034b50, true);
+  lv.setUint16(4, 20, true);
+  lv.setUint16(8, 8, true);
+  lv.setUint32(14, 0, true);
+  lv.setUint32(18, compressed.length, true);
+  lv.setUint32(22, uncompressedSize, true);
+  lv.setUint16(26, nameBytes.length, true);
+  local.set(nameBytes, 30);
+
+  const cd = new Uint8Array(46 + nameBytes.length);
+  const cv = new DataView(cd.buffer);
+  cv.setUint32(0, 0x02014b50, true);
+  cv.setUint16(4, 20, true);
+  cv.setUint16(6, 20, true);
+  cv.setUint16(10, 8, true);
+  cv.setUint32(20, compressed.length, true);
+  cv.setUint32(24, uncompressedSize, true);
+  cv.setUint16(28, nameBytes.length, true);
+  cv.setUint32(42, 0, true);
+  cd.set(nameBytes, 46);
+
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, 1, true);
+  ev.setUint16(10, 1, true);
+  ev.setUint32(12, cd.length, true);
+  ev.setUint32(16, local.length + compressed.length, true);
+
+  const parts = [local, compressed, cd, eocd];
+  const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+  let pos = 0;
+  for (const part of parts) {
+    out.set(part, pos);
+    pos += part.length;
+  }
+  return out;
+}

@@ -233,16 +233,11 @@ body {
   line-height: 1.6;
   color: var(--muted);
 }
-#versionNote { margin-top: 4px; }
-.lock-line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
+.meta-line #versionNote:not(:empty)::before,
+.meta-line #lockText:not(:empty)::before,
+.meta-line #lockText:not(:empty) + #lockBtn::before {
+  content: " · ";
+  color: var(--border-strong);
 }
 .link-btn {
   border: 0;
@@ -256,7 +251,6 @@ body {
 }
 .link-btn:hover { color: var(--accent-hover); }
 .link-btn:disabled { opacity: .45; cursor: default; }
-.lock-line .sep { color: var(--border-strong); }
 .status-line {
   min-height: 18px;
   margin: 14px 0 0;
@@ -344,7 +338,7 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.row-skip { opacity: .72; }
+.row-skip .key { color: var(--muted); }
 
 /* empty and install states */
 .empty-state, .install-prompt {
