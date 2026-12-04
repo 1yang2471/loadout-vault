@@ -59,7 +59,8 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **公开上传当前没有防刷/审核（2026-12-04 用户明确接受）**：不要默认它已有 Turnstile 或限流；要加时按 `docs/站点部署.md` 的说明接入。名称只做账号信息剥离，不审核内容。
 - **自动更新只做"检查 + 打开发布页"，不做静默下载安装**：`internal/update` 调 GitHub `releases/latest`，比较 `x.y.z`；请求失败（离线、限流）一律返回空结果，不能弹错误。未认证 API 每小时 60 次，每台机器启动查一次够用。
 - **打开发布页的 URL 必须校验前缀**（`https://github.com/sunrise2471/loadout-vault/releases/`）：URL 来自前端，不校验等于给了一个任意链接打开器。GitHub 用户名改过（1yang2471 → sunrise2471），旧地址只靠 GitHub 重定向；代码里的前缀必须跟当前用户名一致，改用户名时同步 `internal/update`、`app.go`、站点下载链接。
-- **国内直连 `github.com` 会被重置（2026-12-04 实测 ERR_CONNECTION_RESET），而 `api.github.com` 可能正常**：更新检查能成功、点开链接打不开，是网络环境问题，不要改代码去"修"它。
+- **国内直连 `github.com` 会被重置（2026-12-04 实测 ERR_CONNECTION_RESET），而 `api.github.com` 可能正常**：更新检查能成功、点开链接打不开，是网络环境问题，不要改代码去"修"它。同日复核：`pages.dev` 3/3 可达，`github.com` 3/3 超时；站点「下载客户端」已改走 `site/dl/`，不再需要打开 GitHub。
+- **站点下载的客户端包不入库**：`site/dl/` 被 `.gitignore` 忽略（只留 `.gitkeep`），部署前从 `dist/` 复制成固定名 `LoadoutVault-Setup.exe` / `LoadoutVault-win64.zip`，并重写固定名 `SHA256SUMS.txt`；固定名会被覆盖，所以 `site/_headers` 对 `/dl/*` 设 `no-cache`。复制后先核对哈希与 `dist/`（即 Release 附件）一致。Pages 单文件上限 25MB。
 - **KV metadata 上限 1KB、单值 25MB**：上传时把画廊需要的字段（名称/区服/分辨率/摘要）放进 KV 的 `metadata`，列表直接读 metadata，不解压文件；因为 sanitize 后的归档按 store 方式写入（不压缩），上传限制取 24MB。
 - **存储选 KV 不选 R2**：R2 免费额度更大，但开通必须给账户绑定银行卡；KV 免费且不需要付款方式，代价是每天 1000 次写入、单值 25MB。2026-12-04 用户无卡，据此选型。
 - **KV 的 API 与 R2 不同**：`list()` 返回 `keys` + `list_complete`（不是 `objects`/`truncated`），`get(key, "arrayBuffer")` 取二进制，`put(key, bytes, { metadata })`（不是 `customMetadata`）。

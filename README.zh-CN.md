@@ -10,8 +10,8 @@ LoadoutVault 把游戏内设置保存成可携带的快照，写入前逐键预�
 
 ## 下载与运行
 
-- **安装包**（`LoadoutVault-*-Setup.exe`）：当前用户安装，不需要管理员，带开始菜单快捷方式，可从 Windows 设置卸载。最新版在 [Releases](https://github.com/sunrise2471/loadout-vault/releases/latest)。
-- **便携版**（`LoadoutVault-*-win64.zip`）：解压后直接运行 `LoadoutVault.exe`。
+- **安装包**（`LoadoutVault-Setup.exe`）：当前用户安装，不需要管理员，带开始菜单快捷方式，可从 Windows 设置卸载。从[设置库首页](https://loadout-vault.pages.dev)直接下载（推荐，不依赖 GitHub）；[Releases](https://github.com/sunrise2471/loadout-vault/releases/latest) 保留版本记录与哈希。
+- **便携版**（`LoadoutVault-win64.zip`）：解压后直接运行 `LoadoutVault.exe`，同样可在设置库首页下载。
 
 需要 Windows 10/11 x64 和 Microsoft Edge WebView2 运行时（Windows 11 自带）。安装包里附中英双语 `使用说明.txt`。
 

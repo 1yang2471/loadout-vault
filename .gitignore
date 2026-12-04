@@ -1,4 +1,6 @@
 /dist/
+/site/dl/*
+!/site/dl/.gitkeep
 loadout-backups/
 *.exe
 *.exe~

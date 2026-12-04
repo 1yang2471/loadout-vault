@@ -12,10 +12,13 @@ same machine — without touching the game process, memory, or match state.
 
 ## Download & run
 
-- **Installer** (`LoadoutVault-*-Setup.exe`) — per-user install (no admin), Start Menu
-  shortcut, uninstall from Windows Settings. Download the latest from
-  [Releases](https://github.com/sunrise2471/loadout-vault/releases/latest).
-- **Portable** (`LoadoutVault-*-win64.zip`) — unzip and run `LoadoutVault.exe`.
+- **Installer** (`LoadoutVault-Setup.exe`) — per-user install (no admin), Start Menu
+  shortcut, uninstall from Windows Settings. Download it from the
+  [setting gallery](https://loadout-vault.pages.dev) (direct, recommended — no GitHub
+  round-trip); [Releases](https://github.com/sunrise2471/loadout-vault/releases/latest)
+  keeps the version history and checksums.
+- **Portable** (`LoadoutVault-win64.zip`) — unzip and run `LoadoutVault.exe`; also on the
+  gallery home page.
 
 Requires Windows 10/11 x64 and the Microsoft Edge WebView2 runtime (preinstalled on
 Windows 11). A bilingual quick-start guide is included as `使用说明.txt`.

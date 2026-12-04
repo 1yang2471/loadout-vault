@@ -36,7 +36,7 @@
         <option value="zh-CN">中文</option>
         <option value="en">English</option>
       </select>
-      <a class="link-quiet" href="https://github.com/sunrise2471/loadout-vault/releases/latest" target="_blank" rel="noopener" data-i18n="header.download">下载客户端</a>
+      <a class="link-quiet" href="dl/LoadoutVault-Setup.exe" download data-i18n="header.download">下载客户端</a>
       <button id="uploadBtn" class="btn btn-primary btn-small" type="button" data-i18n="header.upload">上传设置</button>
     </div>
   </header>
@@ -87,7 +87,9 @@
 
   <footer class="footer">
     <span data-i18n="footer.note">非官方项目，与 Riot Games 无关。快照下载后可在 LoadoutVault 客户端「导入快照」。</span>
-    <a class="link-quiet footer-download" href="https://github.com/sunrise2471/loadout-vault/releases/latest" target="_blank" rel="noopener" data-i18n="header.download">下载客户端</a>
+    <a class="link-quiet footer-download" href="dl/LoadoutVault-Setup.exe" download data-i18n="header.download">下载客户端</a>
+    <a class="link-quiet" href="dl/LoadoutVault-win64.zip" download data-i18n="footer.downloadZip">便携版 zip</a>
+    <a class="link-quiet" href="dl/SHA256SUMS.txt" data-i18n="footer.downloadSums">SHA-256</a>
     <span id="updated" class="updated"></span>
   </footer>
 
@@ -113,7 +115,7 @@
     <div class="panel panel-small" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
       <button id="uploadClose" class="close" type="button" data-i18n-aria-label="detail.close" aria-label="关闭">×</button>
       <h2 id="uploadTitle" data-i18n="upload.title">上传快照</h2>
-      <p class="modal-note" data-i18n="upload.note">上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个游戏内设置文件；DPI、鼠标型号、桌面指针与显示环境只作参考，不会写入下载者的游戏或系统。</p>
+      <p class="modal-note" data-i18n="upload.note">上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个游戏内设置文件；DPI、鼠标型号、桌面指针与显示环境只作参考，不会写入下载者的游戏或系统。目前无法自行删除，请确认内容后再上传。</p>
       <label class="field-label" for="uploadRole" data-i18n="upload.roleLabel">常用位置（可选，方便别人筛选）</label>
       <div id="uploadRoleChips" class="role-chips role-chips-upload" role="group" data-i18n-aria-label="upload.roleGroup" aria-label="常用位置快捷选择"></div>
       <input id="uploadRole" type="text" maxlength="12" autocomplete="off" spellcheck="false" data-i18n-placeholder="upload.rolePlaceholder" placeholder="例如 中单，或自定义">
