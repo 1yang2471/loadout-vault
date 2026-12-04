@@ -110,7 +110,7 @@ func cmdSnapshot(args []string) {
 		}
 	}
 	opts := lolcfg.SnapshotOptions{}
-	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil || ctx.Desktop != nil {
+	if !ctx.Empty() {
 		opts.Context = &ctx
 	}
 	snap, err := lolcfg.CreateSnapshot(cfg, region, opts)

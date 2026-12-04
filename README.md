@@ -38,7 +38,8 @@ Cloudflare deployment.
 
 Uploads are validated and sanitized server-side (core files only, account identity
 stripped, SHA-256 checked) before they are stored. Deployment steps live in
-`docs/站点部署.md`.
+`docs/站点部署.md`. English server names in the gallery are display translations,
+not official Riot names.
 
 ## What it does
 
@@ -53,9 +54,9 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
 - **Feel context**: a snapshot can record the DPI, mouse model, Windows pointer
   state and desktop display (resolution, refresh rate, DPI scale). In-game
   sensitivity is relative, so DPI is the denominator; the desktop pointer is
-  environment information only and does not affect in-game aiming (measured
-  2026-12-04). All of it is reference data — never written back to the client or
-  the OS.
+  recorded as environment information (a 2026-12-04 measurement showed the game
+  does not rewrite it). All of it is reference data — never written back to the
+  client or the OS.
 - **Bilingual UI**: the desktop app and the gallery switch between 中文 and English
   without a reload; the choice is remembered. The quick-start guide is bilingual
   too.
@@ -68,7 +69,7 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
   keep saving normally.
 - **Named snapshots**: rename or duplicate a snapshot to keep variants for different
   accounts; switching is selecting a snapshot and restoring it. To delete one, open
-  the Data folder and remove its `.lvs` file under `snapshots`.
+  the Data folder, remove its `.lvs` file under `snapshots`, then restart the app.
 - **Share safely**: export a `.lvs` with the account ID and account name stripped;
   import snapshots received from other players.
 - **Profiles** (next): automatic switching when the logged-in account changes.
@@ -108,16 +109,16 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
 
 1. Log in to the target account. Open LoadoutVault; the current account is detected
    and shown in the top bar.
-2. Select the snapshot you want and click `应用到当前账号`.
+2. Select the snapshot you want and click Apply to current account.
 3. Restart the client (or wait for the next match/reconnect). The settings are written
    immediately, with no read-only lock, so you can keep adjusting them in-game and
    they save normally.
 
-If the client is closed, the button becomes `还原到本机` and writes immediately.
+If the client is closed, the button becomes Restore to this PC and writes immediately.
 
 Tested on the CN client: an unlocked write made while the client was running survived
 a full restart, and the client re-saved it as its own setting. Cross-account was tested
-too: an Ionia snapshot applied to a War College account loaded completely in a practice
+too: an Ionia snapshot applied to an Institute of War account loaded completely in a practice
 game. The optional lock in the detail view is off by default; turn it on only if you
 want every account on this PC to use the same configuration (in-game changes will not
 save while it is on).
@@ -144,6 +145,12 @@ iscc build/windows/LoadoutVault.iss
 # CLI
 go run ./cmd/lvault detect
 ```
+
+## Documentation
+
+- [Snapshot format (.lvs) v1](https://github.com/sunrise2471/loadout-vault/blob/main/docs/snapshot-format.en.md)
+- [Quick-start guide](https://github.com/sunrise2471/loadout-vault/blob/main/docs/%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.txt) (Chinese + English)
+- [Gallery deployment](https://github.com/sunrise2471/loadout-vault/blob/main/docs/%E7%AB%99%E7%82%B9%E9%83%A8%E7%BD%B2.md) (Chinese; maintainer notes)
 
 ## Disclaimer
 

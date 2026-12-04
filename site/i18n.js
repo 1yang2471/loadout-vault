@@ -7,6 +7,7 @@
     "zh-CN": {
       meta: {
         title: "LoadoutVault 设置库",
+        siteName: "LoadoutVault 设置库",
         description: "英雄联盟设置快照分享库：按区服、大区、位置、分辨率筛选，下载 .lvs 后在 LoadoutVault 客户端导入。",
         ogTitle: "LoadoutVault 设置库",
         ogDescription: "按区服、大区、位置、分辨率筛选英雄联盟设置快照，下载 .lvs 后导入客户端。",
@@ -86,7 +87,7 @@
         keyboard: "键盘镜头",
         pointer: "桌面指针 {notch}/11",
         client: "客户端 {version}",
-        desktop: "桌面 {resolution} · {refresh}Hz · {scale}%",
+        desktop: "桌面 {parts}",
       },
       detail: {
         sample: "示例",
@@ -111,6 +112,7 @@
         title: "上传快照",
         note: "上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个游戏内设置文件；DPI、鼠标型号、桌面指针与显示环境只作参考，不会写入下载者的游戏或系统。",
         roleLabel: "常用位置（可选，方便别人筛选）",
+        roleGroup: "常用位置快捷选择",
         rolePlaceholder: "例如 中单，或自定义",
         cancel: "取消",
         pick: "选择 .lvs 文件",
@@ -128,6 +130,7 @@
     en: {
       meta: {
         title: "LoadoutVault Gallery",
+        siteName: "LoadoutVault Gallery",
         description: "League of Legends settings snapshots: filter by region, server, role and resolution, then import the .lvs in LoadoutVault.",
         ogTitle: "LoadoutVault Gallery",
         ogDescription: "Filter League of Legends settings snapshots by region, server, role and resolution. Download the .lvs and import it in the app.",
@@ -172,10 +175,10 @@
       },
       platforms: {
         HN1: "Ionia", HN2: "Zaun", HN3: "Noxus", HN4: "Bandle City", HN5: "Piltover",
-        HN6: "War College", HN7: "Mount Targon", HN8: "Raser's Guard", HN9: "Judgment Grounds", HN10: "Black Rose",
+        HN6: "Institute of War", HN7: "Mount Targon", HN8: "Raser's Guard", HN9: "Judgment Grounds", HN10: "Black Rose",
         HN11: "Shadow Isles", HN12: "Iron Solari", HN13: "Crystal Scar", HN14: "Kinkou Order", HN15: "Shadow Order",
-        HN16: "Watcher's Sea", HN17: "Conqueror's Sea", HN18: "Karamanda", HN19: "Piltover Patrol",
-        WT1: "Bilgewater", WT2: "Demacia", WT3: "Freljord", WT4: "Undaunted Vanguard", WT5: "Shurima",
+        HN16: "Watcher's Sea", HN17: "Conqueror's Sea", HN18: "Kalamanda", HN19: "Piltover Patrol",
+        WT1: "Bilgewater", WT2: "Demacia", WT3: "Freljord", WT4: "Dauntless Vanguard", WT5: "Shurima",
         WT6: "Twisted Treeline", WT7: "Dragon's Nest", EDU1: "Education Network", BGP1: "Baron's Domain", BGP2: "Summoner's Peak",
         NJ100: "League 1", GZ100: "League 2", CQ100: "League 3", TJ100: "League 4", TJ101: "League 5",
         KR: "Korea", TW2: "Taiwan",
@@ -188,8 +191,8 @@
         "sup-40": "Sample 5",
       },
       count: {
-        all: "{count} snapshots",
-        filtered: "{count} of {total} snapshots",
+        all: "Snapshots: {count}",
+        filtered: "Showing {count} of {total}",
         failed: "Could not load the sample snapshots. Refresh to retry.",
       },
       empty: {
@@ -207,7 +210,7 @@
         keyboard: "Keyboard camera",
         pointer: "Desktop pointer {notch}/11",
         client: "Client {version}",
-        desktop: "Desktop {resolution} · {refresh}Hz · {scale}%",
+        desktop: "Desktop {parts}",
       },
       detail: {
         sample: "Sample",
@@ -232,6 +235,7 @@
         title: "Upload snapshot",
         note: "Uploads are public. Account identity is stripped; only the three in-game files are kept. DPI, mouse model, desktop pointer and display environment are reference only and are never written to the downloader's game or system.",
         roleLabel: "Role (optional, helps filtering)",
+        roleGroup: "Quick role picks",
         rolePlaceholder: "e.g. Mid, or your own wording",
         cancel: "Cancel",
         pick: "Choose .lvs file",

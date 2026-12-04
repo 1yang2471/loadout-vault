@@ -143,6 +143,7 @@
   function platformLabel(value, fallback) {
     const id = String(value || "");
     if (!id) return fallback || t("filters.unknown");
+    if (id === "unknown") return t("filters.unknown");
     const messages = window.LV_I18N || {};
     const dict = (messages[core.lang] && messages[core.lang].platforms) || {};
     return dict[id] || fallback || id;
@@ -165,16 +166,16 @@
 
   function desktopParts(profile) {
     const desktop = profile.desktop || {};
-    const resolution = profile.desktopResolution || desktop.resolution
+    const resolution = profile.desktopResolution
       || (desktop.width && desktop.height ? `${desktop.width}x${desktop.height}` : "");
     const refresh = Number(profile.desktopRefresh || desktop.refreshHz || 0);
     const scale = Number(profile.desktopScale || desktop.scalePercent || 0);
-    if (!resolution && !refresh && !scale) return "";
-    return t("card.desktop", {
-      resolution: resolution || t("detail.unknown"),
-      refresh: refresh || t("detail.unknown"),
-      scale: scale || t("detail.unknown"),
-    });
+    const parts = [];
+    if (resolution) parts.push(resolution);
+    if (refresh) parts.push(`${refresh}Hz`);
+    if (scale) parts.push(`${scale}%`);
+    if (!parts.length) return "";
+    return t("card.desktop", { parts: parts.join(" · ") });
   }
 
   function fillSelect(select, groups) {
@@ -202,7 +203,6 @@
   function card(profile, onOpen) {
     const button = el("button", "card");
     button.type = "button";
-    button.setAttribute("aria-label", displayTitle(profile));
     const summary = profile.summary || {};
     const title = el("span", "card-title", displayTitle(profile));
     const tags = el("span", "tags");
@@ -217,9 +217,9 @@
     const meta = el("span", "card-meta", metaParts.join(" · "));
     const stats = el("span", "card-stats");
     const items = [
-      [summary.mouseSpeed, t("card.mouse")],
-      [summary.cameraSpeed + "%", t("card.camera")],
-      [summary.keyboardCamera + "%", t("card.keyboard")],
+      [Number.isFinite(summary.mouseSpeed) ? summary.mouseSpeed : "—", t("card.mouse")],
+      [Number.isFinite(summary.cameraSpeed) ? summary.cameraSpeed + "%" : "—", t("card.camera")],
+      [Number.isFinite(summary.keyboardCamera) ? summary.keyboardCamera + "%" : "—", t("card.keyboard")],
     ];
     for (const [value, label] of items) {
       const cell = el("span");
@@ -314,6 +314,34 @@
     return "";
   }
 
+  const UPLOAD_ERROR_MAP = [
+    ["只接受 .lvs 快照文件", "Only .lvs snapshots are accepted"],
+    ["文件超过 24MB", "File exceeds 24MB"],
+    ["清洗后的快照超过 24MB", "Sanitized snapshot exceeds 24MB"],
+    ["快照缺少 manifest.json", "Snapshot is missing manifest.json"],
+    ["manifest 过大", "manifest is too large"],
+    ["manifest 不是合法 JSON", "manifest is not valid JSON"],
+    ["不支持的快照格式", "Unsupported snapshot format"],
+    ["manifest 没有列出任何文件", "manifest lists no files"],
+    ["manifest 中列出的文件缺失", "A file listed in the manifest is missing"],
+    ["文件校验失败", "Checksum failed"],
+    ["文件大小不符", "File size mismatch"],
+    ["快照含未登记文件", "Snapshot contains an unlisted file"],
+    ["快照包含不支持的文件", "Snapshot contains an unsupported file"],
+    ["快照缺少核心文件", "Snapshot is missing a core file"],
+    ["请求格式不正确", "Malformed request"],
+    ["服务端未配置存储", "Server storage is not configured"],
+    ["保存失败", "Save failed"],
+  ];
+
+  function localizeUploadError(text) {
+    if (core.lang !== "en") return text;
+    for (const [zh, en] of UPLOAD_ERROR_MAP) {
+      if (text.startsWith(zh)) return en + text.slice(zh.length);
+    }
+    return text;
+  }
+
   Object.assign(core, {
     t,
     el,
@@ -337,6 +365,7 @@
     summaryCell,
     renderFullSettings,
     downloadUrl,
+    localizeUploadError,
   });
   window.LVCore = core;
 })();

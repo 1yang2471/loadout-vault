@@ -1,5 +1,7 @@
 # .lvs 快照格式（v1）
 
+[English](snapshot-format.en.md) · 中文
+
 桌面端（Go）与网站上传（Cloudflare Functions，JS）都读写这个格式。两份实现互不共享代码，
 所以规则写在本文，并用 `site/files/*.lvs` 作为双方共用的黄金样例：
 `go test ./internal/lolcfg` 与 `node --test tests/` 都会读同一批文件。
@@ -40,7 +42,7 @@
 
 - `formatVersion` 必须为 `1`，其他值拒绝。
 - `files` 必须恰好列出 ZIP 里的每个非 manifest 条目，`sha256` 与 `size` 必须匹配实际内容。
-- `accountId` / `accountName` 是本地身份信息；**分享导出与网站上传播时必须移除**。
+- `accountId` / `accountName` 是本地身份信息；**分享导出与上传到网站时必须移除**。
 - `region` 是客户端家族：`TENCENT`（国服）或 `RIOT`（国际服），不是大区。
 - `platform` 是账号所在服务器（Riot Client 的 `currentPlatformId`，如 `HN1`），用来区分艾欧尼亚和黑色玫瑰。
   格式为 `^[A-Z0-9_]{1,12}$`，上传时不符合的整字段丢弃；未知 ID 原样显示，不猜名字。
@@ -53,8 +55,9 @@
 `context` 记录这个"分母"，外加桌面指针状态：
 
 > **实测结论（2026-12-04，国服 16.23.843.7614）**：改游戏内鼠标速度、以及整个对局期间，
-> Windows 指针设置都没有变化（`MouseSensitivity` 始终 12）。也就是说游戏用原始输入，
+> Windows 指针设置都没有变化（`MouseSensitivity` 始终 12）。这说明游戏没有改写系统指针设置；
 > **系统指针档位只影响桌面，不影响游戏内手感**——它是有用的环境信息，但不是手感链的一环。
+> 系统指针是否参与游戏内瞄准没有单独做对照实验。
 
 | 字段 | 含义 | 范围 | 来源 |
 |---|---|---|---|
@@ -63,7 +66,7 @@
 | `osPointerSpeed` | Windows `MouseSensitivity` | 1–20（界面 11 档） | 自动读取 |
 | `osAccel` | "提高指针精确度" | true/false | 自动读取 |
 | `desktop.width` / `height` | 主显示器分辨率 | 640–10000 × 480–10000 | 自动读取 |
-| `desktop.refreshHz` | 主显示器刷新率 | 30–500 | 自动读取 |
+| `desktop.refreshHz` | 主显示器刷新率 | 20–1000 | 自动读取 |
 | `desktop.scalePercent` | Windows DPI 缩放 | 50–500 | 自动读取 |
 
 - **只做记录，永远不参与还原**：还原计划只由三个设置文件生成，`context` 不产生任何写入。
@@ -81,7 +84,7 @@
 | 全部文件解压后合计 | 32 MB |
 | 单次上传文件 | 24 MB（KV 单值上限 25 MB） |
 | manifest 大小 | 256 KB |
-| 名称长度 | 40 个字符（超出截断） |
+| 名称长度 | 上传时截断到 40 个字符；导入保留原值 |
 
 解压必须边读边计数，超过上限立即中止——不能先完整解压再检查，否则小体积的 deflate
 炸弹会撑爆内存。
@@ -92,6 +95,7 @@
 2. 移除 `accountId`、`accountName`。
 3. 名称处理：等于账号名 → `分享快照`；账号名至少 4 个字符 → 从名称中删除账号名；
    账号名过短无法可靠识别 → 整体替换为 `分享快照`；再过滤控制字符、截断到 40 字符。
+   `accountId` 也会从名称中删除。
 4. 重新计算 manifest 的 `files` 校验和。
 
 ## 编码细节

@@ -114,16 +114,18 @@ function sanitizePlatform(raw) {
 function sanitizeDesktop(raw) {
   if (!raw || typeof raw !== "object") return null;
   const out = {};
-  const width = Number(raw.width);
-  const height = Number(raw.height);
-  if (Number.isInteger(width) && Number.isInteger(height) && width >= 640 && width <= 10000 && height >= 480 && height <= 10000) {
+  const width = raw.width;
+  const height = raw.height;
+  if (typeof width === "number" && typeof height === "number"
+    && Number.isInteger(width) && Number.isInteger(height)
+    && width >= 640 && width <= 10000 && height >= 480 && height <= 10000) {
     out.width = width;
     out.height = height;
   }
-  const refresh = Number(raw.refreshHz);
-  if (Number.isInteger(refresh) && refresh >= 30 && refresh <= 500) out.refreshHz = refresh;
-  const scale = Number(raw.scalePercent);
-  if (Number.isInteger(scale) && scale >= 50 && scale <= 500) out.scalePercent = scale;
+  const refresh = raw.refreshHz;
+  if (typeof refresh === "number" && Number.isInteger(refresh) && refresh >= 20 && refresh <= 1000) out.refreshHz = refresh;
+  const scale = raw.scalePercent;
+  if (typeof scale === "number" && Number.isInteger(scale) && scale >= 50 && scale <= 500) out.scalePercent = scale;
   return Object.keys(out).length ? out : null;
 }
 
@@ -188,6 +190,9 @@ export async function parseAndSanitize(input, options = {}) {
     if (!listed.some((meta) => meta.name === name)) {
       throw new Error(`快照含未登记文件：${name}`);
     }
+    if (!CORE_FILES.includes(name)) {
+      throw new Error(`快照包含不支持的文件：${name}`);
+    }
   }
   for (const core of ["game.cfg", "PersistedSettings.json"]) {
     if (!files.has(core)) throw new Error(`快照缺少核心文件：${core}`);
@@ -250,7 +255,9 @@ export async function parseAndSanitize(input, options = {}) {
     osPointerSpeed: context?.osPointerSpeed || 0,
     osAccel: typeof context?.osAccel === "boolean" ? context.osAccel : null,
     desktop: context?.desktop || null,
-    desktopResolution: context?.desktop ? `${context.desktop.width}x${context.desktop.height}` : "",
+    desktopResolution: context?.desktop && Number.isInteger(context.desktop.width) && Number.isInteger(context.desktop.height)
+      ? `${context.desktop.width}x${context.desktop.height}`
+      : "",
     desktopRefresh: context?.desktop?.refreshHz || 0,
     desktopScale: context?.desktop?.scalePercent || 0,
     cfgVersion,

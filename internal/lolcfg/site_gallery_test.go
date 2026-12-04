@@ -22,14 +22,18 @@ func TestGalleryMatchesCommittedSamples(t *testing.T) {
 	}
 	var gallery struct {
 		Profiles []struct {
-			Title        string `json:"title"`
-			Region       string `json:"region"`
-			Platform     string `json:"platform"`
-			PlatformName string `json:"platformName"`
-			Role         string `json:"role"`
-			DPI          int    `json:"dpi"`
-			File         string `json:"file"`
-			Summary      struct {
+			Title          string `json:"title"`
+			Region         string `json:"region"`
+			Platform       string `json:"platform"`
+			PlatformName   string `json:"platformName"`
+			Role           string `json:"role"`
+			DPI            int    `json:"dpi"`
+			Mouse          string `json:"mouse"`
+			OSPointerSpeed int    `json:"osPointerSpeed"`
+			OSAccel        *bool  `json:"osAccel"`
+			CfgVersion     string `json:"cfgVersion"`
+			File           string `json:"file"`
+			Summary        struct {
 				MouseSpeed     int    `json:"mouseSpeed"`
 				CameraSpeed    int    `json:"cameraSpeed"`
 				KeyboardCamera int    `json:"keyboardCamera"`
@@ -61,8 +65,25 @@ func TestGalleryMatchesCommittedSamples(t *testing.T) {
 		if snap.Manifest.Role != profile.Role {
 			t.Fatalf("%s: role = %q; gallery says %q", profile.File, snap.Manifest.Role, profile.Role)
 		}
-		if snap.Manifest.Context == nil || snap.Manifest.Context.DPI != profile.DPI {
+		if snap.Manifest.CfgVersion != profile.CfgVersion {
+			t.Fatalf("%s: cfgVersion = %q; gallery says %q", profile.File, snap.Manifest.CfgVersion, profile.CfgVersion)
+		}
+		if snap.Manifest.Context == nil {
+			t.Fatalf("%s: snapshot has no context", profile.File)
+		}
+		if snap.Manifest.Context.DPI != profile.DPI {
 			t.Fatalf("%s: dpi does not match the gallery", profile.File)
+		}
+		if snap.Manifest.Context.Mouse != profile.Mouse {
+			t.Fatalf("%s: mouse = %q; gallery says %q", profile.File, snap.Manifest.Context.Mouse, profile.Mouse)
+		}
+		if snap.Manifest.Context.OSPointerSpeed != profile.OSPointerSpeed {
+			t.Fatalf("%s: pointer speed = %d; gallery says %d", profile.File, snap.Manifest.Context.OSPointerSpeed, profile.OSPointerSpeed)
+		}
+		if profile.OSAccel != nil {
+			if snap.Manifest.Context.OSAccel == nil || *snap.Manifest.Context.OSAccel != *profile.OSAccel {
+				t.Fatalf("%s: osAccel does not match the gallery", profile.File)
+			}
 		}
 
 		game, err := ParseINI(snap.Files[FileGameCFG])

@@ -31,6 +31,7 @@
     summaryCell,
     renderFullSettings,
     downloadUrl,
+    localizeUploadError,
   } = core;
 
   const state = { region: ALL, platform: ALL, role: ALL, resolution: ALL, query: "", lang: "zh-CN" };
@@ -40,6 +41,8 @@
   let activeProfile = null;
   let i18n = null;
   let updatedAt = "";
+  let uploadStatus = null;
+  let samplesLoaded = false;
 
   function allProfiles() {
     return [...uploadedProfiles, ...sampleProfiles];
@@ -61,6 +64,10 @@
     const haystack = [
       displayTitle(profile),
       profile.title,
+      profile.region,
+      profile.platform,
+      profile.platformName,
+      profile.role,
       regionLabel(profile.region),
       platformLabel(platformKey(profile), profile.platformName),
       roleLabel(profile.role),
@@ -71,12 +78,13 @@
   }
 
   function activeFilterLabel() {
-    if (state.platform !== ALL) return platformLabel(state.platform);
-    if (state.region !== ALL) return regionLabel(state.region);
-    if (state.resolution !== ALL) return state.resolution;
-    if (state.role !== ALL) return t(`roles.${state.role}`);
-    if (state.query) return state.query;
-    return "";
+    const parts = [];
+    if (state.region !== ALL) parts.push(regionLabel(state.region));
+    if (state.platform !== ALL) parts.push(platformLabel(state.platform));
+    if (state.resolution !== ALL) parts.push(state.resolution);
+    if (state.role !== ALL) parts.push(t(`roles.${state.role}`));
+    if (state.query) parts.push(state.query);
+    return parts.join(" + ");
   }
 
   function render() {
@@ -96,6 +104,14 @@
       $("emptyText").textContent = label ? t("empty.known", { value: label }) : t("empty.text");
       $("clearFilters").hidden = !(label);
     }
+  }
+
+  function lockScroll() {
+    document.body.classList.add("modal-open");
+  }
+
+  function unlockScroll() {
+    if ($("detail").hidden && $("uploadModal").hidden) document.body.classList.remove("modal-open");
   }
 
   function openDetail(profile, focus = true) {
@@ -120,12 +136,13 @@
     const summary = profile.summary || {};
     const grid = $("summaryGrid");
     grid.textContent = "";
+    const stat = (value, suffix = "") => (Number.isFinite(value) ? value + suffix : "—");
     grid.append(
-      summaryCell(summary.mouseSpeed, t("detail.mouse")),
-      summaryCell(summary.cameraSpeed + "%", t("detail.camera")),
-      summaryCell(summary.keyboardCamera + "%", t("detail.keyboard")),
-      summaryCell(attackLabel(summary.attackMove), t("detail.attack")),
-      summaryCell(profile.resolution, t("detail.resolution")),
+      summaryCell(stat(summary.mouseSpeed), t("detail.mouse")),
+      summaryCell(stat(summary.cameraSpeed, "%"), t("detail.camera")),
+      summaryCell(stat(summary.keyboardCamera, "%"), t("detail.keyboard")),
+      summaryCell(attackLabel(summary.attackMove) || "—", t("detail.attack")),
+      summaryCell(profile.resolution || "—", t("detail.resolution")),
     );
     if (profile.dpi) grid.append(summaryCell(profile.dpi + " DPI", t("detail.dpi")));
     const pointer = profile.osPointerSpeed
@@ -160,11 +177,13 @@
       download.textContent = t("detail.unavailable");
     }
     $("detail").hidden = false;
+    lockScroll();
     if (focus) $("closeBtn").focus();
   }
 
   function closeDetail() {
     $("detail").hidden = true;
+    unlockScroll();
     activeProfile = null;
     if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
     lastFocus = null;
@@ -255,35 +274,49 @@
 
   async function loadUploads() {
     try {
-      const response = await fetch("api/snapshots", { cache: "no-store" });
+      const response = await fetch("api/snapshots", {
+        cache: "no-store",
+        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+      });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       uploadedProfiles = (data.snapshots || []).map(toProfile);
     } catch {
       uploadedProfiles = [];
-      setUploadStatus(t("upload.unavailable"), true);
+      setUploadStatus("upload.unavailable", null, true);
     }
   }
 
-  function setUploadStatus(text, isError) {
+  function paintUploadStatus() {
     const status = $("uploadStatus");
     if (!status) return;
-    status.hidden = !text;
-    status.textContent = text || "";
-    status.classList.toggle("is-error", !!isError);
+    if (!uploadStatus) {
+      status.hidden = true;
+      status.textContent = "";
+      status.classList.remove("is-error");
+      return;
+    }
+    status.hidden = false;
+    status.textContent = t(uploadStatus.key, uploadStatus.vars);
+    status.classList.toggle("is-error", !!uploadStatus.isError);
+  }
+
+  function setUploadStatus(key, vars, isError) {
+    uploadStatus = key ? { key, vars, isError } : null;
+    paintUploadStatus();
   }
 
   async function uploadFile(file, role) {
-    const fail = (text) => {
-      if (!$("uploadModal").hidden) $("uploadError").textContent = text;
-      else setUploadStatus(text, true);
+    const fail = (key, vars) => {
+      if (!$("uploadModal").hidden) $("uploadError").textContent = t(key, vars);
+      else setUploadStatus(key, vars, true);
     };
     if (!file.name.toLowerCase().endsWith(".lvs")) {
-      fail(t("upload.invalid"));
+      fail("upload.invalid");
       return;
     }
     $("uploadError").textContent = "";
-    setUploadStatus(t("upload.uploading", { name: file.name }), false);
+    setUploadStatus("upload.uploading", { name: file.name }, false);
     try {
       const form = new FormData();
       form.append("file", file);
@@ -296,20 +329,23 @@
       refreshFilters();
       render();
       closeUpload();
-      setUploadStatus(t("upload.success", { title: displayTitle(profile) }), false);
+      setUploadStatus("upload.success", { title: displayTitle(profile) }, false);
     } catch (err) {
-      fail(t("upload.failed", { error: err && err.message ? err.message : err }));
+      const text = err && err.message ? err.message : String(err);
+      fail("upload.failed", { error: localizeUploadError(text) });
     }
   }
 
   function openUpload() {
     $("uploadError").textContent = "";
     $("uploadModal").hidden = false;
+    lockScroll();
     $("uploadRole").focus();
   }
 
   function closeUpload() {
     $("uploadModal").hidden = true;
+    unlockScroll();
     $("uploadBtn").focus();
   }
 
@@ -362,6 +398,7 @@
     set('meta[name="description"]', meta.meta.description);
     set('meta[property="og:title"]', meta.meta.ogTitle);
     set('meta[property="og:description"]', meta.meta.ogDescription);
+    set('meta[property="og:site_name"]', meta.meta.siteName);
     set('meta[property="og:image:alt"]', meta.meta.ogAlt);
     set('meta[property="og:locale"]', state.lang === "en" ? "en_US" : "zh_CN");
   }
@@ -377,12 +414,15 @@
       renderUpdated();
       refreshFilters();
       paintHero(sampleProfiles[0] || allProfiles()[0], true);
-      render();
+      if (samplesLoaded || uploadedProfiles.length) render();
+      else $("count").textContent = t("count.failed");
+      paintUploadStatus();
       renderUploadRoleChips();
       if (activeProfile && !$("detail").hidden) openDetail(activeProfile, false);
       $("langSelect").value = lang;
     };
-    if (document.startViewTransition) document.startViewTransition(apply);
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reduceMotion && document.startViewTransition) document.startViewTransition(apply);
     else apply();
   }
 
@@ -421,9 +461,11 @@
     applyStatic();
     setMeta();
 
-    let samplesLoaded = false;
     try {
-      const response = await fetch("data/settings.json", { cache: "no-store" });
+      const response = await fetch("data/settings.json", {
+        cache: "no-store",
+        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+      });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       sampleProfiles = (data.profiles || []).map((profile) => ({ ...profile, source: "sample" }));

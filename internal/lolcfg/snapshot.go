@@ -59,6 +59,11 @@ type DesktopContext struct {
 	ScalePercent int `json:"scalePercent,omitempty"`
 }
 
+// Empty reports whether the context carries no reference data at all.
+func (c SnapshotContext) Empty() bool {
+	return c.DPI == 0 && c.Mouse == "" && c.OSPointerSpeed == 0 && c.OSAccel == nil && c.Desktop == nil
+}
+
 type FileMeta struct {
 	Name   string `json:"name"`
 	SHA256 string `json:"sha256"`

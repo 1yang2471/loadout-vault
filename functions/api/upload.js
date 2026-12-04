@@ -17,6 +17,30 @@ function json(body, status = 200) {
   });
 }
 
+// Everything the gallery needs to render a card without unzipping the stored
+// archive. KV metadata is capped at 1 KB, so only compact fields go here.
+export function buildMetadata(profile) {
+  const metadata = {
+    name: profile.title,
+    region: profile.region,
+    platform: profile.platform,
+    platformName: profile.platformName,
+    role: profile.role,
+    resolution: profile.resolution,
+    cfgVersion: profile.cfgVersion,
+    // Gallery order is by upload time; the manifest's own timestamp is
+    // preserved inside the file but is not trusted for sorting.
+    createdAt: new Date().toISOString(),
+    summary: JSON.stringify(profile.summary),
+    dpi: profile.dpi,
+    mouse: profile.mouse,
+    osPointerSpeed: profile.osPointerSpeed,
+    osAccel: profile.osAccel,
+  };
+  if (profile.desktop) metadata.desktop = profile.desktop;
+  return metadata;
+}
+
 export async function onRequestPost(context) {
   const store = context.env.SNAPSHOTS;
   if (!store) return json({ error: "服务端未配置存储（缺少 KV 绑定 SNAPSHOTS）" }, 500);
@@ -48,23 +72,7 @@ export async function onRequestPost(context) {
   const id = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
   try {
     await store.put(`snapshots/${id}.lvs`, result.bytes, {
-      metadata: {
-        name: result.profile.title,
-        region: result.profile.region,
-        platform: result.profile.platform,
-        platformName: result.profile.platformName,
-        role: result.profile.role,
-        resolution: result.profile.resolution,
-        cfgVersion: result.profile.cfgVersion,
-        // Gallery order is by upload time; the manifest's own timestamp is
-        // preserved inside the file but is not trusted for sorting.
-        createdAt: new Date().toISOString(),
-        summary: JSON.stringify(result.profile.summary),
-        dpi: result.profile.dpi,
-        mouse: result.profile.mouse,
-        osPointerSpeed: result.profile.osPointerSpeed,
-        osAccel: result.profile.osAccel,
-      },
+      metadata: buildMetadata(result.profile),
     });
   } catch (err) {
     return json({ error: `保存失败：${(err && err.message) || err}` }, 500);

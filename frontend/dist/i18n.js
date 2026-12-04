@@ -153,7 +153,7 @@
         itemOne: "1 项",
         snapshotValue: "快照值 {value}",
         snapshotTag: "快照 {value}",
-        desktop: "桌面 {resolution} · {refresh}Hz · {scale}%",
+        desktop: "桌面 {parts}",
         reason: {
           missingSection: "目标配置缺少该分段",
           schema: "版本标记保留本机",
@@ -304,10 +304,10 @@
       region: { TENCENT: "CN", RIOT: "Global", unknown: "Unknown region" },
       platforms: {
         HN1: "Ionia", HN2: "Zaun", HN3: "Noxus", HN4: "Bandle City", HN5: "Piltover",
-        HN6: "War College", HN7: "Mount Targon", HN8: "Raser's Guard", HN9: "Judgment Grounds", HN10: "Black Rose",
+        HN6: "Institute of War", HN7: "Mount Targon", HN8: "Raser's Guard", HN9: "Judgment Grounds", HN10: "Black Rose",
         HN11: "Shadow Isles", HN12: "Iron Solari", HN13: "Crystal Scar", HN14: "Kinkou Order", HN15: "Shadow Order",
-        HN16: "Watcher's Sea", HN17: "Conqueror's Sea", HN18: "Karamanda", HN19: "Piltover Patrol",
-        WT1: "Bilgewater", WT2: "Demacia", WT3: "Freljord", WT4: "Undaunted Vanguard", WT5: "Shurima",
+        HN16: "Watcher's Sea", HN17: "Conqueror's Sea", HN18: "Kalamanda", HN19: "Piltover Patrol",
+        WT1: "Bilgewater", WT2: "Demacia", WT3: "Freljord", WT4: "Dauntless Vanguard", WT5: "Shurima",
         WT6: "Twisted Treeline", WT7: "Dragon's Nest", EDU1: "Education Network", BGP1: "Baron's Domain", BGP2: "Summoner's Peak",
         NJ100: "League 1", GZ100: "League 2", CQ100: "League 3", TJ100: "League 4", TJ101: "League 5",
         KR: "Korea", TW2: "Taiwan",
@@ -335,7 +335,7 @@
         itemOne: "1 item",
         snapshotValue: "Snapshot value {value}",
         snapshotTag: "Snapshot {value}",
-        desktop: "Desktop {resolution} · {refresh}Hz · {scale}%",
+        desktop: "Desktop {parts}",
         reason: {
           missingSection: "Target config is missing this section",
           schema: "Version marker stays local",

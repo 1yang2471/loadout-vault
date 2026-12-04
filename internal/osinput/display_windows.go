@@ -46,11 +46,18 @@ type devModeW struct {
 }
 
 var (
-	user32                   = windows.NewLazySystemDLL("user32.dll")
-	procGetSystemMetrics     = user32.NewProc("GetSystemMetrics")
-	procEnumDisplaySettingsW = user32.NewProc("EnumDisplaySettingsW")
-	procGetDpiForSystem      = user32.NewProc("GetDpiForSystem")
+	user32                            = windows.NewLazySystemDLL("user32.dll")
+	procGetSystemMetrics              = user32.NewProc("GetSystemMetrics")
+	procEnumDisplaySettingsW          = user32.NewProc("EnumDisplaySettingsW")
+	procGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
+	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
+	procSetProcessDPIAware            = user32.NewProc("SetProcessDPIAware")
 )
+
+// The struct must match DEVMODEW exactly; a wrong dmSize makes
+// EnumDisplaySettingsW write past the buffer.
+var _ [220 - int(unsafe.Sizeof(devModeW{}))]struct{}
+var _ [int(unsafe.Sizeof(devModeW{})) - 220]struct{}
 
 const (
 	smCXScreen          = 0
@@ -58,9 +65,32 @@ const (
 	enumCurrentSettings = 0xFFFFFFFF
 )
 
+// ensureDPIAwareness makes GetDpiForSystem report the real scale instead of
+// always 96. The GUI carries a per-monitor-v2 manifest; the CLI binary and test
+// binaries do not, and an unaware process gets 96 on every monitor.
+func ensureDPIAwareness() {
+	if err := procSetProcessDpiAwarenessContext.Find(); err == nil {
+		// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 is the handle -4.
+		if ok, _, _ := procSetProcessDpiAwarenessContext.Call(^uintptr(3)); ok != 0 {
+			return
+		}
+	}
+	if err := procSetProcessDPIAware.Find(); err == nil {
+		procSetProcessDPIAware.Call()
+	}
+}
+
+func scalePercentFromDPI(dpi uint32) int {
+	if dpi == 0 {
+		return 0
+	}
+	return int(math.Round(float64(dpi) / 96 * 100))
+}
+
 // ReadDisplay reads the primary monitor size, refresh rate and DPI scale.
 // Missing pieces are left at zero; a zero-size display is an error.
 func ReadDisplay() (Display, error) {
+	ensureDPIAwareness()
 	width, _, _ := procGetSystemMetrics.Call(smCXScreen)
 	height, _, _ := procGetSystemMetrics.Call(smCYScreen)
 
@@ -75,13 +105,16 @@ func ReadDisplay() (Display, error) {
 		if mode.PelsHeight > 0 {
 			height = uintptr(mode.PelsHeight)
 		}
-		refresh = int(mode.DisplayFrequency)
+		// 1 means "hardware default"; 540 Hz and 24 Hz modes are real.
+		if mode.DisplayFrequency > 1 && mode.DisplayFrequency <= 1000 {
+			refresh = int(mode.DisplayFrequency)
+		}
 	}
 
 	scale := 0
 	if err := procGetDpiForSystem.Find(); err == nil {
 		if dpi, _, _ := procGetDpiForSystem.Call(); dpi > 0 {
-			scale = int(math.Round(float64(dpi) / 96 * 100))
+			scale = scalePercentFromDPI(uint32(dpi))
 		}
 	}
 	if width == 0 || height == 0 {

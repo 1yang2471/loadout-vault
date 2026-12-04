@@ -25,6 +25,8 @@ export async function onRequestGet(context) {
       } catch {
         summary = {};
       }
+      const desktop = md.desktop && typeof md.desktop === "object" ? md.desktop : null;
+      const hasSize = !!desktop && Number.isInteger(desktop.width) && Number.isInteger(desktop.height);
       items.push({
         id,
         title: md.name || "",
@@ -40,6 +42,10 @@ export async function onRequestGet(context) {
         mouse: md.mouse || "",
         osPointerSpeed: md.osPointerSpeed || 0,
         osAccel: typeof md.osAccel === "boolean" ? md.osAccel : null,
+        desktop,
+        desktopResolution: hasSize ? `${desktop.width}x${desktop.height}` : "",
+        desktopRefresh: desktop && Number.isInteger(desktop.refreshHz) ? desktop.refreshHz : 0,
+        desktopScale: desktop && Number.isInteger(desktop.scalePercent) ? desktop.scalePercent : 0,
         downloadUrl: `/api/download/${id}`,
       });
     }

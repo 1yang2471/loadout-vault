@@ -19,6 +19,18 @@ function flatten(object, prefix = "") {
   ));
 }
 
+function flattenMap(object, prefix = "") {
+  return Object.entries(object).reduce((map, [key, value]) => {
+    if (value && typeof value === "object") Object.assign(map, flattenMap(value, `${prefix}${key}.`));
+    else map[`${prefix}${key}`] = value;
+    return map;
+  }, {});
+}
+
+function placeholders(value) {
+  return [...String(value).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+}
+
 function read(dictionaryPath) {
   return require(join(here, "..", dictionaryPath));
 }
@@ -27,11 +39,14 @@ function assertDictionaries(messages) {
   const languages = Object.keys(messages);
   assert.ok(languages.includes("zh-CN"), "zh-CN dictionary is missing");
   assert.ok(languages.includes("en"), "en dictionary is missing");
-  const base = new Set(flatten(messages["zh-CN"]));
+  const base = flattenMap(messages["zh-CN"]);
   for (const language of languages) {
-    const keys = new Set(flatten(messages[language]));
-    for (const key of base) assert.ok(keys.has(key), `${language}: missing ${key}`);
-    for (const key of keys) assert.ok(base.has(key), `${language}: extra ${key}`);
+    const map = flattenMap(messages[language]);
+    for (const key of Object.keys(base)) {
+      assert.ok(key in map, `${language}: missing ${key}`);
+      assert.deepEqual(placeholders(map[key]), placeholders(base[key]), `${language}: placeholders differ for ${key}`);
+    }
+    for (const key of Object.keys(map)) assert.ok(key in base, `${language}: extra ${key}`);
   }
 }
 
@@ -53,12 +68,23 @@ function assertScriptKeys(messages, scriptPath) {
   }
 }
 
+function assertSampleCoverage(messages, settingsPath) {
+  const data = JSON.parse(readFileSync(join(here, "..", settingsPath), "utf8"));
+  for (const profile of data.profiles) {
+    for (const language of Object.keys(messages)) {
+      assert.ok(messages[language].samples[profile.id], `${language}: sample ${profile.id} has no title`);
+      assert.ok(messages[language].platforms[profile.platform], `${language}: platform ${profile.platform} has no name`);
+    }
+  }
+}
+
 test("site dictionary covers both languages and every HTML/script key", () => {
   const messages = read("site/i18n.js");
   assertDictionaries(messages);
   assertHtmlKeys(messages, "site/index.html");
   assertScriptKeys(messages, "site/app.js");
   assertScriptKeys(messages, "site/core.js");
+  assertSampleCoverage(messages, "site/data/settings.json");
 });
 
 test("desktop dictionary covers both languages and every HTML/script key", () => {

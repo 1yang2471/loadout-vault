@@ -9,9 +9,12 @@
       "platform": "HN1",
       "platformName": "艾欧尼亚",
       "role": "中单",
-      "cfgVersion": "16.23.843",
+      "cfgVersion": "16.23.843.7614",
       "resolution": "1920x1080",
       "dpi": 1600,
+      "mouse": "G Pro X Superlight",
+      "osPointerSpeed": 10,
+      "osAccel": false,
       "summary": {
         "mouseSpeed": 55,
         "cameraSpeed": 50,
@@ -19,7 +22,7 @@
         "attackMove": "左键"
       },
       "settings": {
-        "Game.cfg": {
+        "game.cfg": {
           "General": {
             "GameMouseSpeed": "11",
             "SystemMouseSpeed": "0",
@@ -32,7 +35,7 @@
             "KeyboardScrollSpeed": "0.0000"
           }
         },
-        "Input.ini": {
+        "input.ini": {
           "GameEvents": {
             "evtSysMenu": "[Esc]"
           }
@@ -47,9 +50,12 @@
       "platform": "KR",
       "platformName": "韩服",
       "role": "ADC",
-      "cfgVersion": "16.23.843",
+      "cfgVersion": "16.23.843.7614",
       "resolution": "2560x1440",
       "dpi": 800,
+      "mouse": "Viper V3 Pro",
+      "osPointerSpeed": 10,
+      "osAccel": false,
       "summary": {
         "mouseSpeed": 45,
         "cameraSpeed": 50,
@@ -57,7 +63,7 @@
         "attackMove": "右键"
       },
       "settings": {
-        "Game.cfg": {
+        "game.cfg": {
           "General": {
             "GameMouseSpeed": "9",
             "SystemMouseSpeed": "0",
@@ -70,7 +76,7 @@
             "KeyboardScrollSpeed": "0.1000"
           }
         },
-        "Input.ini": {
+        "input.ini": {
           "GameEvents": {
             "evtSysMenu": "[Esc]"
           }
@@ -85,9 +91,12 @@
       "platform": "TW2",
       "platformName": "台服",
       "role": "打野",
-      "cfgVersion": "16.23.843",
+      "cfgVersion": "16.23.843.7614",
       "resolution": "1920x1080",
       "dpi": 1200,
+      "mouse": "EC2-CW",
+      "osPointerSpeed": 12,
+      "osAccel": false,
       "summary": {
         "mouseSpeed": 40,
         "cameraSpeed": 50,
@@ -95,7 +104,7 @@
         "attackMove": "左键"
       },
       "settings": {
-        "Game.cfg": {
+        "game.cfg": {
           "General": {
             "GameMouseSpeed": "8",
             "SystemMouseSpeed": "0",
@@ -108,7 +117,7 @@
             "KeyboardScrollSpeed": "0.0000"
           }
         },
-        "Input.ini": {
+        "input.ini": {
           "GameEvents": {
             "evtSysMenu": "[Esc]"
           }
@@ -123,9 +132,12 @@
       "platform": "HN10",
       "platformName": "黑色玫瑰",
       "role": "上单",
-      "cfgVersion": "16.23.843",
+      "cfgVersion": "16.23.843.7614",
       "resolution": "2560x1440",
       "dpi": 800,
+      "mouse": "Viper V3 Pro",
+      "osPointerSpeed": 10,
+      "osAccel": false,
       "summary": {
         "mouseSpeed": 45,
         "cameraSpeed": 45,
@@ -133,7 +145,7 @@
         "attackMove": "右键"
       },
       "settings": {
-        "Game.cfg": {
+        "game.cfg": {
           "General": {
             "GameMouseSpeed": "9",
             "SystemMouseSpeed": "0",
@@ -146,7 +158,7 @@
             "KeyboardScrollSpeed": "0.1000"
           }
         },
-        "Input.ini": {
+        "input.ini": {
           "GameEvents": {
             "evtSysMenu": "[Esc]"
           }
@@ -161,9 +173,12 @@
       "platform": "BGP2",
       "platformName": "峡谷之巅",
       "role": "辅助",
-      "cfgVersion": "16.23.843",
+      "cfgVersion": "16.23.843.7614",
       "resolution": "1920x1080",
       "dpi": 1200,
+      "mouse": "EC2-CW",
+      "osPointerSpeed": 12,
+      "osAccel": false,
       "summary": {
         "mouseSpeed": 40,
         "cameraSpeed": 50,
@@ -171,7 +186,7 @@
         "attackMove": "左键"
       },
       "settings": {
-        "Game.cfg": {
+        "game.cfg": {
           "General": {
             "GameMouseSpeed": "8",
             "SystemMouseSpeed": "0",
@@ -184,7 +199,7 @@
             "KeyboardScrollSpeed": "0.0500"
           }
         },
-        "Input.ini": {
+        "input.ini": {
           "GameEvents": {
             "evtSysMenu": "[Esc]"
           }

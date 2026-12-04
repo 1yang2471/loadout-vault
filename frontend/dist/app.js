@@ -286,12 +286,20 @@
     ["Riot Client 未返回当前账号", "Riot Client did not return the current account"],
     ["lockfile 格式无效", "Invalid lockfile format"],
     ["lockfile 端口无效", "Invalid lockfile port"],
+    ["未找到英雄联盟客户端", "No League client install found"],
+    ["备份当前账号设置失败", "Could not back up the current account's settings"],
+    ["无法确认客户端状态", "Could not confirm the client state"],
+    ["GameMouseSpeed 超出 0–20 范围", "GameMouseSpeed is outside the 0–20 range"],
     ["游戏客户端正在运行", "The game client is running"],
     ["客户端正在运行", "The client is running"],
   ];
 
   function localizeError(text) {
     if (lang !== "en") return text;
+    const multiple = text.match(/^检测到 (\d+) 个客户端安装/);
+    if (multiple) return `Detected ${multiple[1]} client installs; choose one manually`;
+    const running = text.match(/^(.+) 正在运行，请先关闭客户端$/);
+    if (running) return `${running[1]} is running; close it first`;
     for (const [zh, en] of ERROR_MAP) {
       if (text.startsWith(zh)) return en + text.slice(zh.length);
     }
@@ -320,10 +328,10 @@
     return Math.min(11, Math.round(sensitivity / 2) + 1);
   }
 
-  function regionLabel(region) {
+  function regionLabel(region, fallback) {
     if (region === "TENCENT") return t("region.TENCENT");
     if (region === "RIOT") return t("region.RIOT");
-    return region || t("region.unknown");
+    return fallback || region || t("region.unknown");
   }
 
   function platformLabel(id, fallback) {
@@ -399,6 +407,7 @@
 
   function updateControls() {
     const canCreate = !!install && !busy;
+    if (els.langSelect) els.langSelect.disabled = busy;
     els.newSnapshotBtn.disabled = !canCreate;
     els.emptyCreateBtn.disabled = !canCreate;
     els.importBtn.disabled = busy;
@@ -435,16 +444,15 @@
 
   function desktopParts(snapshot) {
     const desktop = snapshot.desktop || {};
-    const resolution = desktop.resolution
-      || (desktop.width && desktop.height ? `${desktop.width}x${desktop.height}` : "");
+    const resolution = desktop.width && desktop.height ? `${desktop.width}x${desktop.height}` : "";
     const refresh = desktop.refreshHz || 0;
     const scale = desktop.scalePercent || 0;
-    if (!resolution && !refresh && !scale) return "";
-    return t("plan.desktop", {
-      resolution: resolution || t("common.unknown"),
-      refresh: refresh || t("common.unknown"),
-      scale: scale || t("common.unknown"),
-    });
+    const parts = [];
+    if (resolution) parts.push(resolution);
+    if (refresh) parts.push(`${refresh}Hz`);
+    if (scale) parts.push(`${scale}%`);
+    if (!parts.length) return "";
+    return t("plan.desktop", { parts: parts.join(" · ") });
   }
 
   function roleLabel(role) {
@@ -785,7 +793,7 @@
       button.className = "btn install-choice";
       const title = document.createElement("span");
       title.className = "install-choice-title";
-      title.textContent = `${regionLabel(option.region) || option.regionName} · ${shortVersion(option.cfgVersion)}`;
+      title.textContent = `${regionLabel(option.region, option.regionName)} · ${shortVersion(option.cfgVersion)}`;
       const path = document.createElement("span");
       path.className = "install-choice-path";
       path.textContent = option.configDir;
@@ -803,7 +811,7 @@
       setInstall(install);
       els.installPrompt.hidden = true;
       els.installError.textContent = "";
-      setLastAction(t("action.installSelected", { region: regionLabel(option.region) || option.regionName }));
+      setLastAction(t("action.installSelected", { region: regionLabel(option.region, option.regionName) }));
       await refreshAccount();
       await refreshClientState();
       await refreshRecovery();
@@ -918,6 +926,26 @@
     return { dpi, mouse: els.mouseInput.value.trim(), role };
   }
 
+  function renderNameModalLabels(mode) {
+    if (mode === "create") {
+      els.nameTitle.textContent = t("name.createTitle");
+      els.nameHint.textContent = t("name.createHint");
+      els.nameSaveBtn.textContent = t("name.createAction");
+    } else if (mode === "feel") {
+      els.nameTitle.textContent = t("name.feelTitle");
+      els.nameHint.textContent = t("name.feelHint");
+      els.nameSaveBtn.textContent = t("name.saveAction");
+    } else if (mode === "rename") {
+      els.nameTitle.textContent = t("name.renameTitle");
+      els.nameHint.textContent = t("name.renameHint");
+      els.nameSaveBtn.textContent = t("name.saveAction");
+    } else {
+      els.nameTitle.textContent = t("name.duplicateTitle");
+      els.nameHint.textContent = t("name.duplicateHint");
+      els.nameSaveBtn.textContent = t("name.duplicateAction");
+    }
+  }
+
   function openNameModal(mode) {
     if (busy || !install) return;
     if ((mode === "rename" || mode === "duplicate" || mode === "feel") && !currentPlan) return;
@@ -928,32 +956,21 @@
     els.ctxFields.hidden = mode === "rename" || mode === "duplicate";
     els.nameError.textContent = "";
     if (mode === "create") {
-      els.nameTitle.textContent = t("name.createTitle");
       els.nameInput.value = defaultName();
       els.roleInput.value = "";
       els.dpiInput.value = "";
       els.mouseInput.value = "";
-      els.nameHint.textContent = t("name.createHint");
-      els.nameSaveBtn.textContent = t("name.createAction");
     } else if (mode === "feel") {
       const snap = currentPlan.snapshot;
-      els.nameTitle.textContent = t("name.feelTitle");
       els.roleInput.value = snap.role || "";
       els.dpiInput.value = snap.dpi ? String(snap.dpi) : "";
       els.mouseInput.value = snap.mouse || "";
-      els.nameHint.textContent = t("name.feelHint");
-      els.nameSaveBtn.textContent = t("name.saveAction");
     } else if (mode === "rename") {
-      els.nameTitle.textContent = t("name.renameTitle");
       els.nameInput.value = currentPlan.snapshot.name;
-      els.nameHint.textContent = t("name.renameHint");
-      els.nameSaveBtn.textContent = t("name.saveAction");
     } else {
-      els.nameTitle.textContent = t("name.duplicateTitle");
       els.nameInput.value = `${currentPlan.snapshot.name} ${t("name.copySuffix")}`;
-      els.nameHint.textContent = t("name.duplicateHint");
-      els.nameSaveBtn.textContent = t("name.duplicateAction");
     }
+    renderNameModalLabels(mode);
     els.nameModal.hidden = false;
     const first = mode === "feel" ? els.roleInput : els.nameInput;
     first.focus();
@@ -1082,16 +1099,20 @@
     els.recoveryBtn.hidden = false;
   }
 
+  function renderRecoveryModal(info) {
+    els.modalTitle.textContent = t("modal.restoreRecoveryTitle");
+    const count = (info.files || []).length;
+    els.modalBody.textContent = t(countKey("modal.restoreRecoveryBody", count), { count });
+    els.modalNote.textContent = t("modal.restoreRecoveryNote");
+    els.modalNote.classList.remove("is-error");
+    els.confirmBtn.textContent = t("modal.restoreRecoveryAction");
+  }
+
   function openRecoveryModal() {
     if (!recovery || recovery.invalid || !recovery.configDir || busy) return;
     if (!install || String(recovery.configDir).toLowerCase() !== String(install.configDir).toLowerCase()) return;
     recoveryTarget = recovery;
-    els.modalTitle.textContent = t("modal.restoreRecoveryTitle");
-    const recoveryCount = (recovery.files || []).length;
-    els.modalBody.textContent = t(countKey("modal.restoreRecoveryBody", recoveryCount), { count: recoveryCount });
-    els.modalNote.textContent = t("modal.restoreRecoveryNote");
-    els.modalNote.classList.remove("is-error");
-    els.confirmBtn.textContent = t("modal.restoreRecoveryAction");
+    renderRecoveryModal(recovery);
     els.modal.hidden = false;
     els.cancelBtn.focus();
   }
@@ -1120,13 +1141,7 @@
     }
   }
 
-  async function openRestoreModal() {
-    if (!currentPlan || !currentPlan.hasWrites || busy) return;
-    const plan = currentPlan;
-    await refreshClientState();
-    await refreshAccount();
-    if (plan.snapshot.path !== selectedPath) return;
-    restoreTarget = plan;
+  function renderRestoreModal(plan) {
     const targetAccount = currentAccount || t("common.unknown");
     let body = t("modal.body", { writes: plan.updates + plan.adds, kept: plan.kept, skipped: plan.skipped });
     if (clientStateUnknown) {
@@ -1152,6 +1167,16 @@
     els.modalNote.classList.remove("is-error");
     els.modalTitle.textContent = clientRunning ? t("modal.applyTitle") : t("modal.restoreTitle");
     els.confirmBtn.textContent = clientRunning ? t("modal.confirmApply") : t("modal.confirmWrite");
+  }
+
+  async function openRestoreModal() {
+    if (!currentPlan || !currentPlan.hasWrites || busy) return;
+    const plan = currentPlan;
+    await refreshClientState();
+    await refreshAccount();
+    if (plan.snapshot.path !== selectedPath) return;
+    restoreTarget = plan;
+    renderRestoreModal(plan);
     els.modal.hidden = false;
     els.cancelBtn.focus();
   }
@@ -1190,7 +1215,7 @@
       // guarded again on the Go side and fails closed if the client is up.
       const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning);
       if (result.failed) {
-        els.modalNote.textContent = t("modal.writeFailed", { error: result.message })
+        els.modalNote.textContent = t("modal.writeFailed", { error: localizeError(result.message) })
           + (result.backupDir ? ` ${result.backupDir}` : "");
         els.modalNote.classList.add("is-error");
         return;
@@ -1203,7 +1228,7 @@
       }
       const backupNote = result.autoBackup ? ` · ${t("action.backupSaved")}` : "";
       setLastAction(t(countKey("action.appliedFiles", result.written.length), { count: result.written.length, path: result.backupDir }) + backupNote);
-      if (result.warning) setPlanStatus(result.warning, true);
+      if (result.warning) setPlanStatus(localizeError(result.warning), true);
       await refreshSnapshots(appliedPath);
     } catch (err) {
       els.modalNote.textContent = message(err);
@@ -1344,16 +1369,11 @@
   }
 
   function setLang(next) {
-    if (!i18n || !i18n[next] || next === lang) return;
+    if (busy || !i18n || !i18n[next] || next === lang) return;
     lang = next;
     try { localStorage.setItem("lv.lang", lang); } catch {}
     document.documentElement.lang = lang;
     if (els.langSelect) els.langSelect.value = lang;
-    els.modal.hidden = true;
-    els.nameModal.hidden = true;
-    restoreTarget = null;
-    recoveryTarget = null;
-    nameTarget = null;
     applyStatic();
     renderRoleChips();
     updateInstallText();
@@ -1366,16 +1386,16 @@
     }
     if (currentPlan) renderPlan(currentPlan);
     else if (selectedPath && install) loadPlan();
+    if (!els.nameModal.hidden && nameMode) renderNameModalLabels(nameMode);
+    if (!els.modal.hidden) {
+      if (restoreTarget) renderRestoreModal(restoreTarget);
+      else if (recoveryTarget) renderRecoveryModal(recoveryTarget);
+    }
     refreshRecovery();
     renderUpdate();
   }
 
   async function init() {
-    if (!api) {
-      $("runtimeError").hidden = false;
-      document.querySelector(".app").hidden = true;
-      return;
-    }
     i18n = window.LV_I18N || { "zh-CN": {} };
     const saved = (() => { try { return localStorage.getItem("lv.lang"); } catch { return ""; } })();
     const nav = (navigator.language || "zh-CN").toLowerCase();
@@ -1384,8 +1404,13 @@
     if (els.langSelect) els.langSelect.value = lang;
     document.documentElement.lang = lang;
     applyStatic();
+    if (!api) {
+      $("runtimeError").hidden = false;
+      document.querySelector(".app").hidden = true;
+      return;
+    }
     bindEvents();
-    els.langSelect.addEventListener("change", (event) => setLang(event.target.value));
+    if (els.langSelect) els.langSelect.addEventListener("change", (event) => setLang(event.target.value));
     renderRoleChips();
     updateControls();
     try {

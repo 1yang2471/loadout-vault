@@ -25,7 +25,7 @@ func main() {
 		Height:           760,
 		MinWidth:         960,
 		MinHeight:        640,
-		BackgroundColour: &options.RGBA{R: 246, G: 245, B: 242, A: 1},
+		BackgroundColour: &options.RGBA{R: 8, G: 13, B: 20, A: 1},
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        app.startup,
 		OnBeforeClose: func(context.Context) bool {

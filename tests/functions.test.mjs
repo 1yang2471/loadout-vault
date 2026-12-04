@@ -8,10 +8,20 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 import { parseAndSanitize } from "../functions/snapshot.js";
+import { buildMetadata } from "../functions/api/upload.js";
+import { onRequestGet } from "../functions/api/snapshots.js";
 import { readZip, writeZip } from "../functions/zip.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const samplePath = (name) => join(here, "..", "site", "files", `${name}.lvs`);
+
+async function withManifest(name, mutate) {
+  const files = await readZip(new Uint8Array(await readFile(samplePath(name))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  mutate(manifest);
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  return parseAndSanitize(writeZip(files));
+}
 const SAMPLES = [
   { name: "mid-55", mouse: 55, camera: 50, keyboard: 0, region: "国服", platformName: "艾欧尼亚", role: "中单" },
   { name: "adc-45", mouse: 45, camera: 50, keyboard: 10, region: "国际服", platformName: "韩服", role: "ADC" },
@@ -131,6 +141,99 @@ test("out-of-range desktop reference is dropped", async () => {
   const out = JSON.parse(new TextDecoder().decode(result.files.get("manifest.json")));
   assert.equal(out.context, undefined);
   assert.equal(result.profile.desktopResolution, "");
+});
+
+test("partial desktop reference never fabricates a resolution", async () => {
+  const cases = [
+    [{ refreshHz: 165 }, "", 165, 0],
+    [{ scalePercent: 125 }, "", 0, 125],
+    [{ width: 2560 }, "", 0, 0],
+    [{ width: 2560, height: 1440 }, "2560x1440", 0, 0],
+  ];
+  for (const [desktop, resolution, refresh, scale] of cases) {
+    const result = await withManifest("mid-55", (manifest) => { manifest.context = { desktop }; });
+    assert.equal(result.profile.desktopResolution, resolution, JSON.stringify(desktop));
+    assert.equal(result.profile.desktopRefresh, refresh);
+    assert.equal(result.profile.desktopScale, scale);
+  }
+});
+
+test("desktop reference ranges accept real display modes", async () => {
+  for (const desktop of [
+    { width: 640, height: 480, refreshHz: 20, scalePercent: 50 },
+    { width: 10000, height: 10000, refreshHz: 1000, scalePercent: 500 },
+    { width: 3840, height: 2160, refreshHz: 24, scalePercent: 100 },
+    { width: 2560, height: 1440, refreshHz: 540, scalePercent: 150 },
+  ]) {
+    const result = await withManifest("mid-55", (manifest) => { manifest.context = { desktop }; });
+    assert.deepEqual(result.profile.desktop, desktop);
+  }
+  for (const desktop of [
+    { width: 639, height: 480 },
+    { width: 10001, height: 2160 },
+    { width: 1920, height: 479 },
+    { width: 1920, height: 10001 },
+    { refreshHz: 19 },
+    { refreshHz: 1001 },
+    { scalePercent: 49 },
+    { scalePercent: 501 },
+    { width: "2560", height: 1440 },
+    { refreshHz: "165" },
+    { scalePercent: 125.5 },
+    { width: [2560], height: [1440] },
+  ]) {
+    const result = await withManifest("mid-55", (manifest) => { manifest.context = { desktop }; });
+    assert.equal(result.profile.desktop, null, JSON.stringify(desktop));
+    assert.equal(result.profile.desktopResolution, "");
+  }
+});
+
+test("upload metadata keeps the desktop reference under the KV limit", async () => {
+  const result = await withManifest("mid-55", (manifest) => {
+    manifest.name = "长".repeat(40);
+    manifest.role = "中".repeat(12);
+    manifest.cfgVersion = "v".repeat(32);
+    manifest.context = {
+      dpi: 800,
+      mouse: "x".repeat(40),
+      osPointerSpeed: 12,
+      osAccel: false,
+      desktop: { width: 2560, height: 1440, refreshHz: 165, scalePercent: 125 },
+    };
+  });
+  const metadata = buildMetadata(result.profile);
+  assert.deepEqual(metadata.desktop, { width: 2560, height: 1440, refreshHz: 165, scalePercent: 125 });
+  const bytes = new TextEncoder().encode(JSON.stringify(metadata)).length;
+  assert.ok(bytes < 1024, `metadata is ${bytes} bytes`);
+});
+
+test("snapshot list returns the stored desktop reference", async () => {
+  const result = await withManifest("mid-55", (manifest) => {
+    manifest.context = { desktop: { width: 2560, height: 1440, refreshHz: 165, scalePercent: 125 } };
+  });
+  const metadata = buildMetadata(result.profile);
+  const store = {
+    list: async () => ({ keys: [{ name: "snapshots/test.lvs", metadata }], list_complete: true }),
+  };
+  const response = await onRequestGet({ env: { SNAPSHOTS: store } });
+  const data = await response.json();
+  assert.equal(data.snapshots.length, 1);
+  assert.deepEqual(data.snapshots[0].desktop, metadata.desktop);
+  assert.equal(data.snapshots[0].desktopResolution, "2560x1440");
+  assert.equal(data.snapshots[0].desktopRefresh, 165);
+  assert.equal(data.snapshots[0].desktopScale, 125);
+});
+
+test("a listed extra entry is rejected instead of silently dropped", async () => {
+  const extra = new TextEncoder().encode("not part of a snapshot");
+  const digest = await crypto.subtle.digest("SHA-256", extra);
+  const sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.files.push({ name: "extra.txt", sha256, size: extra.length });
+  files.set("extra.txt", extra);
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  await assert.rejects(() => parseAndSanitize(writeZip(files)), /不支持的文件/);
 });
 
 test("out-of-range feel context is dropped, not fatal", async () => {

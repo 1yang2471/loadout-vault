@@ -295,7 +295,7 @@ func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (Snaps
 		}
 	}
 	opts := lolcfg.SnapshotOptions{Role: cleanRole(meta.Role)}
-	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil || ctx.Desktop != nil {
+	if !ctx.Empty() {
 		opts.Context = &ctx
 	}
 	snap, err := lolcfg.CreateSnapshot(inst.ConfigDir, inst.Region, opts)
@@ -342,7 +342,7 @@ func (a *App) UpdateSnapshotMeta(path string, meta SnapshotMeta) (SnapshotInfo, 
 	if snap.Manifest.Context != nil {
 		ctx.Desktop = snap.Manifest.Context.Desktop
 	}
-	if ctx.DPI == 0 && ctx.Mouse == "" && ctx.OSPointerSpeed == 0 && ctx.OSAccel == nil && ctx.Desktop == nil {
+	if ctx.Empty() {
 		ctx = nil
 	}
 	snap.Manifest.Context = ctx

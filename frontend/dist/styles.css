@@ -382,6 +382,7 @@ body {
   max-width: 520px;
   margin-top: 64px;
 }
+.empty-state { isolation: isolate; }
 .empty-state::after {
   content: "";
   position: absolute;
@@ -392,6 +393,7 @@ body {
   background: url("assets/lanes.svg") no-repeat right bottom / contain;
   opacity: .55;
   pointer-events: none;
+  z-index: -1;
 }
 .empty-state h2, .install-prompt h2 {
   margin: 0 0 8px;

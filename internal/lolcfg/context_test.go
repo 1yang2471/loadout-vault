@@ -99,12 +99,30 @@ func TestContextIsNotPartOfTheRestorePlan(t *testing.T) {
 
 func TestContextJSONUsesStableFieldNames(t *testing.T) {
 	accel := true
-	data, err := json.Marshal(SnapshotContext{DPI: 800, Mouse: "X", OSPointerSpeed: 10, OSAccel: &accel})
+	data, err := json.Marshal(SnapshotContext{
+		DPI:            800,
+		Mouse:          "X",
+		OSPointerSpeed: 10,
+		OSAccel:        &accel,
+		Desktop:        &DesktopContext{Width: 2560, Height: 1440, RefreshHz: 165, ScalePercent: 125},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"dpi":800,"mouse":"X","osPointerSpeed":10,"osAccel":true}`
+	want := `{"dpi":800,"mouse":"X","osPointerSpeed":10,"osAccel":true,"desktop":{"width":2560,"height":1440,"refreshHz":165,"scalePercent":125}}`
 	if string(data) != want {
 		t.Fatalf("json = %s; want %s", data, want)
+	}
+}
+
+func TestSnapshotContextEmpty(t *testing.T) {
+	if !(SnapshotContext{}).Empty() {
+		t.Fatal("zero context should be empty")
+	}
+	if (SnapshotContext{DPI: 800}).Empty() {
+		t.Fatal("context with DPI should not be empty")
+	}
+	if (SnapshotContext{Desktop: &DesktopContext{Width: 1920, Height: 1080}}).Empty() {
+		t.Fatal("context with a desktop reference should not be empty")
 	}
 }
