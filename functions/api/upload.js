@@ -32,9 +32,12 @@ export async function onRequestPost(context) {
   if (!file.name.toLowerCase().endsWith(".lvs")) return json({ error: "只接受 .lvs 快照文件" }, 400);
   if (file.size > MAX_UPLOAD) return json({ error: "文件超过 24MB" }, 413);
 
+  const roleField = form.get("role");
   let result;
   try {
-    result = await parseAndSanitize(new Uint8Array(await file.arrayBuffer()));
+    result = await parseAndSanitize(new Uint8Array(await file.arrayBuffer()), {
+      role: typeof roleField === "string" ? roleField : "",
+    });
   } catch (err) {
     return json({ error: (err && err.message) || String(err) }, 400);
   }

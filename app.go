@@ -51,6 +51,7 @@ type SnapshotInfo struct {
 	// Platform is the server id (HN1) and PlatformName its Chinese label.
 	Platform     string `json:"platform"`
 	PlatformName string `json:"platformName"`
+	Role         string `json:"role"`
 	// Feel context: metadata only, never restored into the client.
 	DPI            int    `json:"dpi"`
 	Mouse          string `json:"mouse"`
@@ -251,12 +252,22 @@ func (a *App) ListSnapshots() ([]SnapshotInfo, error) {
 	return out, nil
 }
 
-func (a *App) CreateSnapshot(installRoot, name string, profile lolcfg.SnapshotContext) (SnapshotInfo, error) {
+// SnapshotMeta is what a player can say about a snapshot beyond the files:
+// where the feel was tuned from, and what position it is for.
+type SnapshotMeta struct {
+	DPI            int    `json:"dpi"`
+	Mouse          string `json:"mouse"`
+	OSPointerSpeed int    `json:"osPointerSpeed"`
+	OSAccel        *bool  `json:"osAccel"`
+	Role           string `json:"role"`
+}
+
+func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (SnapshotInfo, error) {
 	inst, err := a.resolveInstall(installRoot)
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	ctx := profile
+	ctx := lolcfg.SnapshotContext{DPI: meta.DPI, Mouse: meta.Mouse, OSPointerSpeed: meta.OSPointerSpeed, OSAccel: meta.OSAccel}
 	if ptr, err := osinput.ReadPointer(); err == nil {
 		if ctx.OSPointerSpeed == 0 {
 			ctx.OSPointerSpeed = ptr.Speed
@@ -266,7 +277,7 @@ func (a *App) CreateSnapshot(installRoot, name string, profile lolcfg.SnapshotCo
 			ctx.OSAccel = &accel
 		}
 	}
-	opts := lolcfg.SnapshotOptions{}
+	opts := lolcfg.SnapshotOptions{Role: cleanRole(meta.Role)}
 	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil {
 		opts.Context = &ctx
 	}
@@ -291,6 +302,48 @@ func (a *App) CreateSnapshot(installRoot, name string, profile lolcfg.SnapshotCo
 		return SnapshotInfo{}, err
 	}
 	return snapshotInfo(snap, path), nil
+}
+
+// UpdateSnapshotMeta rewrites the player-authored part of a snapshot: the feel
+// context and the position. The settings files are never touched.
+func (a *App) UpdateSnapshotMeta(path string, meta SnapshotMeta) (SnapshotInfo, error) {
+	if err := a.ensureSnapshotPath(path); err != nil {
+		return SnapshotInfo{}, err
+	}
+	snap, err := lolcfg.LoadSnapshot(path)
+	if err != nil {
+		return SnapshotInfo{}, err
+	}
+	ctx := &lolcfg.SnapshotContext{
+		DPI:            meta.DPI,
+		Mouse:          strings.TrimSpace(meta.Mouse),
+		OSPointerSpeed: meta.OSPointerSpeed,
+		OSAccel:        meta.OSAccel,
+	}
+	if ctx.DPI == 0 && ctx.Mouse == "" && ctx.OSPointerSpeed == 0 && ctx.OSAccel == nil {
+		ctx = nil
+	}
+	snap.Manifest.Context = ctx
+	snap.Manifest.Role = cleanRole(meta.Role)
+	if err := snap.Save(path); err != nil {
+		return SnapshotInfo{}, err
+	}
+	return snapshotInfo(snap, path), nil
+}
+
+func cleanRole(role string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(role) {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	out := b.String()
+	if runes := []rune(out); len(runes) > 12 {
+		out = string(runes[:12])
+	}
+	return out
 }
 
 func (a *App) RenameSnapshot(path, name string) (SnapshotInfo, error) {
@@ -784,6 +837,7 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 		FileCount:      len(s.Manifest.Files),
 		Platform:       s.Manifest.Platform,
 		PlatformName:   riotclient.PlatformName(s.Manifest.Platform),
+		Role:           s.Manifest.Role,
 		DPI:            dpi,
 		Mouse:          mouse,
 		OSPointerSpeed: pointerSpeed,

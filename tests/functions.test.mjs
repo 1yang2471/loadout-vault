@@ -13,13 +13,13 @@ import { readZip, writeZip } from "../functions/zip.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const samplePath = (name) => join(here, "..", "site", "files", `${name}.lvs`);
 const SAMPLES = [
-  { name: "mid-55", mouse: 55, region: "国服", platformName: "艾欧尼亚" },
-  { name: "adc-45", mouse: 45, region: "国际服", platformName: "韩服" },
-  { name: "jg-40", mouse: 40, region: "国际服", platformName: "台服" },
+  { name: "mid-55", mouse: 55, region: "国服", platformName: "艾欧尼亚", role: "中单" },
+  { name: "adc-45", mouse: 45, region: "国际服", platformName: "韩服", role: "ADC" },
+  { name: "jg-40", mouse: 40, region: "国际服", platformName: "台服", role: "打野" },
 ];
 
 test("sample snapshots load, sanitize and round-trip", async () => {
-  for (const { name, mouse, region, platformName } of SAMPLES) {
+  for (const { name, mouse, region, platformName, role } of SAMPLES) {
     const raw = new Uint8Array(await readFile(samplePath(name)));
     const result = await parseAndSanitize(raw);
     assert.deepEqual(
@@ -35,6 +35,7 @@ test("sample snapshots load, sanitize and round-trip", async () => {
     assert.equal(manifest.accountName, undefined, `${name}: accountName stripped`);
     assert.equal(result.profile.region, region, `${name}: region`);
     assert.equal(result.profile.platformName, platformName, `${name}: platform name`);
+    assert.equal(result.profile.role, role, `${name}: role`);
     assert.equal(result.profile.summary.mouseSpeed, mouse, `${name}: mouse speed ${mouse}`);
     assert.ok(result.profile.title.length > 0);
   }
@@ -126,6 +127,30 @@ test("server platform survives sanitization with a Chinese name", async () => {
   const dropped = await parseAndSanitize(writeZip(files));
   const out2 = JSON.parse(new TextDecoder().decode(dropped.files.get("manifest.json")));
   assert.equal(out2.platform, undefined);
+});
+
+test("upload role overrides the file and is capped", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.role = "旧值";
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+
+  const withRole = await parseAndSanitize(writeZip(files), { role: "打野" });
+  assert.equal(withRole.profile.role, "打野");
+  const out = JSON.parse(new TextDecoder().decode(withRole.files.get("manifest.json")));
+  assert.equal(out.role, "打野", "sanitized file carries the chosen role");
+
+  // No override: the file's own role is kept.
+  const fromFile = await parseAndSanitize(writeZip(files), {});
+  assert.equal(fromFile.profile.role, "旧值");
+
+  // Free text is capped instead of rejected.
+  const long = await parseAndSanitize(writeZip(files), { role: "很".repeat(30) });
+  assert.equal(long.profile.role.length, 12);
+
+  // Neither source: the gallery falls back to 未分类.
+  const empty = await parseAndSanitize(writeZip(files), { role: "   " });
+  assert.equal(empty.profile.role, "旧值");
 });
 
 test("a decompression bomb is refused before it fills memory", async () => {

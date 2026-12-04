@@ -31,6 +31,9 @@ type SnapshotOptions struct {
 	// Platform is the server the account belongs to (e.g. HN1). Region above
 	// is only the client family, so this is what tells 艾欧尼亚 from 黑色玫瑰.
 	Platform string
+	// Role is the position the player tuned this for. Free text on purpose:
+	// players use their own vocabulary, so no fixed list is enforced.
+	Role string
 }
 
 // SnapshotContext records the out-of-game half of mouse feel. The client stores
@@ -59,6 +62,7 @@ type Manifest struct {
 	CreatedAt     time.Time        `json:"createdAt"`
 	Region        string           `json:"region"`
 	Platform      string           `json:"platform,omitempty"`
+	Role          string           `json:"role,omitempty"`
 	CfgVersion    string           `json:"cfgVersion"`
 	Resolution    string           `json:"resolution"`
 	Context       *SnapshotContext `json:"context,omitempty"`
@@ -111,7 +115,14 @@ func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, 
 		files[name] = data
 	}
 
-	m := Manifest{FormatVersion: snapshotFormatVersion, CreatedAt: time.Now().UTC(), Region: region, Platform: opts.Platform, Context: opts.Context}
+	m := Manifest{
+		FormatVersion: snapshotFormatVersion,
+		CreatedAt:     time.Now().UTC(),
+		Region:        region,
+		Platform:      opts.Platform,
+		Role:          opts.Role,
+		Context:       opts.Context,
+	}
 	if ini, err := ParseINI(files[FileGameCFG]); err == nil {
 		m.CfgVersion, _ = ini.Get("General", "CfgVersion")
 		h, _ := ini.Get("General", "Height")

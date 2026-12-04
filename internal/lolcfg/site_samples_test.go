@@ -43,5 +43,9 @@ func TestCommittedSampleSnapshots(t *testing.T) {
 		if snap.Manifest.Platform == "" {
 			t.Fatalf("%s: sample lost its platform", name)
 		}
+		wantRole := map[string]string{"mid-55": "中单", "adc-45": "ADC", "jg-40": "打野"}[name]
+		if snap.Manifest.Role != wantRole {
+			t.Fatalf("%s: role = %q; want %q", name, snap.Manifest.Role, wantRole)
+		}
 	}
 }

@@ -115,7 +115,7 @@ func TestSanitizeForShare(t *testing.T) {
 
 func TestImportSnapshotFile(t *testing.T) {
 	app, _ := newTestInstall(t)
-	snap, err := app.CreateSnapshot("", "", lolcfg.SnapshotContext{})
+	snap, err := app.CreateSnapshot("", "", SnapshotMeta{})
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	if _, err := app.UseInstall(root); err != nil {
 		t.Fatalf("UseInstall: %v", err)
 	}
-	snap, err := app.CreateSnapshot("", "", lolcfg.SnapshotContext{})
+	snap, err := app.CreateSnapshot("", "", SnapshotMeta{})
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}
@@ -212,6 +212,53 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	}
 	if list, err := app.ListSnapshots(); err != nil || len(list) != 2 {
 		t.Fatalf("ListSnapshots after second restore = %+v, %v", list, err)
+	}
+}
+
+func TestUpdateSnapshotMetaEditsContextAndRole(t *testing.T) {
+	app, _ := newTestInstall(t)
+	snap, err := app.CreateSnapshot("", "测试档", SnapshotMeta{})
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+
+	accel := false
+	updated, err := app.UpdateSnapshotMeta(snap.Path, SnapshotMeta{
+		DPI: 800, Mouse: "G Pro X", OSPointerSpeed: 12, OSAccel: &accel, Role: "打野",
+	})
+	if err != nil {
+		t.Fatalf("UpdateSnapshotMeta: %v", err)
+	}
+	if updated.DPI != 800 || updated.Mouse != "G Pro X" || updated.Role != "打野" {
+		t.Fatalf("updated = %+v", updated)
+	}
+	// The change has to survive a round trip through the file, not just the reply.
+	loaded, err := lolcfg.LoadSnapshot(snap.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Manifest.Context == nil || loaded.Manifest.Context.DPI != 800 {
+		t.Fatalf("context not persisted: %+v", loaded.Manifest.Context)
+	}
+	if loaded.Manifest.Role != "打野" {
+		t.Fatalf("role = %q", loaded.Manifest.Role)
+	}
+
+	// Clearing every field removes the context block and the role.
+	cleared, err := app.UpdateSnapshotMeta(snap.Path, SnapshotMeta{})
+	if err != nil {
+		t.Fatalf("clearing: %v", err)
+	}
+	if cleared.DPI != 0 || cleared.Role != "" {
+		t.Fatalf("cleared = %+v", cleared)
+	}
+
+	outside := filepath.Join(t.TempDir(), "elsewhere.lvs")
+	if err := os.WriteFile(outside, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.UpdateSnapshotMeta(outside, SnapshotMeta{DPI: 800}); err == nil {
+		t.Fatal("UpdateSnapshotMeta accepted a path outside the snapshot directory")
 	}
 }
 
@@ -291,7 +338,7 @@ func TestUseInstallKeepsStateWhenValidationFails(t *testing.T) {
 
 func TestRestoreReportsBackupWhenApplyFails(t *testing.T) {
 	app, cfg := newTestInstall(t)
-	snap, err := app.CreateSnapshot("", "", lolcfg.SnapshotContext{})
+	snap, err := app.CreateSnapshot("", "", SnapshotMeta{})
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}
@@ -384,7 +431,7 @@ func TestAppCreateListAndPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	snap, err := app.CreateSnapshot("", "", lolcfg.SnapshotContext{})
+	snap, err := app.CreateSnapshot("", "", SnapshotMeta{})
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}

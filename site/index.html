@@ -87,6 +87,29 @@
     </div>
   </div>
 
+  <div id="uploadModal" class="modal" hidden>
+    <div class="panel panel-small" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+      <button id="uploadClose" class="close" type="button" aria-label="关闭">×</button>
+      <h2 id="uploadTitle">上传快照</h2>
+      <p class="modal-note">上传时会剥离账号信息，只保留三个核心设置文件。</p>
+      <label class="field-label" for="uploadRole">常用位置（可选，方便别人筛选）</label>
+      <input id="uploadRole" type="text" list="rolePresets" maxlength="12" autocomplete="off" spellcheck="false" placeholder="例如 中单">
+      <p id="uploadError" class="form-error" role="alert"></p>
+      <div class="modal-actions">
+        <button id="uploadCancel" class="btn" type="button">取消</button>
+        <button id="uploadPick" class="btn btn-primary" type="button">选择 .lvs 文件</button>
+      </div>
+    </div>
+  </div>
+
+  <datalist id="rolePresets">
+    <option value="上单"></option>
+    <option value="打野"></option>
+    <option value="中单"></option>
+    <option value="ADC"></option>
+    <option value="辅助"></option>
+  </datalist>
+
   <script src="app.js"></script>
 </body>
 </html>

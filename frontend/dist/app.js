@@ -53,7 +53,10 @@
     nameTitle: $("nameTitle"),
     nameHint: $("nameHint"),
     nameInput: $("nameInput"),
+    nameField: $("nameField"),
     ctxFields: $("ctxFields"),
+    roleInput: $("roleInput"),
+    feelBtn: $("feelBtn"),
     dpiInput: $("dpiInput"),
     mouseInput: $("mouseInput"),
     nameError: $("nameError"),
@@ -116,14 +119,30 @@
 
   const mockApi = {
     DetectInstall: async () => demoInstall,
-    CurrentAccount: async () => ({ id: "4131172136", name: "叶的事业#33827" }),
+    CurrentAccount: async () => ({ id: "4131172136", name: "叶的事业#33827", platform: "HN1", platformName: "艾欧尼亚" }),
     ClientRunning: async () => false,
     UseInstall: async (path) => ({ ...demoInstall, root: path }),
     ListSnapshots: async () => demoSnapshots,
-    CreateSnapshot: async (_root, name) => {
-      const snapshot = { ...demoSnapshot, path: "demo-" + (++demoSeq), name: name || defaultName() };
-      demoSnapshots.unshift(snapshot);
-      return snapshot;
+    CreateSnapshot: async (_root, name, meta) => {
+      const created = {
+        ...demoSnapshot,
+        path: "demo-" + (++demoSeq),
+        name,
+        dpi: meta?.dpi || 0,
+        mouse: meta?.mouse || "",
+        role: meta?.role || "",
+      };
+      demoSnapshots.unshift(created);
+      return { ...created };
+    },
+    UpdateSnapshotMeta: async (path, meta) => {
+      const target = demoSnapshots.find((item) => item.path === path) || demoSnapshots[0];
+      Object.assign(target, {
+        dpi: meta.dpi || 0,
+        mouse: meta.mouse || "",
+        role: meta.role || "",
+      });
+      return { ...target };
     },
     RenameSnapshot: async (path, name) => {
       const snapshot = demoSnapshots.find((item) => item.path === path);
@@ -392,6 +411,7 @@
     if (plan.snapshot.platformName) meta.push(plan.snapshot.platformName);
     if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
     meta.push(plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`);
+    if (plan.snapshot.role) meta.push(plan.snapshot.role);
     if (plan.snapshot.dpi) meta.push(`${plan.snapshot.dpi} DPI`);
     if (plan.snapshot.osPointerSpeed) meta.push(`桌面指针 ${pointerNotch(plan.snapshot.osPointerSpeed)}/11`);
     if (plan.snapshot.mouse) meta.push(plan.snapshot.mouse);
@@ -690,36 +710,50 @@
       els.dpiInput.focus();
       return null;
     }
-    return { dpi, mouse: els.mouseInput.value.trim() };
+    const role = els.roleInput.value.trim();
+    return { dpi, mouse: els.mouseInput.value.trim(), role };
   }
 
   function openNameModal(mode) {
     if (busy || !install) return;
-    if ((mode === "rename" || mode === "duplicate") && !currentPlan) return;
+    if ((mode === "rename" || mode === "duplicate" || mode === "feel") && !currentPlan) return;
     nameMode = mode;
     nameTarget = currentPlan ? currentPlan.snapshot.path : null;
     nameTrigger = document.activeElement;
-    els.ctxFields.hidden = mode !== "create";
+    els.nameField.hidden = mode === "feel";
+    els.ctxFields.hidden = mode === "rename" || mode === "duplicate";
+    els.nameError.textContent = "";
     if (mode === "create") {
       els.nameTitle.textContent = "新建快照";
       els.nameInput.value = defaultName();
+      els.roleInput.value = "";
       els.dpiInput.value = "";
       els.mouseInput.value = "";
+      els.nameHint.textContent = "名字只影响显示。下面的手感档案只做记录，不写入游戏。";
       els.nameSaveBtn.textContent = "创建";
+    } else if (mode === "feel") {
+      const snap = currentPlan.snapshot;
+      els.nameTitle.textContent = "手感档案";
+      els.roleInput.value = snap.role || "";
+      els.dpiInput.value = snap.dpi ? String(snap.dpi) : "";
+      els.mouseInput.value = snap.mouse || "";
+      els.nameHint.textContent = "只做记录，不写入游戏。位置可以自己填，例如 中单、打野、辅助。";
+      els.nameSaveBtn.textContent = "保存";
     } else if (mode === "rename") {
       els.nameTitle.textContent = "重命名快照";
       els.nameInput.value = currentPlan.snapshot.name;
+      els.nameHint.textContent = "名字只影响显示，不会写入游戏配置。";
       els.nameSaveBtn.textContent = "保存";
     } else {
       els.nameTitle.textContent = "复制快照";
       els.nameInput.value = `${currentPlan.snapshot.name} 副本`;
+      els.nameHint.textContent = "名字只影响显示，不会写入游戏配置。";
       els.nameSaveBtn.textContent = "复制";
     }
-    els.nameHint.textContent = "名字只影响显示，不会写入游戏配置。";
-    els.nameError.textContent = "";
     els.nameModal.hidden = false;
-    els.nameInput.focus();
-    els.nameInput.select();
+    const first = mode === "feel" ? els.roleInput : els.nameInput;
+    first.focus();
+    if (typeof first.select === "function") first.select();
   }
 
   function closeNameModal() {
@@ -732,28 +766,42 @@
 
   async function submitName() {
     if (busy) return;
+    const mode = nameMode;
     const name = els.nameInput.value.trim();
-    if (!name) {
+    if (mode !== "feel" && !name) {
       els.nameError.textContent = "名称不能为空";
       els.nameInput.focus();
       return;
     }
-    const mode = nameMode;
     let profile = null;
-    if (mode === "create") {
+    if (mode === "create" || mode === "feel") {
       profile = readProfile();
       if (!profile) return;
     }
     setBusy(true);
     try {
       let snapshot;
-      if (mode === "create") snapshot = await api.CreateSnapshot("", name, profile);
-      else if (mode === "rename") snapshot = await api.RenameSnapshot(nameTarget, name);
-      else snapshot = await api.DuplicateSnapshot(nameTarget, name);
+      if (mode === "create") {
+        snapshot = await api.CreateSnapshot("", name, profile);
+      } else if (mode === "feel") {
+        const cur = currentPlan ? currentPlan.snapshot : {};
+        snapshot = await api.UpdateSnapshotMeta(nameTarget, {
+          dpi: profile.dpi,
+          mouse: profile.mouse,
+          role: profile.role,
+          osPointerSpeed: cur.osPointerSpeed || 0,
+          osAccel: typeof cur.osAccel === "boolean" ? cur.osAccel : null,
+        });
+      } else if (mode === "rename") {
+        snapshot = await api.RenameSnapshot(nameTarget, name);
+      } else {
+        snapshot = await api.DuplicateSnapshot(nameTarget, name);
+      }
       els.nameModal.hidden = true;
       nameTarget = null;
       await refreshSnapshots(snapshot.path);
       if (mode === "create") setLastAction(`已创建 ${snapshot.name}`);
+      else if (mode === "feel") setLastAction("已更新手感档案");
       else if (mode === "rename") setLastAction(`已重命名为 ${snapshot.name}`);
       else setLastAction(`已复制为 ${snapshot.name}`);
     } catch (err) {
@@ -982,6 +1030,7 @@
     els.emptyCreateBtn.addEventListener("click", () => openNameModal("create"));
     els.renameBtn.addEventListener("click", () => openNameModal("rename"));
     els.dupBtn.addEventListener("click", () => openNameModal("duplicate"));
+    els.feelBtn.addEventListener("click", () => openNameModal("feel"));
     els.rescanBtn.addEventListener("click", refreshInstall);
     els.restoreBtn.addEventListener("click", openRestoreModal);
     els.recoveryBtn.addEventListener("click", openRecoveryModal);

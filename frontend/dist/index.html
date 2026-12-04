@@ -75,6 +75,7 @@
                   <button id="exportBtn" class="link-quiet" type="button">导出分享</button>
                   <button id="renameBtn" class="link-quiet" type="button">重命名</button>
                   <button id="dupBtn" class="link-quiet" type="button">复制</button>
+                  <button id="feelBtn" class="link-quiet" type="button">档案</button>
                 </div>
               </div>
               <p id="snapshotMeta" class="meta"></p>
@@ -153,9 +154,20 @@
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="nameTitle">
       <h2 id="nameTitle">新建快照</h2>
       <p id="nameHint" class="modal-note">名字只影响显示，不会写入游戏配置。</p>
-      <label class="field-label" for="nameInput">名称</label>
-      <input id="nameInput" type="text" maxlength="40" autocomplete="off" spellcheck="false">
+      <div id="nameField">
+        <label class="field-label" for="nameInput">名称</label>
+        <input id="nameInput" type="text" maxlength="40" autocomplete="off" spellcheck="false">
+      </div>
       <div id="ctxFields">
+        <label class="field-label" for="roleInput">常用位置（可选）</label>
+        <input id="roleInput" type="text" list="rolePresets" maxlength="12" autocomplete="off" spellcheck="false" placeholder="例如 中单">
+        <datalist id="rolePresets">
+          <option value="上单"></option>
+          <option value="打野"></option>
+          <option value="中单"></option>
+          <option value="ADC"></option>
+          <option value="辅助"></option>
+        </datalist>
         <label class="field-label" for="dpiInput">鼠标 DPI（可选，只做记录）</label>
         <input id="dpiInput" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" placeholder="例如 800">
         <label class="field-label" for="mouseInput">鼠标型号（可选）</label>

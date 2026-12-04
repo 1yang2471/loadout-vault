@@ -284,36 +284,59 @@
     status.classList.toggle("is-error", !!isError);
   }
 
-  async function uploadFile(file) {
+  async function uploadFile(file, role) {
+    const fail = (text) => {
+      if (!$("uploadModal").hidden) $("uploadError").textContent = text;
+      else setUploadStatus(text, true);
+    };
     if (!file.name.toLowerCase().endsWith(".lvs")) {
-      setUploadStatus("只接受 .lvs 快照文件", true);
+      fail("只接受 .lvs 快照文件");
       return;
     }
+    $("uploadError").textContent = "";
     setUploadStatus(`正在上传 ${file.name}…`, false);
     try {
       const form = new FormData();
       form.append("file", file);
+      if (role) form.append("role", role);
       const response = await fetch("api/upload", { method: "POST", body: form });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       uploadedProfiles.unshift(toProfile({ ...data.profile, id: data.id, downloadUrl: `/api/download/${data.id}` }));
       refreshFilters();
       render();
+      closeUpload();
       setUploadStatus(`已上传：${data.profile.title}`, false);
     } catch (err) {
-      setUploadStatus(`上传失败：${err && err.message ? err.message : err}`, true);
+      fail(`上传失败：${err && err.message ? err.message : err}`);
     }
+  }
+
+  function openUpload() {
+    $("uploadError").textContent = "";
+    $("uploadModal").hidden = false;
+    $("uploadRole").focus();
+  }
+
+  function closeUpload() {
+    $("uploadModal").hidden = true;
+    $("uploadBtn").focus();
   }
 
   function bindUpload() {
     const button = $("uploadBtn");
     if (!button) return;
-    button.addEventListener("click", () => {
+    button.addEventListener("click", openUpload);
+    $("uploadClose").addEventListener("click", closeUpload);
+    $("uploadCancel").addEventListener("click", closeUpload);
+    $("uploadPick").addEventListener("click", () => {
       const input = document.createElement("input");
       input.type = "file";
       input.accept = ".lvs";
       input.onchange = () => {
-        if (input.files && input.files[0]) uploadFile(input.files[0]);
+        if (input.files && input.files[0]) {
+          uploadFile(input.files[0], $("uploadRole").value.trim());
+        }
       };
       input.click();
     });
@@ -351,6 +374,10 @@
       if (event.target === $("detail")) closeDetail();
     });
     document.addEventListener("keydown", (event) => {
+      if (!$("uploadModal").hidden) {
+        if (event.key === "Escape") closeUpload();
+        return;
+      }
       if ($("detail").hidden) return;
       if (event.key === "Escape") {
         closeDetail();

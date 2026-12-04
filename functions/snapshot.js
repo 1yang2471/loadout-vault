@@ -10,6 +10,7 @@ import { readZip, writeZip } from "./zip.js";
 const CORE_FILES = ["game.cfg", "input.ini", "PersistedSettings.json"];
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_NAME_RUNES = 40;
+const MAX_ROLE_RUNES = 12;
 
 async function sha256Hex(data) {
   const digest = await crypto.subtle.digest("SHA-256", data);
@@ -116,7 +117,16 @@ function sanitizeContext(raw) {
  * Validate an uploaded .lvs and return the sanitized snapshot plus gallery data.
  * Throws an Error with a user-facing message when the file is not acceptable.
  */
-export async function parseAndSanitize(input) {
+/**
+ * Position is free text on purpose: players use their own vocabulary, so the
+ * only rules are "no control characters" and a length cap.
+ */
+function sanitizeRole(raw) {
+  if (typeof raw !== "string") return "";
+  return [...stripControl(raw).trim()].slice(0, MAX_ROLE_RUNES).join("");
+}
+
+export async function parseAndSanitize(input, options = {}) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const files = await readZip(bytes);
 
@@ -159,12 +169,15 @@ export async function parseAndSanitize(input) {
   }
   const context = sanitizeContext(manifest.context);
   const platform = sanitizePlatform(manifest.platform);
+  // The uploader may describe the position; the file's own value is the fallback.
+  const role = sanitizeRole(options.role) || sanitizeRole(manifest.role);
   const outManifest = {
     formatVersion: 1,
     name: sanitizeName(manifest.name, manifest.accountName, manifest.accountId),
     createdAt: manifest.createdAt || new Date().toISOString(),
     region: manifest.region || "",
     ...(platform ? { platform } : {}),
+    ...(role ? { role } : {}),
     cfgVersion: manifest.cfgVersion || "",
     resolution: manifest.resolution || "",
     ...(context ? { context } : {}),
@@ -191,7 +204,7 @@ export async function parseAndSanitize(input) {
     region,
     platform,
     platformName: platformName(platform),
-    role: "未分类",
+    role: role || "未分类",
     resolution: outManifest.resolution || "",
     screenSize: "",
     dpi: context?.dpi || 0,
