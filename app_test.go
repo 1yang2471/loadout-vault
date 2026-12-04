@@ -68,6 +68,17 @@ func mustRead(t *testing.T, path string) []byte {
 	return data
 }
 
+// restoreWithPlan mirrors the GUI: preview the plan, then hand its token to
+// Restore so the target must not have changed in between.
+func restoreWithPlan(t *testing.T, app *App, path string, includeHardware, allowRunning bool) (RestoreInfo, error) {
+	t.Helper()
+	plan, err := app.Plan(path, includeHardware)
+	if err != nil {
+		t.Fatalf("Plan before Restore: %v", err)
+	}
+	return app.Restore(path, includeHardware, allowRunning, plan.Token)
+}
+
 func TestSanitizeForShare(t *testing.T) {
 	snap := &lolcfg.Snapshot{
 		Manifest: lolcfg.Manifest{
@@ -170,7 +181,7 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), other, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result, err := app.Restore(snap.Path, false, true)
+	result, err := restoreWithPlan(t, app, snap.Path, false, true)
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -203,7 +214,7 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), bytes.Replace([]byte(appGameCFG), []byte("GameMouseSpeed=11"), []byte("GameMouseSpeed=1"), 1), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	second, err := app.Restore(snap.Path, false, true)
+	second, err := restoreWithPlan(t, app, snap.Path, false, true)
 	if err != nil {
 		t.Fatalf("second Restore: %v", err)
 	}
@@ -383,7 +394,7 @@ func TestRestoreReportsBackupWhenApplyFails(t *testing.T) {
 	}
 	defer windows.CloseHandle(handle)
 
-	info, err := app.Restore(snap.Path, false, true)
+	info, err := restoreWithPlan(t, app, snap.Path, false, true)
 	if err != nil {
 		t.Fatalf("Restore returned an error instead of the backup location: %v", err)
 	}
@@ -525,13 +536,13 @@ func TestAppCreateListAndPlan(t *testing.T) {
 	}
 
 	app.ensureClosed = func() error { return errors.New("client running") }
-	if _, err := app.Restore(snap.Path, false, false); err == nil {
+	if _, err := restoreWithPlan(t, app, snap.Path, false, false); err == nil {
 		t.Fatal("Restore ignored the client-running guard")
 	}
 	if got := mustRead(t, filepath.Join(cfg, "game.cfg")); !bytes.Contains(got, []byte("GameMouseSpeed=1")) {
 		t.Fatal("client-running guard failed but the target was still modified")
 	}
-	result, err := app.Restore(snap.Path, false, true)
+	result, err := restoreWithPlan(t, app, snap.Path, false, true)
 	if err != nil {
 		t.Fatalf("Restore allowRunning: %v", err)
 	}

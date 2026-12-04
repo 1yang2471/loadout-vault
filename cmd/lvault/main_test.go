@@ -31,12 +31,13 @@ func TestReorderArgsKeepsEqualsForm(t *testing.T) {
 }
 
 func TestReorderArgsRejectsAFlagAsAValue(t *testing.T) {
-	valueFlags := map[string]bool{"dir": true, "out": true, "dpi": true, "backup": true}
+	valueFlags := map[string]bool{"dir": true, "out": true, "dpi": true, "backup": true, "mouse": true}
 	cases := [][]string{
 		{"snapshot", "--out", "--force"},
 		{"--dir", "--yes", "settings.lvs"},
-		{"--dpi", "-1"},
 		{"--backup", "--yes", "settings.lvs"},
+		{"snapshot", "--dpi", "--force"},
+		{"snapshot", "--mouse", "-fps"},
 	}
 	for _, args := range cases {
 		got, err := reorderArgs(args, valueFlags)
@@ -55,6 +56,25 @@ func TestReorderArgsRejectsAFlagAsAValue(t *testing.T) {
 	want := []string{"--out", "-", "settings.lvs"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("reorderArgs = %#v; want %#v", got, want)
+	}
+}
+
+func TestReorderArgsAcceptsNegativeNumericValues(t *testing.T) {
+	valueFlags := map[string]bool{"dir": true, "out": true, "dpi": true, "mouse": true}
+	for _, dpi := range []string{"-1", "-800"} {
+		got, err := reorderArgs([]string{"snapshot", "--dpi", dpi, "--force"}, valueFlags)
+		if err != nil {
+			t.Fatalf("reorderArgs(--dpi %s): %v", dpi, err)
+		}
+		want := []string{"--dpi", dpi, "--force", "snapshot"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("reorderArgs(--dpi %s) = %#v; want %#v", dpi, got, want)
+		}
+	}
+	// The value is accepted by the reorder step so that the regular range
+	// validation can report the problem.
+	if err := validateDPI(-800); err == nil {
+		t.Fatal("validateDPI(-800) accepted an out-of-range value")
 	}
 }
 

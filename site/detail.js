@@ -29,8 +29,8 @@
   let activeProfile = null;
   let lastFocus = null;
 
-  function open(profile, focus = true) {
-    if (focus) lastFocus = document.activeElement;
+  function open(profile, focus = true, remember = focus) {
+    if (remember) lastFocus = document.activeElement;
     activeProfile = profile;
     const kind = profile.source === "community" ? t("detail.community") : t("detail.sample");
     $("detailTitle").textContent = displayTitle(profile);
@@ -134,11 +134,16 @@
     lastFocus = null;
   }
 
+  function requestClose() {
+    if (handlers.onRequestClose) handlers.onRequestClose();
+    else close();
+  }
+
   function bind(options) {
     handlers = options || {};
-    $("closeBtn").addEventListener("click", close);
+    $("closeBtn").addEventListener("click", requestClose);
     $("detail").addEventListener("click", (event) => {
-      if (event.target === $("detail")) close();
+      if (event.target === $("detail")) requestClose();
     });
   }
 

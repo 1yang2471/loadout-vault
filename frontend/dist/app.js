@@ -219,7 +219,7 @@
       demoSnapshots.splice(index, 1);
     },
     ChooseInstallDir: async () => demoInstall.root,
-    Restore: async (_path, _includeHardware, _allowRunning) => {
+    Restore: async (_path, _includeHardware, _allowRunning, _planToken) => {
       return {
         written: ["game.cfg", "PersistedSettings.json"],
         backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
@@ -305,6 +305,11 @@
 
   const ERROR_MAP = [
     ["没有需要写入的项", "Nothing to write"],
+    ["缺少计划标识", "Missing plan token; preview the plan again"],
+    ["设置文件或快照在预览后发生了变化", "Settings or snapshot changed after the preview; preview again"],
+    ["另一个 LoadoutVault 进程正在读写设置", "Another LoadoutVault process is using the settings; try again later"],
+    ["无法定位进程锁文件", "Could not locate the process lock file"],
+    ["获取进程锁失败", "Could not acquire the process lock"],
     ["快照路径不在应用目录内", "Snapshot path is outside the app data folder"],
     ["备份路径不在应用目录内", "Backup path is outside the app data folder"],
     ["不是快照文件", "Not a snapshot file"],
@@ -1575,7 +1580,7 @@
       }
       // When the client state is unknown, treat it as closed: the write is
       // guarded again on the Go side and fails closed if the client is up.
-      const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning);
+      const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning, latest.token);
       if (result.failed) {
         els.modalNote.textContent = t("modal.writeFailed", { error: localizeError(result.message || t("common.unknownError")) })
           + (result.backupDir ? ` ${result.backupDir}` : "");

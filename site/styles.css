@@ -533,7 +533,7 @@ body {
   .top-actions .download-btn { display: none; }
   /* Keep the language picker a comfortable touch target even though the
      top bar drops the desktop download and GitHub links here. */
-  .lang-select { height: 40px; padding: 0 6px; }
+  .lang-select { height: 44px; padding: 0 6px; }
   .page { padding: 0 16px 48px; }
   .hero { padding: 40px 0 28px; }
   .hero h1 { font-size: clamp(34px, 10vw, 44px); }

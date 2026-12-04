@@ -8,6 +8,8 @@
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
+const PREFIX = "snapshots/";
+const CURSOR_VERSION = "v1.";
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -60,6 +62,48 @@ function readLimit(url) {
   return Math.min(Math.max(parsed, 1), MAX_LIMIT);
 }
 
+// Workers has no Buffer, so base64url is built on btoa/atob. The UTF-8 step
+// keeps the envelope correct even if KV ever returns a non-ASCII cursor.
+function base64urlEncode(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64urlDecode(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+// nextCursor is an opaque envelope: "v1." followed by base64url(JSON
+// { c: kvCursor, p: prefix }). Legacy bare KV cursors (pre-v1) no longer
+// decode and are rejected with 400; callers must replay the nextCursor the
+// server issued.
+function encodeCursor(kvCursor) {
+  return CURSOR_VERSION + base64urlEncode(JSON.stringify({ c: kvCursor, p: PREFIX }));
+}
+
+// Returns the raw KV cursor, or null when the token is not a v1 envelope for
+// this prefix. This is a shape check, not a signature.
+function decodeCursor(token) {
+  if (typeof token !== "string" || !token.startsWith(CURSOR_VERSION)) return null;
+  const body = token.slice(CURSOR_VERSION.length);
+  if (!/^[A-Za-z0-9_-]+$/.test(body)) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(base64urlDecode(body));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if (typeof parsed.c !== "string" || !parsed.c) return null;
+  if (parsed.p !== PREFIX) return null;
+  return parsed.c;
+}
+
 export async function onRequestGet(context) {
   const store = context.env.SNAPSHOTS;
   if (!store) {
@@ -69,16 +113,26 @@ export async function onRequestGet(context) {
 
   const url = new URL(context.request?.url || "https://local/api/snapshots");
   const limit = readLimit(url);
-  const cursor = url.searchParams.get("cursor") || undefined;
+  const token = url.searchParams.get("cursor") || undefined;
+
+  // Validate the opaque cursor locally before touching KV: a token we did not
+  // issue is a client error and must be answered 400 without a KV call.
+  let cursor;
+  if (token !== undefined) {
+    cursor = decodeCursor(token);
+    if (cursor === null) {
+      return json({ error: "分页游标无效，请从第一页重新加载" }, 400);
+    }
+  }
 
   let list;
   try {
-    list = await store.list({ prefix: "snapshots/", limit, cursor });
+    list = await store.list({ prefix: PREFIX, limit, cursor });
   } catch (err) {
     console.error("snapshots: KV list 失败：", (err && err.message) || err);
-    // A stale/invalid cursor is the client's problem; answer 400 so it can
-    // drop the cursor and retry instead of treating the gallery as down.
-    if (cursor) return json({ error: "分页游标无效，请从第一页重新加载" }, 400);
+    // The cursor (if any) already passed local validation, so this is a
+    // transient KV failure rather than a stale cursor: answer 500 so the
+    // client retries instead of treating the gallery as down.
     return json({ error: "列表暂时不可用，请稍后重试" }, 500);
   }
   if (!list || !Array.isArray(list.keys)) {
@@ -89,7 +143,7 @@ export async function onRequestGet(context) {
   const items = [];
   for (const entry of list.keys) {
     if (!entry || typeof entry.name !== "string" || !entry.name.endsWith(".lvs")) continue;
-    const id = entry.name.slice("snapshots/".length, -".lvs".length);
+    const id = entry.name.slice(PREFIX.length, -".lvs".length);
     if (!id) continue;
     const md = entry.metadata && typeof entry.metadata === "object" && !Array.isArray(entry.metadata)
       ? entry.metadata
@@ -120,6 +174,6 @@ export async function onRequestGet(context) {
   }
 
   items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const nextCursor = list.list_complete ? null : list.cursor || null;
+  const nextCursor = list.list_complete ? null : list.cursor ? encodeCursor(list.cursor) : null;
   return json({ snapshots: items, nextCursor });
 }

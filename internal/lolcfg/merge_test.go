@@ -1,6 +1,9 @@
 package lolcfg
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 const sourceGameCFG = `[General]
 CfgVersion=16.23.840.6595
@@ -192,6 +195,69 @@ func TestBuildPlanReportsMissingSourceInputFile(t *testing.T) {
 		}
 	}
 	t.Fatalf("missing source input.ini disappeared from the plan: %+v", plan.Changes)
+}
+
+func TestBuildPlanTokenTracksEveryInput(t *testing.T) {
+	source := FileSet{GameCFG: []byte(sourceGameCFG), Persisted: []byte(sourcePersisted)}
+	target := FileSet{GameCFG: []byte(targetGameCFG), Persisted: []byte(targetPersisted)}
+	first, err := BuildPlan(source, target, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if len(first.Token) != 64 {
+		t.Fatalf("token = %q; want 64 hex characters", first.Token)
+	}
+	again, err := BuildPlan(source, target, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan again: %v", err)
+	}
+	if again.Token != first.Token {
+		t.Fatalf("same inputs produced different tokens: %q vs %q", first.Token, again.Token)
+	}
+
+	hardware, err := BuildPlan(source, target, Options{IncludeHardware: true})
+	if err != nil {
+		t.Fatalf("BuildPlan include hardware: %v", err)
+	}
+	if hardware.Token == first.Token {
+		t.Fatal("includeHardware did not change the token")
+	}
+
+	changedTarget := target
+	changedTarget.GameCFG = bytes.Replace(target.GameCFG, []byte("GameMouseSpeed=11"), []byte("GameMouseSpeed=12"), 1)
+	targetPlan, err := BuildPlan(source, changedTarget, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan changed target: %v", err)
+	}
+	if targetPlan.Token == first.Token {
+		t.Fatal("a target byte change did not change the token")
+	}
+
+	changedSource := source
+	changedSource.Persisted = bytes.Replace(source.Persisted, []byte(`"value": "7"`), []byte(`"value": "8"`), 1)
+	sourcePlan, err := BuildPlan(changedSource, target, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan changed source: %v", err)
+	}
+	if sourcePlan.Token == first.Token {
+		t.Fatal("a source byte change did not change the token")
+	}
+}
+
+func TestBuildPlanTokenSeparatesFileBoundaries(t *testing.T) {
+	// Same bytes overall, different split between fields: length prefixes must
+	// keep the two tokens apart.
+	a, err := BuildPlan(FileSet{GameCFG: []byte("[General]\nGameMouseSpeed=11\n\n")}, FileSet{}, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	b, err := BuildPlan(FileSet{GameCFG: []byte("[General]\nGameMouseSpeed=11\n"), InputINI: []byte("\n")}, FileSet{}, Options{})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if a.Token == b.Token {
+		t.Fatal("moving a byte between fields kept the same token")
+	}
 }
 
 func TestBuildPlanDoesNotKeepKeysMissingFromTarget(t *testing.T) {

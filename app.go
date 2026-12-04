@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"loadout-vault/internal/lockfile"
 	"loadout-vault/internal/lolcfg"
 	"loadout-vault/internal/osinput"
 	"loadout-vault/internal/riotclient"
@@ -107,6 +109,9 @@ type PlanInfo struct {
 	AdditionsAllowed bool         `json:"additionsAllowed"`
 	Snapshot         SnapshotInfo `json:"snapshot"`
 	Install          InstallInfo  `json:"install"`
+	// Token must be passed back to Restore: it proves the plan the player
+	// confirmed is still the plan for the files on disk.
+	Token string `json:"token"`
 }
 
 type RestoreInfo struct {
@@ -171,6 +176,24 @@ func (a *App) logf(format string, args ...any) {
 // recovery, or a lock toggle.
 func (a *App) beginWrite() { a.writing.Add(1) }
 func (a *App) endWrite()   { a.writing.Add(-1) }
+
+// acquireProcessLock takes the cross-process instance lock that keeps the GUI
+// and the CLI from touching the same install at the same time. Callers must
+// already hold writeMu: the order is always writeMu, then the process lock.
+func (a *App) acquireProcessLock() (func(), error) {
+	path, err := lockfile.DefaultPath()
+	if err != nil {
+		return nil, fmt.Errorf("无法定位进程锁文件：%w", err)
+	}
+	lock, err := lockfile.Acquire(path)
+	if err != nil {
+		if errors.Is(err, lockfile.ErrBusy) {
+			return nil, fmt.Errorf("另一个 LoadoutVault 进程正在读写设置，请稍后再试")
+		}
+		return nil, fmt.Errorf("获取进程锁失败：%w", err)
+	}
+	return func() { _ = lock.Release() }, nil
+}
 
 func (a *App) Version() string { return appVersion }
 
@@ -323,6 +346,12 @@ func (a *App) UseInstall(path string) (InstallInfo, error) {
 func (a *App) SetLocked(locked bool) (InstallInfo, error) {
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
+	release, err := a.acquireProcessLock()
+	if err != nil {
+		a.logf("切换锁定失败（进程锁）: %v", err)
+		return InstallInfo{}, err
+	}
+	defer release()
 	a.beginWrite()
 	defer a.endWrite()
 	inst, err := a.installInfo()
@@ -401,6 +430,12 @@ type SnapshotMeta struct {
 func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (SnapshotInfo, error) {
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
+	release, err := a.acquireProcessLock()
+	if err != nil {
+		a.logf("创建快照失败（进程锁）: %v", err)
+		return SnapshotInfo{}, err
+	}
+	defer release()
 	inst, err := a.resolveInstall(installRoot)
 	if err != nil {
 		return SnapshotInfo{}, err
@@ -701,19 +736,31 @@ func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) 
 	return toPlanInfo(plan, snap, inst, snapshotPath), nil
 }
 
-func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bool) (RestoreInfo, error) {
+func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bool, planToken string) (RestoreInfo, error) {
 	if !a.restoring.CompareAndSwap(false, true) {
 		return RestoreInfo{}, fmt.Errorf("另一个还原正在进行")
 	}
 	defer a.restoring.Store(false)
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
+	release, err := a.acquireProcessLock()
+	if err != nil {
+		a.logf("还原失败（进程锁）: %v", err)
+		return RestoreInfo{}, err
+	}
+	defer release()
 	a.beginWrite()
 	defer a.endWrite()
 	plan, snap, inst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
 		a.logf("还原失败（读取计划）: %v", err)
 		return RestoreInfo{}, err
+	}
+	if planToken == "" {
+		return RestoreInfo{}, fmt.Errorf("缺少计划标识，请重新预览后再还原")
+	}
+	if plan.Token != planToken {
+		return RestoreInfo{}, fmt.Errorf("设置文件或快照在预览后发生了变化，请重新预览后再还原")
 	}
 	if !hasWrites(plan) {
 		return RestoreInfo{}, fmt.Errorf("没有需要写入的项")
@@ -731,6 +778,15 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	if err != nil {
 		a.logf("还原前自动备份失败（%s）: %v", inst.ConfigDir, err)
 		return RestoreInfo{}, fmt.Errorf("备份当前账号设置失败：%w", err)
+	}
+	// Re-read once more after the guard/backup work: the game or the user can
+	// still change the files while those run.
+	fresh, _, _, err := a.buildPlan(snapshotPath, includeHardware)
+	if err != nil {
+		return RestoreInfo{}, err
+	}
+	if fresh.Token != plan.Token {
+		return RestoreInfo{}, fmt.Errorf("设置文件或快照在预览后发生了变化，请重新预览后再还原")
 	}
 	if err := os.MkdirAll(a.backupsDir(), 0o755); err != nil {
 		a.logf("还原创建备份目录失败（%s）: %v", a.backupsDir(), err)
@@ -855,6 +911,12 @@ func (a *App) PendingRecovery() (RecoveryInfo, error) {
 func (a *App) RecoverBackup(backupDir string) (RecoveryResult, error) {
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
+	release, err := a.acquireProcessLock()
+	if err != nil {
+		a.logf("恢复备份失败（进程锁）: %v", err)
+		return RecoveryResult{}, err
+	}
+	defer release()
 	a.beginWrite()
 	defer a.endWrite()
 	if err := a.ensureBackupPath(backupDir); err != nil {
@@ -1275,6 +1337,7 @@ func toPlanInfo(plan *lolcfg.Plan, snap *lolcfg.Snapshot, inst InstallInfo, path
 		AdditionsAllowed: plan.AdditionsAllowed,
 		Snapshot:         snapshotInfo(snap, path),
 		Install:          inst,
+		Token:            plan.Token,
 	}
 	for _, c := range plan.Changes {
 		info.Changes = append(info.Changes, ChangeInfo{

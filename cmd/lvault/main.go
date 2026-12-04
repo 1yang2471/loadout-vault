@@ -1,13 +1,16 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	"loadout-vault/internal/lockfile"
 	"loadout-vault/internal/lolcfg"
 	"loadout-vault/internal/osinput"
 	"loadout-vault/internal/riotclient"
@@ -108,6 +111,8 @@ func cmdSnapshot(args []string) {
 	if err := validateDPI(*dpi); err != nil {
 		fatal(err)
 	}
+	release := lockInstance()
+	defer release()
 	cfg, region := findInstall(*dir)
 	ctx := lolcfg.SnapshotContext{DPI: *dpi, Mouse: *mouse}
 	if ptr, err := osinput.ReadPointer(); err == nil {
@@ -216,6 +221,8 @@ func cmdRestore(args []string) {
 		usage()
 		os.Exit(2)
 	}
+	release := lockInstance()
+	defer release()
 	snap, err := lolcfg.LoadSnapshot(fs.Arg(0))
 	if err != nil {
 		fatal(err)
@@ -325,6 +332,38 @@ func fatal(err error) {
 	os.Exit(1)
 }
 
+// lockInstance takes the cross-process lock shared with the GUI. Snapshot and
+// restore touch the same files the GUI does, so they must not overlap.
+func lockInstance() func() {
+	path, err := lockfile.DefaultPath()
+	if err != nil {
+		fatal(fmt.Errorf("cannot locate the lock file: %w", err))
+	}
+	lock, err := lockfile.Acquire(path)
+	if err != nil {
+		if errors.Is(err, lockfile.ErrBusy) {
+			fatal(fmt.Errorf("another LoadoutVault process is using the settings; try again later"))
+		}
+		fatal(err)
+	}
+	return func() { _ = lock.Release() }
+}
+
+// numericValueFlags take a number as their value. The flag package itself
+// accepts a negative literal, but reorderArgs has to let it through instead of
+// mistaking "-1" for another flag.
+var numericValueFlags = map[string]bool{"dpi": true}
+
+// negativeNumber reports whether s is a negative integer literal such as "-1"
+// or "-800".
+func negativeNumber(s string) bool {
+	if len(s) < 2 || s[0] != '-' {
+		return false
+	}
+	_, err := strconv.Atoi(s)
+	return err == nil
+}
+
 // reorderArgs moves flags (and their values) before positional arguments,
 // because the standard flag package stops parsing at the first positional.
 // A value flag followed by another flag is reported as a missing value: after
@@ -344,7 +383,7 @@ func reorderArgs(args []string, valueFlags map[string]bool) ([]string, error) {
 		}
 		if !strings.Contains(a, "=") && valueFlags[name] && i+1 < len(args) {
 			next := args[i+1]
-			if strings.HasPrefix(next, "-") && next != "-" {
+			if strings.HasPrefix(next, "-") && next != "-" && !(numericValueFlags[name] && negativeNumber(next)) {
 				return nil, fmt.Errorf("%s requires a value, got the flag %q", a, next)
 			}
 			i++

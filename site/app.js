@@ -26,6 +26,7 @@
     toProfile,
     applyStatic,
   } = core;
+  const url = window.LVUrl;
 
   const PAGE_SIZE = 60;
   const SEARCH_DELAY = 150;
@@ -58,12 +59,17 @@
   let samplesLoaded = false;
   let dataPending = true;
   let uploadsFailed = false;
+  let uploadsComplete = false;
   let uploadsPromise = null;
   let searchTimer = null;
+  let pendingRole = "";
+  let lastRender = { lang: "", ids: [] };
 
   function allProfiles() {
     return [...uploadedProfiles, ...sampleProfiles];
   }
+
+  const syncUrl = () => url.sync();
 
   function roleUnclassified(profile) {
     const raw = String(profile.role || "").trim().toLowerCase();
@@ -122,13 +128,23 @@
     const list = all.filter(matches);
     const grid = $("grid");
     const keepFocus = focusedCardId();
-    grid.textContent = "";
     const visible = list.slice(0, state.limit);
-    for (const profile of visible) grid.append(card(profile, (target) => Detail.open(target)));
+    const ids = visible.map((profile) => profile.id);
+    // Only "load more" appends; any filter/order change rebuilds all cards.
+    const append = lastRender.lang === state.lang
+      && ids.length > lastRender.ids.length
+      && lastRender.ids.every((id, index) => id === ids[index]);
+    if (!append) grid.textContent = "";
+    for (const profile of visible.slice(append ? lastRender.ids.length : 0)) {
+      grid.append(card(profile, (target) => url.show(target)));
+    }
+    lastRender = { lang: state.lang, ids };
     const remaining = list.length - visible.length;
     const more = $("loadMore");
-    more.hidden = remaining <= 0;
-    if (remaining > 0) more.textContent = t("pagination.more", { count: remaining });
+    // At the capped limit the button could not show anything new, so hide it
+    // instead of leaving a click target that does nothing.
+    more.hidden = remaining <= 0 || state.limit >= url.MAX_LIMIT;
+    if (!more.hidden) more.textContent = t("pagination.more", { count: remaining });
     const count = $("count");
     const text = list.length === all.length
       ? t("count.all", { count: all.length })
@@ -147,32 +163,6 @@
     }
   }
 
-  // The two modals share one backdrop lock: hide the page from AT and stop it
-  // from scrolling or taking focus while a dialog is open.
-  function setBackgroundInert(on) {
-    for (const node of document.querySelectorAll("body > header, body > main, body > footer, body > .skip-link")) {
-      if (on) {
-        node.setAttribute("inert", "");
-        node.setAttribute("aria-hidden", "true");
-      } else {
-        node.removeAttribute("inert");
-        node.removeAttribute("aria-hidden");
-      }
-    }
-  }
-
-  function lockScroll() {
-    document.body.classList.add("modal-open");
-    setBackgroundInert(true);
-  }
-
-  function unlockScroll() {
-    if ($("detail").hidden && $("uploadModal").hidden) {
-      document.body.classList.remove("modal-open");
-      setBackgroundInert(false);
-    }
-  }
-
   function refreshRoleChips() {
     const box = $("role");
     if (!box) return;
@@ -185,7 +175,9 @@
       ...(hasOther ? ["other"] : []),
       ...(hasUnclassified ? ["unclassified"] : []),
     ];
-    if (state.role !== ALL && !keys.includes(state.role)) state.role = ALL;
+    // A role that only exists in the upload list must survive the first
+    // samples-only render when it came from the URL; it is resolved later.
+    if (state.role !== ALL && !keys.includes(state.role) && state.role !== pendingRole) state.role = ALL;
     const active = document.activeElement;
     const focused = active && active.classList.contains("role-chip") && box.contains(active)
       ? active.dataset.role
@@ -203,10 +195,12 @@
       }
       chip.append(document.createTextNode(key === ALL ? t("filters.all") : t(`roles.${key}`)));
       chip.addEventListener("click", () => {
+        pendingRole = "";
         state.role = key;
         state.limit = PAGE_SIZE;
         refreshRoleChips();
         render();
+        syncUrl();
       });
       box.append(chip);
     }
@@ -265,16 +259,16 @@
     } catch {
       sampleProfiles = [];
     }
+    return samplesLoaded;
   }
 
-  // One list request at a time; a failed load is retried by reopening the
-  // upload modal (and is re-read after every successful upload).
-  // The API may answer with every snapshot at once or page through KV with
-  // nextCursor; both shapes end up in one newest-first array here.
+  // One list request at a time; complete=false means a stale cursor or
+  // MAX_PAGES cut it short, so a deep link is not missing from a partial list.
   const MAX_PAGES = 10;
   function loadUploads() {
     if (uploadsPromise) return uploadsPromise;
     uploadsPromise = (async () => {
+      let complete = true;
       try {
         const items = [];
         const seen = new Set();
@@ -283,8 +277,7 @@
           const params = new URLSearchParams({ limit: "1000" });
           if (cursor) params.set("cursor", cursor);
           const response = await fetch(`api/snapshots?${params}`, { cache: "no-store", signal: fetchSignal() });
-          // A cursor can go stale while a visitor is paging; keep the pages
-          // already loaded instead of blanking the gallery.
+          // Keep the pages already loaded when a cursor goes stale.
           if (response.status === 400 && cursor) break;
           if (!response.ok) throw new Error("HTTP " + response.status);
           const data = await response.json();
@@ -293,15 +286,19 @@
           if (!cursor || seen.has(cursor)) break;
           seen.add(cursor);
         }
+        if (cursor) complete = false;
         items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
         uploadedProfiles = items.map(toProfile);
         uploadsFailed = false;
+        uploadsComplete = complete;
         Upload.clearStatus("upload.unavailable");
+        return { ok: true, complete };
       } catch {
-        // A transient list failure must not replace a gallery that is already
-        // on screen; keep it and let the next open/upload retry.
+        // A transient failure must not replace a gallery already on screen.
         uploadsFailed = true;
+        uploadsComplete = false;
         if (!uploadedProfiles.length) Upload.setStatus("upload.unavailable", null, true);
+        return { ok: false, complete: false };
       } finally {
         uploadsPromise = null;
       }
@@ -363,6 +360,7 @@
         state.query = query;
         state.limit = PAGE_SIZE;
         render();
+        syncUrl();
       }, SEARCH_DELAY);
     });
     $("region").addEventListener("change", (event) => {
@@ -372,16 +370,19 @@
       state.limit = PAGE_SIZE;
       refreshFilters();
       render();
+      syncUrl();
     });
     for (const id of ["platform", "resolution"]) {
       $(id).addEventListener("change", (event) => {
         state[id] = event.target.value;
         state.limit = PAGE_SIZE;
         render();
+        syncUrl();
       });
     }
     $("clearFilters").addEventListener("click", () => {
       clearTimeout(searchTimer);
+      pendingRole = "";
       state.region = ALL;
       state.platform = ALL;
       state.role = ALL;
@@ -391,12 +392,14 @@
       $("search").value = "";
       refreshFilters();
       render();
+      syncUrl();
       $("search").focus();
     });
     $("loadMore").addEventListener("click", () => {
       const before = $("grid").querySelectorAll(".card").length;
-      state.limit += PAGE_SIZE;
+      state.limit = Math.min(url.MAX_LIMIT, state.limit + PAGE_SIZE);
       render();
+      syncUrl();
       const cards = $("grid").querySelectorAll(".card");
       if (cards[before]) cards[before].focus();
     });
@@ -424,7 +427,7 @@
       }
       if (!Detail.isOpen()) return;
       if (event.key === "Escape") {
-        Detail.close();
+        url.closeDetail();
         return;
       }
       if (event.key !== "Tab") return;
@@ -435,7 +438,7 @@
   function bindUpload() {
     Upload.bind({
       onOpen() {
-        lockScroll();
+        url.lockScroll();
         // A failed list load disabled nothing: opening the modal retries it.
         if (uploadsFailed) {
           loadUploads().then(() => {
@@ -444,11 +447,10 @@
           });
         }
       },
-      onClose: unlockScroll,
+      onClose: url.unlockScroll,
       async onUploaded(data) {
-        // KV is eventually consistent: the new key may not be in the next
-        // list yet. Insert the profile the upload response already contains,
-        // then refresh in the background to pick up server-side metadata.
+        // KV is eventually consistent: insert the uploaded profile now, then
+        // refresh in the background to pick up server-side metadata.
         let local = null;
         if (data && data.profile && data.id) {
           local = toProfile({
@@ -482,6 +484,8 @@
     state.lang = saved && i18n[saved] ? saved : (nav.startsWith("zh") ? "zh-CN" : "en");
     if (!i18n[state.lang]) state.lang = "zh-CN";
     core.lang = state.lang;
+    url.apply(state);
+    pendingRole = state.role === "other" || state.role === "unclassified" ? state.role : "";
     $("langSelect").value = state.lang;
     document.documentElement.lang = state.lang;
     applyStatic();
@@ -489,17 +493,50 @@
     bindControls();
     bindModals();
     bindUpload();
-    Detail.bind({ onOpen: lockScroll, onClose: unlockScroll });
+    Detail.bind({ onOpen: url.lockScroll, onClose: url.unlockScroll, onRequestClose: () => url.closeDetail() });
+    url.bind({
+      state,
+      find: (id) => allProfiles().find((profile) => profile.id === id),
+      ensureData: async () => {
+        if (!samplesLoaded) await loadSamples();
+        if (!uploadsComplete) await loadUploads();
+        return { samples: samplesLoaded, uploads: uploadsComplete };
+      },
+      replay: () => {
+        clearTimeout(searchTimer);
+        const input = url.applyFilters(state);
+        pendingRole = input.role === "other" || input.role === "unclassified" ? input.role : "";
+        refreshFilters();
+        render();
+      },
+      flushSearch: () => {
+        clearTimeout(searchTimer);
+        const query = $("search").value.trim().toLowerCase();
+        if (query === state.query) return;
+        state.query = query;
+        state.limit = PAGE_SIZE;
+        render();
+        syncUrl();
+      },
+      uploadOpen: () => !$("uploadModal").hidden,
+      closeUpload: () => {
+        if ($("uploadModal").hidden) return true;
+        if (Upload.isBusy()) return false;
+        Upload.close();
+        return true;
+      },
+      detail: () => Detail,
+    });
 
-    // Render the bundled samples as soon as they arrive. The uploaded list is
-    // a separate request that may page 10 times on a slow library; it must not
-    // hold the first screen hostage.
+    // Render the bundled samples first; the paging upload list must not hold
+    // the first screen hostage.
     await loadSamples();
     dataPending = false;
     renderUpdated();
     refreshFilters();
     render();
     if (!samplesLoaded && !uploadedProfiles.length) $("count").textContent = t("count.failed");
+    url.start();
     loadUploads().then(() => {
       refreshFilters();
       render();

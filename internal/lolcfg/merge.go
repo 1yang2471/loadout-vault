@@ -1,6 +1,9 @@
 package lolcfg
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"strconv"
 	"strings"
@@ -51,6 +54,11 @@ type Plan struct {
 	SourceVersion    string
 	TargetVersion    string
 	AdditionsAllowed bool
+	// Token identifies the exact inputs the plan was built from. A caller that
+	// showed the plan to the user must pass the token back when applying it, so
+	// a target file or snapshot changed in between cannot be overwritten with
+	// stale values.
+	Token string
 }
 
 // hardwareKeys are tied to the target machine's display, GPU, or input
@@ -140,7 +148,33 @@ func BuildPlan(source, target FileSet, opts Options) (*Plan, error) {
 		mergePersisted(plan, srcP, tgtP, opts)
 	}
 
+	plan.Token = planToken(source, target, opts)
 	return plan, nil
+}
+
+// planToken hashes every input the plan depends on. Each field is prefixed
+// with its length so that moving a byte from one file to another cannot keep
+// the same token.
+func planToken(source, target FileSet, opts Options) string {
+	h := sha256.New()
+	writeField := func(data []byte) {
+		var length [8]byte
+		binary.LittleEndian.PutUint64(length[:], uint64(len(data)))
+		_, _ = h.Write(length[:])
+		_, _ = h.Write(data)
+	}
+	if opts.IncludeHardware {
+		writeField([]byte{1})
+	} else {
+		writeField([]byte{0})
+	}
+	writeField(source.GameCFG)
+	writeField(source.InputINI)
+	writeField(source.Persisted)
+	writeField(target.GameCFG)
+	writeField(target.InputINI)
+	writeField(target.Persisted)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func optionalINI(data []byte) (*INIFile, error) {

@@ -217,15 +217,17 @@ test("snapshot list paginates and refuses malformed metadata fields", async () =
       };
     },
   };
+  const cursorEnvelope = (kvCursor) =>
+    "v1." + Buffer.from(JSON.stringify({ c: kvCursor, p: "snapshots/" }), "utf8").toString("base64url");
   const response = await listSnapshots({
     env: { SNAPSHOTS: store },
-    request: { url: "https://example.test/api/snapshots?limit=2&cursor=abc" },
+    request: { url: `https://example.test/api/snapshots?limit=2&cursor=${cursorEnvelope("abc")}` },
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   const data = await response.json();
   assert.deepEqual(calls[0], { prefix: "snapshots/", limit: 2, cursor: "abc" });
-  assert.equal(data.nextCursor, "next-page");
+  assert.equal(data.nextCursor, cursorEnvelope("next-page"));
   assert.equal(data.snapshots.length, 2, "non-.lvs keys are skipped");
 
   const bad = data.snapshots.find((item) => item.id === "bad");
