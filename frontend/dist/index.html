@@ -154,6 +154,12 @@
       <p id="nameHint" class="modal-note">名字只影响显示，不会写入游戏配置。</p>
       <label class="field-label" for="nameInput">名称</label>
       <input id="nameInput" type="text" maxlength="40" autocomplete="off" spellcheck="false">
+      <div id="ctxFields">
+        <label class="field-label" for="dpiInput">鼠标 DPI（可选，只做记录）</label>
+        <input id="dpiInput" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" placeholder="例如 800">
+        <label class="field-label" for="mouseInput">鼠标型号（可选）</label>
+        <input id="mouseInput" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="例如 G Pro X Superlight">
+      </div>
       <p id="nameError" class="form-error" role="alert"></p>
       <div class="modal-actions">
         <button id="nameCancelBtn" class="btn" type="button">取消</button>

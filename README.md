@@ -42,6 +42,9 @@ stripped, SHA-256 checked) before they are stored. Deployment steps live in
   with the target machine.
 - **Restore safely**: automatic backup and atomic write, plus a recovery prompt if a
   previous write was interrupted.
+- **Feel context**: a snapshot can record the DPI, mouse model and Windows pointer
+  settings it was tuned against (in-game sensitivity is relative, so the number is
+  meaningless without them). Metadata only — never written back to the client.
 - **Update notice**: checks GitHub Releases at startup and shows a quiet link in the
   status bar when a newer build exists (no silent download or install).
 - **Account detection**: reads the logged-in Riot account from the local Riot Client

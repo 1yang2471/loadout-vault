@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"loadout-vault/internal/lolcfg"
+	"loadout-vault/internal/osinput"
 	"loadout-vault/internal/winproc"
 )
 
@@ -78,10 +79,22 @@ func cmdSnapshot(args []string) {
 	fs := flag.NewFlagSet("snapshot", flag.ExitOnError)
 	dir := fs.String("dir", "", "install root or Game/Config directory")
 	out := fs.String("out", "", "output snapshot (.lvs)")
-	fs.Parse(reorderArgs(args, map[string]bool{"dir": true, "out": true}))
+	dpi := fs.Int("dpi", 0, "mouse DPI (optional, metadata only)")
+	mouse := fs.String("mouse", "", "mouse model (optional, metadata only)")
+	fs.Parse(reorderArgs(args, map[string]bool{"dir": true, "out": true, "dpi": true, "mouse": true}))
 
 	cfg, region := findInstall(*dir)
-	snap, err := lolcfg.CreateSnapshot(cfg, region, lolcfg.SnapshotOptions{})
+	ctx := lolcfg.SnapshotContext{DPI: *dpi, Mouse: *mouse}
+	if ptr, err := osinput.ReadPointer(); err == nil {
+		ctx.OSPointerSpeed = ptr.Speed
+		accel := ptr.Accel
+		ctx.OSAccel = &accel
+	}
+	opts := lolcfg.SnapshotOptions{}
+	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil {
+		opts.Context = &ctx
+	}
+	snap, err := lolcfg.CreateSnapshot(cfg, region, opts)
 	if err != nil {
 		fatal(err)
 	}

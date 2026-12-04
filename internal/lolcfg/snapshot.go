@@ -23,7 +23,22 @@ const (
 	maxSnapshotFileSize = 64 << 20
 )
 
-type SnapshotOptions struct{}
+type SnapshotOptions struct {
+	// Context is optional metadata about the machine the snapshot was taken
+	// on. It is never written back to the client; it only makes the numbers
+	// meaningful to whoever reads the snapshot.
+	Context *SnapshotContext
+}
+
+// SnapshotContext records the out-of-game half of mouse feel. The client stores
+// a relative sensitivity, so a bare "55" cannot be reproduced without the DPI
+// and Windows pointer settings it was tuned against.
+type SnapshotContext struct {
+	DPI            int    `json:"dpi,omitempty"`
+	Mouse          string `json:"mouse,omitempty"`
+	OSPointerSpeed int    `json:"osPointerSpeed,omitempty"`
+	OSAccel        *bool  `json:"osAccel,omitempty"`
+}
 
 type FileMeta struct {
 	Name   string `json:"name"`
@@ -32,15 +47,16 @@ type FileMeta struct {
 }
 
 type Manifest struct {
-	FormatVersion int        `json:"formatVersion"`
-	Name          string     `json:"name,omitempty"`
-	AccountID     string     `json:"accountId,omitempty"`
-	AccountName   string     `json:"accountName,omitempty"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	Region        string     `json:"region"`
-	CfgVersion    string     `json:"cfgVersion"`
-	Resolution    string     `json:"resolution"`
-	Files         []FileMeta `json:"files"`
+	FormatVersion int              `json:"formatVersion"`
+	Name          string           `json:"name,omitempty"`
+	AccountID     string           `json:"accountId,omitempty"`
+	AccountName   string           `json:"accountName,omitempty"`
+	CreatedAt     time.Time        `json:"createdAt"`
+	Region        string           `json:"region"`
+	CfgVersion    string           `json:"cfgVersion"`
+	Resolution    string           `json:"resolution"`
+	Context       *SnapshotContext `json:"context,omitempty"`
+	Files         []FileMeta       `json:"files"`
 }
 
 type Snapshot struct {
@@ -89,7 +105,7 @@ func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, 
 		files[name] = data
 	}
 
-	m := Manifest{FormatVersion: snapshotFormatVersion, CreatedAt: time.Now().UTC(), Region: region}
+	m := Manifest{FormatVersion: snapshotFormatVersion, CreatedAt: time.Now().UTC(), Region: region, Context: opts.Context}
 	if ini, err := ParseINI(files[FileGameCFG]); err == nil {
 		m.CfgVersion, _ = ini.Get("General", "CfgVersion")
 		h, _ := ini.Get("General", "Height")

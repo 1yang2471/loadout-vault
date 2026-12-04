@@ -69,6 +69,26 @@ export function sanitizeName(name, accountName, accountId) {
 }
 
 /**
+ * The optional feel context is metadata only: it never takes part in a restore.
+ * Anything out of range is dropped rather than rejected — an unknown DPI is
+ * better than refusing an otherwise valid snapshot.
+ */
+function sanitizeContext(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const out = {};
+  const dpi = Number(raw.dpi);
+  if (Number.isInteger(dpi) && dpi >= 1 && dpi <= 32000) out.dpi = dpi;
+  if (typeof raw.mouse === "string") {
+    const mouse = stripControl(raw.mouse).trim();
+    if (mouse) out.mouse = [...mouse].slice(0, MAX_NAME_RUNES).join("");
+  }
+  const speed = Number(raw.osPointerSpeed);
+  if (Number.isInteger(speed) && speed >= 1 && speed <= 20) out.osPointerSpeed = speed;
+  if (typeof raw.osAccel === "boolean") out.osAccel = raw.osAccel;
+  return Object.keys(out).length ? out : null;
+}
+
+/**
  * Validate an uploaded .lvs and return the sanitized snapshot plus gallery data.
  * Throws an Error with a user-facing message when the file is not acceptable.
  */
@@ -113,6 +133,7 @@ export async function parseAndSanitize(input) {
   for (const name of CORE_FILES) {
     if (files.has(name)) outFiles.set(name, files.get(name));
   }
+  const context = sanitizeContext(manifest.context);
   const outManifest = {
     formatVersion: 1,
     name: sanitizeName(manifest.name, manifest.accountName, manifest.accountId),
@@ -120,6 +141,7 @@ export async function parseAndSanitize(input) {
     region: manifest.region || "",
     cfgVersion: manifest.cfgVersion || "",
     resolution: manifest.resolution || "",
+    ...(context ? { context } : {}),
     files: [],
   };
   for (const name of [...outFiles.keys()].sort()) {
@@ -144,7 +166,10 @@ export async function parseAndSanitize(input) {
     role: "未分类",
     resolution: outManifest.resolution || "",
     screenSize: "",
-    dpi: 0,
+    dpi: context?.dpi || 0,
+    mouse: context?.mouse || "",
+    osPointerSpeed: context?.osPointerSpeed || 0,
+    osAccel: typeof context?.osAccel === "boolean" ? context.osAccel : null,
     cfgVersion: outManifest.cfgVersion || "",
     summary: {
       mouseSpeed: Number.isFinite(mouseSpeed) ? mouseSpeed : 0,

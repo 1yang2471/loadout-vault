@@ -45,6 +45,8 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - Riot Client API 客户端：不跟随重定向（`CheckRedirect` 返回 `http.ErrUseLastResponse`），共享一个 `http.Client` 避免连接泄漏，调用后 `CloseIdleConnections()`。
 - `tasklist` CSV 输出被截断（引号未闭合）时返回错误，不静默判定为”未运行”。
 - Go 版本升级到 1.27.4（govulncheck 零漏洞）；改 `go.mod` 的 `go` 指令后用 `GOTOOLCHAIN` 自动拉取对应工具链。
+- **手感档案 `context` 只做记录，永不参与还原**：它在 manifest 里（`dpi`/`mouse`/`osPointerSpeed`/`osAccel`），还原计划只看三个设置文件。上传时服务端按范围清洗（超范围丢弃、型号截断 40 字符），网站不能直接信任客户端。
+- **Windows 指针速度是 `MouseSensitivity` 1–20，界面 11 档**（1,2,4,…,20）；`MouseSpeed=1` 才是"提高指针精确度"开启。读取在 `internal/osinput`。
 - **网站上传不可信任客户端**：`functions/snapshot.js` 服务端重新校验 ZIP 结构、SHA-256、核心文件，并再次脱敏；不要依赖前端提交时的校验。上传只保留三个核心文件、剥离 `accountId`/`accountName`。
 - **Cloudflare Functions 没有 Node 内置模块**（无 `fs`/`Buffer`/`zlib`）：ZIP 读写用 `functions/zip.js` 自己实现；解压用 Web API `DecompressionStream("deflate-raw")`，摘要用 `crypto.subtle.digest`。
 - **解压必须边读边限流**：小体积 deflate 可展开到 GB 级，先完整解压再检查大小会把 Worker 内存打爆；`inflateRaw` 读到 32MB 就中止。

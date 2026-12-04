@@ -73,6 +73,37 @@ test("account identity is stripped and the name sanitized", async () => {
   assert.equal(out.name, "副本");
 });
 
+test("feel context survives sanitization", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.context = { dpi: 800, mouse: "G Pro X Superlight", osPointerSpeed: 12, osAccel: false };
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  const result = await parseAndSanitize(writeZip(files));
+  const out = JSON.parse(new TextDecoder().decode(result.files.get("manifest.json")));
+  assert.deepEqual(out.context, { dpi: 800, mouse: "G Pro X Superlight", osPointerSpeed: 12, osAccel: false });
+  assert.equal(result.profile.dpi, 800);
+  assert.equal(result.profile.mouse, "G Pro X Superlight");
+  assert.equal(result.profile.osPointerSpeed, 12);
+  assert.equal(result.profile.osAccel, false);
+});
+
+test("out-of-range feel context is dropped, not fatal", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.context = { dpi: 99999, mouse: "", osPointerSpeed: 99, osAccel: "yes" };
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  const result = await parseAndSanitize(writeZip(files));
+  const out = JSON.parse(new TextDecoder().decode(result.files.get("manifest.json")));
+  assert.equal(out.context, undefined, "nothing valid was left");
+  assert.equal(result.profile.dpi, 0);
+
+  // A long mouse name is truncated rather than rejected.
+  manifest.context = { mouse: "x".repeat(60) };
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  const truncated = await parseAndSanitize(writeZip(files));
+  assert.equal(truncated.profile.mouse.length, 40);
+});
+
 test("a decompression bomb is refused before it fills memory", async () => {
   // 34MB of zeros compresses to a few KB but would expand past the 32MB cap.
   const size = 34 * 1024 * 1024;

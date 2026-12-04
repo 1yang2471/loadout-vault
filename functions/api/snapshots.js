@@ -34,6 +34,10 @@ export async function onRequestGet(context) {
         cfgVersion: md.cfgVersion || "",
         createdAt: md.createdAt || "",
         summary,
+        dpi: md.dpi || 0,
+        mouse: md.mouse || "",
+        osPointerSpeed: md.osPointerSpeed || 0,
+        osAccel: typeof md.osAccel === "boolean" ? md.osAccel : null,
         downloadUrl: `/api/download/${id}`,
       });
     }

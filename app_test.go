@@ -115,7 +115,7 @@ func TestSanitizeForShare(t *testing.T) {
 
 func TestImportSnapshotFile(t *testing.T) {
 	app, _ := newTestInstall(t)
-	snap, err := app.CreateSnapshot("", "")
+	snap, err := app.CreateSnapshot("", "", lolcfg.SnapshotContext{})
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	if _, err := app.UseInstall(root); err != nil {
 		t.Fatalf("UseInstall: %v", err)
 	}
-	snap, err := app.CreateSnapshot("", "")
+	snap, err := app.CreateSnapshot("", "", lolcfg.SnapshotContext{})
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestUseInstallKeepsStateWhenValidationFails(t *testing.T) {
 
 func TestRestoreReportsBackupWhenApplyFails(t *testing.T) {
 	app, cfg := newTestInstall(t)
-	snap, err := app.CreateSnapshot("", "")
+	snap, err := app.CreateSnapshot("", "", lolcfg.SnapshotContext{})
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}
@@ -326,7 +326,7 @@ func TestAppCreateListAndPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	snap, err := app.CreateSnapshot("", "")
+	snap, err := app.CreateSnapshot("", "", lolcfg.SnapshotContext{})
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}

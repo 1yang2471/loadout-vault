@@ -23,6 +23,12 @@
   "region": "TENCENT",
   "cfgVersion": "16.23.843.7614",
   "resolution": "1920x1080",
+  "context": {
+    "dpi": 800,
+    "mouse": "G Pro X Superlight",
+    "osPointerSpeed": 12,
+    "osAccel": false
+  },
   "files": [
     { "name": "game.cfg", "sha256": "<hex>", "size": 251 }
   ]
@@ -32,6 +38,23 @@
 - `formatVersion` 必须为 `1`，其他值拒绝。
 - `files` 必须恰好列出 ZIP 里的每个非 manifest 条目，`sha256` 与 `size` 必须匹配实际内容。
 - `accountId` / `accountName` 是本地身份信息；**分享导出与网站上传播时必须移除**。
+- `region` 是客户端家族：`TENCENT`（国服）或 `RIOT`（国际服），不是大区。
+
+## 手感档案 `context`（可选）
+
+游戏内灵敏度是相对值，`55` 离开 DPI 和系统指针设置就没有意义。`context` 记录这些"分母"：
+
+| 字段 | 含义 | 范围 | 来源 |
+|---|---|---|---|
+| `dpi` | 鼠标 DPI | 1–32000 | 手填 |
+| `mouse` | 鼠标型号 | ≤40 字符 | 手填 |
+| `osPointerSpeed` | Windows `MouseSensitivity` | 1–20（界面 11 档） | 自动读取 |
+| `osAccel` | "提高指针精确度" | true/false | 自动读取 |
+
+- **只做记录，永远不参与还原**：还原计划只由三个设置文件生成，`context` 不产生任何写入。
+- 字段全部可选；缺省时整个 `context` 省略，旧快照与未填档案的快照保持原样。
+- 上传时服务端会重新清洗：超范围的值**丢弃而不是拒绝**，型号截断到 40 字符。
+- 浏览器界面按 11 档换算显示：`MouseSensitivity` 1,2,4,…,20 → 第 1…11 格。
 
 ## 校验规则（上传与导入都会执行）
 

@@ -14,6 +14,12 @@
     return node;
   }
 
+  // Windows exposes 11 notches for MouseSensitivity 1..20 (1, 2, 4, ... 20).
+  function pointerNotch(sensitivity) {
+    if (!sensitivity || sensitivity <= 1) return 1;
+    return Math.min(11, Math.round(sensitivity / 2) + 1);
+  }
+
   function fillSelect(select, values, label) {
     const current = select.value;
     select.textContent = "";
@@ -52,7 +58,12 @@
     for (const text of [profile.region, profile.role, "客户端 " + profile.cfgVersion]) tags.append(el("span", "tag", text));
     const community = profile.source === "community";
     tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? "玩家分享" : "示例"));
-    const metaParts = [profile.resolution, profile.screenSize, profile.dpi ? `${profile.dpi} DPI` : ""].filter(Boolean);
+    const metaParts = [
+      profile.resolution,
+      profile.screenSize,
+      profile.dpi ? `${profile.dpi} DPI` : "",
+      profile.osPointerSpeed ? `指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
+    ].filter(Boolean);
     const meta = el("span", "card-meta", metaParts.join(" · "));
     const stats = el("span", "card-stats");
     const items = [
@@ -121,7 +132,18 @@
     lastFocus = document.activeElement;
     const kind = profile.source === "community" ? "玩家分享" : "示例";
     $("detailTitle").textContent = profile.title;
-    $("detailMeta").textContent = `${kind} · ${profile.region} · ${profile.role} · ${profile.resolution} · ${profile.screenSize} · ${profile.dpi} DPI · 客户端 ${profile.cfgVersion}`;
+    const metaParts = [
+      kind,
+      profile.region,
+      profile.role,
+      profile.resolution,
+      profile.screenSize,
+      profile.dpi ? `${profile.dpi} DPI` : "",
+      profile.osPointerSpeed ? `指针 ${pointerNotch(profile.osPointerSpeed)}/11` : "",
+      profile.mouse,
+      `客户端 ${profile.cfgVersion}`,
+    ].filter(Boolean);
+    $("detailMeta").textContent = metaParts.join(" · ");
     const summary = profile.summary || {};
     const grid = $("summaryGrid");
     grid.textContent = "";
@@ -131,8 +153,11 @@
       summaryCell(summary.keyboardCamera + "%", "键盘镜头"),
       summaryCell(summary.attackMove, "攻击移动"),
       summaryCell(profile.resolution, "分辨率"),
-      summaryCell(profile.dpi + " DPI", "鼠标 DPI"),
     );
+    if (profile.dpi) grid.append(summaryCell(profile.dpi + " DPI", "鼠标 DPI"));
+    if (profile.osPointerSpeed) {
+      grid.append(summaryCell(`${pointerNotch(profile.osPointerSpeed)}/11`, "系统指针速度"));
+    }
     renderFullSettings(profile);
     const details = document.querySelector(".full-settings");
     if (details) details.hidden = !profile.settings || Object.keys(profile.settings).length === 0;
@@ -166,7 +191,10 @@
       role: snapshot.role || "未分类",
       resolution: snapshot.resolution || "",
       screenSize: "",
-      dpi: 0,
+      dpi: snapshot.dpi || 0,
+      mouse: snapshot.mouse || "",
+      osPointerSpeed: snapshot.osPointerSpeed || 0,
+      osAccel: typeof snapshot.osAccel === "boolean" ? snapshot.osAccel : null,
       cfgVersion: snapshot.cfgVersion || "",
       summary: snapshot.summary || {},
       settings: {},

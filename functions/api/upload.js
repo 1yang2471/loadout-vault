@@ -53,6 +53,10 @@ export async function onRequestPost(context) {
         cfgVersion: result.profile.cfgVersion,
         createdAt: result.manifest.createdAt,
         summary: JSON.stringify(result.profile.summary),
+        dpi: result.profile.dpi,
+        mouse: result.profile.mouse,
+        osPointerSpeed: result.profile.osPointerSpeed,
+        osAccel: result.profile.osAccel,
       },
     });
   } catch (err) {

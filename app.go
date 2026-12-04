@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"loadout-vault/internal/lolcfg"
+	"loadout-vault/internal/osinput"
 	"loadout-vault/internal/riotclient"
 	"loadout-vault/internal/update"
 	"loadout-vault/internal/winproc"
@@ -46,6 +47,11 @@ type SnapshotInfo struct {
 	CfgVersion string `json:"cfgVersion"`
 	Resolution string `json:"resolution"`
 	FileCount  int    `json:"fileCount"`
+	// Feel context: metadata only, never restored into the client.
+	DPI            int    `json:"dpi"`
+	Mouse          string `json:"mouse"`
+	OSPointerSpeed int    `json:"osPointerSpeed"`
+	OSAccel        *bool  `json:"osAccel,omitempty"`
 }
 
 type AccountInfo struct {
@@ -233,12 +239,26 @@ func (a *App) ListSnapshots() ([]SnapshotInfo, error) {
 	return out, nil
 }
 
-func (a *App) CreateSnapshot(installRoot, name string) (SnapshotInfo, error) {
+func (a *App) CreateSnapshot(installRoot, name string, profile lolcfg.SnapshotContext) (SnapshotInfo, error) {
 	inst, err := a.resolveInstall(installRoot)
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
-	snap, err := lolcfg.CreateSnapshot(inst.ConfigDir, inst.Region, lolcfg.SnapshotOptions{})
+	ctx := profile
+	if ptr, err := osinput.ReadPointer(); err == nil {
+		if ctx.OSPointerSpeed == 0 {
+			ctx.OSPointerSpeed = ptr.Speed
+		}
+		if ctx.OSAccel == nil {
+			accel := ptr.Accel
+			ctx.OSAccel = &accel
+		}
+	}
+	opts := lolcfg.SnapshotOptions{}
+	if ctx.DPI != 0 || ctx.Mouse != "" || ctx.OSPointerSpeed != 0 || ctx.OSAccel != nil {
+		opts.Context = &ctx
+	}
+	snap, err := lolcfg.CreateSnapshot(inst.ConfigDir, inst.Region, opts)
 	if err != nil {
 		return SnapshotInfo{}, err
 	}
@@ -692,14 +712,24 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 	if name == "" {
 		name = strings.TrimPrefix(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), "loadout-")
 	}
+	var dpi, pointerSpeed int
+	var mouse string
+	var accel *bool
+	if c := s.Manifest.Context; c != nil {
+		dpi, mouse, pointerSpeed, accel = c.DPI, c.Mouse, c.OSPointerSpeed, c.OSAccel
+	}
 	return SnapshotInfo{
-		Name:       name,
-		Account:    s.Manifest.AccountName,
-		Path:       path,
-		CreatedAt:  s.Manifest.CreatedAt.Local().Format("2006-01-02 15:04"),
-		CfgVersion: s.Manifest.CfgVersion,
-		Resolution: s.Manifest.Resolution,
-		FileCount:  len(s.Manifest.Files),
+		Name:           name,
+		Account:        s.Manifest.AccountName,
+		Path:           path,
+		CreatedAt:      s.Manifest.CreatedAt.Local().Format("2006-01-02 15:04"),
+		CfgVersion:     s.Manifest.CfgVersion,
+		Resolution:     s.Manifest.Resolution,
+		FileCount:      len(s.Manifest.Files),
+		DPI:            dpi,
+		Mouse:          mouse,
+		OSPointerSpeed: pointerSpeed,
+		OSAccel:        accel,
 	}
 }
 

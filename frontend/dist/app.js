@@ -50,6 +50,9 @@
     nameTitle: $("nameTitle"),
     nameHint: $("nameHint"),
     nameInput: $("nameInput"),
+    ctxFields: $("ctxFields"),
+    dpiInput: $("dpiInput"),
+    mouseInput: $("mouseInput"),
     nameError: $("nameError"),
     nameCancelBtn: $("nameCancelBtn"),
     nameSaveBtn: $("nameSaveBtn"),
@@ -198,6 +201,12 @@
     if (!value) return "未知";
     const parts = String(value).split(".");
     return parts.length >= 2 ? parts.slice(0, 3).join(".") : String(value);
+  }
+
+  // Windows exposes 11 notches for MouseSensitivity 1..20 (1, 2, 4, ... 20).
+  function pointerNotch(sensitivity) {
+    if (!sensitivity || sensitivity <= 1) return 1;
+    return Math.min(11, Math.round(sensitivity / 2) + 1);
   }
 
   function regionLabel(region) {
@@ -373,6 +382,9 @@
     const meta = [plan.snapshot.createdAt];
     if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
     meta.push(plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`);
+    if (plan.snapshot.dpi) meta.push(`${plan.snapshot.dpi} DPI`);
+    if (plan.snapshot.osPointerSpeed) meta.push(`指针 ${pointerNotch(plan.snapshot.osPointerSpeed)}/11`);
+    if (plan.snapshot.mouse) meta.push(plan.snapshot.mouse);
     els.snapshotMeta.textContent = meta.filter(Boolean).join(" · ");
 
     const source = shortVersion(plan.sourceVersion);
@@ -602,15 +614,30 @@
     return currentAccount || `配置 ${stamp}`;
   }
 
+  // Optional feel context. Values are recorded, never written to the client.
+  function readProfile() {
+    const dpiText = els.dpiInput.value.trim();
+    const dpi = dpiText ? Number(dpiText) : 0;
+    if (dpiText && (!Number.isInteger(dpi) || dpi < 1 || dpi > 32000)) {
+      els.nameError.textContent = "DPI 填 1–32000 之间的整数，或留空";
+      els.dpiInput.focus();
+      return null;
+    }
+    return { dpi, mouse: els.mouseInput.value.trim() };
+  }
+
   function openNameModal(mode) {
     if (busy || !install) return;
     if ((mode === "rename" || mode === "duplicate") && !currentPlan) return;
     nameMode = mode;
     nameTarget = currentPlan ? currentPlan.snapshot.path : null;
     nameTrigger = document.activeElement;
+    els.ctxFields.hidden = mode !== "create";
     if (mode === "create") {
       els.nameTitle.textContent = "新建快照";
       els.nameInput.value = defaultName();
+      els.dpiInput.value = "";
+      els.mouseInput.value = "";
       els.nameSaveBtn.textContent = "创建";
     } else if (mode === "rename") {
       els.nameTitle.textContent = "重命名快照";
@@ -645,10 +672,15 @@
       return;
     }
     const mode = nameMode;
+    let profile = null;
+    if (mode === "create") {
+      profile = readProfile();
+      if (!profile) return;
+    }
     setBusy(true);
     try {
       let snapshot;
-      if (mode === "create") snapshot = await api.CreateSnapshot("", name);
+      if (mode === "create") snapshot = await api.CreateSnapshot("", name, profile);
       else if (mode === "rename") snapshot = await api.RenameSnapshot(nameTarget, name);
       else snapshot = await api.DuplicateSnapshot(nameTarget, name);
       els.nameModal.hidden = true;
