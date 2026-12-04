@@ -14,8 +14,9 @@ import (
 )
 
 type Account struct {
-	ID   string
-	Name string // game_name#tag_line
+	ID       string
+	Name     string // game_name#tag_line
+	Platform string // currentPlatformId, e.g. HN1
 }
 
 // CurrentAccount reads the logged-in Riot account from the local Riot Client
@@ -88,10 +89,14 @@ func readAccount(base, token string) (Account, error) {
 
 	account := Account{Name: name}
 	var auth struct {
-		CurrentAccountID int64 `json:"currentAccountId"`
+		CurrentAccountID  int64  `json:"currentAccountId"`
+		CurrentPlatformID string `json:"currentPlatformId"`
 	}
-	if err := getJSON(base+"/rso-auth/v1/authorization", token, &auth); err == nil && auth.CurrentAccountID != 0 {
-		account.ID = strconv.FormatInt(auth.CurrentAccountID, 10)
+	if err := getJSON(base+"/rso-auth/v1/authorization", token, &auth); err == nil {
+		if auth.CurrentAccountID != 0 {
+			account.ID = strconv.FormatInt(auth.CurrentAccountID, 10)
+		}
+		account.Platform = strings.TrimSpace(auth.CurrentPlatformID)
 	}
 	transport.CloseIdleConnections()
 	return account, nil

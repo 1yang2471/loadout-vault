@@ -3,6 +3,7 @@
 ## 未发布
 
 - **识别国际服客户端**：国服 `<root>/Game/Config` 与国际服 `<root>/Config` 都能检测；布局与区服判断收拢到 `internal/lolcfg/detect.go` 一处。
+- **大区元数据**：快照记录账号所在服务器（`platform`，如 `HN1`），界面显示「艾欧尼亚」，画廊能把同一批配置按大区分开。来源是 Riot Client 的 `currentPlatformId`，只读。
 - **手感档案**：快照可带可选的 `context`（DPI、鼠标型号、Windows 指针速度与加速），系统指针自动读取、DPI 手填；只做记录，不参与还原。网页画廊与快照详情会显示「800 DPI · 指针 7/11」。
 - 提交前钩子拒绝大于 20KB 的文本文件（`.githooks/pre-commit`）。
 

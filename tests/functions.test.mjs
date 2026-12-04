@@ -104,6 +104,29 @@ test("out-of-range feel context is dropped, not fatal", async () => {
   assert.equal(truncated.profile.mouse.length, 40);
 });
 
+test("server platform survives sanitization with a Chinese name", async () => {
+  const files = await readZip(new Uint8Array(await readFile(samplePath("mid-55"))));
+  const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")));
+  manifest.platform = "HN10";
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  const result = await parseAndSanitize(writeZip(files));
+  const out = JSON.parse(new TextDecoder().decode(result.files.get("manifest.json")));
+  assert.equal(out.platform, "HN10");
+  assert.equal(result.profile.platformName, "黑色玫瑰");
+
+  // An unknown id is kept as a code rather than guessed.
+  manifest.platform = "NA1";
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  assert.equal((await parseAndSanitize(writeZip(files))).profile.platformName, "NA1");
+
+  // Anything that is not a plain platform code is dropped.
+  manifest.platform = "HN1<script>";
+  files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+  const dropped = await parseAndSanitize(writeZip(files));
+  const out2 = JSON.parse(new TextDecoder().decode(dropped.files.get("manifest.json")));
+  assert.equal(out2.platform, undefined);
+});
+
 test("a decompression bomb is refused before it fills memory", async () => {
   // 34MB of zeros compresses to a few KB but would expand past the 32MB cap.
   const size = 34 * 1024 * 1024;

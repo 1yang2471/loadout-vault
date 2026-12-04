@@ -61,6 +61,8 @@
   const demoSnapshot = {
     name: "夜战 · 中单",
     account: "叶的事业#33827",
+    platform: "HN1",
+    platformName: "艾欧尼亚",
     path: "demo",
     createdAt: "2026-12-03 14:22",
     cfgVersion: "16.23.843",
@@ -380,6 +382,7 @@
     renderLock(install ? install.locked : plan.install.locked);
     els.snapshotTitle.textContent = displayName(plan.snapshot.name);
     const meta = [plan.snapshot.createdAt];
+    if (plan.snapshot.platformName) meta.push(plan.snapshot.platformName);
     if (plan.snapshot.account && plan.snapshot.account !== plan.snapshot.name) meta.push(plan.snapshot.account);
     meta.push(plan.snapshot.resolution, `版本 ${shortVersion(plan.snapshot.cfgVersion)}`, `${plan.snapshot.fileCount} 个文件`);
     if (plan.snapshot.dpi) meta.push(`${plan.snapshot.dpi} DPI`);

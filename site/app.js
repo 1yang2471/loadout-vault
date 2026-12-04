@@ -55,7 +55,8 @@
     const summary = profile.summary || {};
     const title = el("span", "card-title", profile.title);
     const tags = el("span", "tags");
-    for (const text of [profile.region, profile.role, "客户端 " + profile.cfgVersion]) tags.append(el("span", "tag", text));
+    const regionText = profile.platformName ? `${profile.region} · ${profile.platformName}` : profile.region;
+    for (const text of [regionText, profile.role, "客户端 " + profile.cfgVersion]) tags.append(el("span", "tag", text));
     const community = profile.source === "community";
     tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? "玩家分享" : "示例"));
     const metaParts = [
@@ -135,6 +136,7 @@
     const metaParts = [
       kind,
       profile.region,
+      profile.platformName,
       profile.role,
       profile.resolution,
       profile.screenSize,
@@ -188,6 +190,8 @@
       id: snapshot.id,
       title: snapshot.title || "未命名",
       region: snapshot.region || "未知区服",
+      platform: snapshot.platform || "",
+      platformName: snapshot.platformName || "",
       role: snapshot.role || "未分类",
       resolution: snapshot.resolution || "",
       screenSize: "",

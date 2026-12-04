@@ -29,6 +29,8 @@ export async function onRequestGet(context) {
         id,
         title: md.name || "",
         region: md.region || "",
+        platform: md.platform || "",
+        platformName: md.platformName || "",
         role: md.role || "",
         resolution: md.resolution || "",
         cfgVersion: md.cfgVersion || "",

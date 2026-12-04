@@ -68,6 +68,28 @@ export function sanitizeName(name, accountName, accountId) {
   return out || "分享快照";
 }
 
+// Chinese server ids, kept in sync with internal/riotclient/platforms.go.
+// Unknown ids are shown as-is: a raw code beats a wrong name.
+const CN_PLATFORMS = {
+  HN1: "艾欧尼亚", HN2: "祖安", HN3: "诺克萨斯", HN4: "班德尔城", HN5: "皮尔特沃夫",
+  HN6: "战争学院", HN7: "巨神峰", HN8: "雷瑟守备", HN9: "裁决之地", HN10: "黑色玫瑰",
+  HN11: "暗影岛", HN12: "钢铁烈阳", HN13: "水晶之痕", HN14: "均衡教派", HN15: "影流",
+  HN16: "守望之海", HN17: "征服之海", HN18: "卡拉曼达", HN19: "皮城警备",
+  WT1: "比尔吉沃特", WT2: "德玛西亚", WT3: "弗雷尔卓德", WT4: "无畏先锋", WT5: "恕瑞玛",
+  WT6: "扭曲丛林", WT7: "巨龙之巢", EDU1: "教育网", BGP1: "男爵领域", BGP2: "峡谷之巅",
+  NJ100: "联盟一区", GZ100: "联盟二区", CQ100: "联盟三区", TJ100: "联盟四区", TJ101: "联盟五区",
+};
+
+function platformName(id) {
+  return CN_PLATFORMS[id] || id;
+}
+
+function sanitizePlatform(raw) {
+  if (typeof raw !== "string") return "";
+  const id = raw.trim().toUpperCase();
+  return /^[A-Z0-9_]{1,12}$/.test(id) ? id : "";
+}
+
 /**
  * The optional feel context is metadata only: it never takes part in a restore.
  * Anything out of range is dropped rather than rejected — an unknown DPI is
@@ -134,11 +156,13 @@ export async function parseAndSanitize(input) {
     if (files.has(name)) outFiles.set(name, files.get(name));
   }
   const context = sanitizeContext(manifest.context);
+  const platform = sanitizePlatform(manifest.platform);
   const outManifest = {
     formatVersion: 1,
     name: sanitizeName(manifest.name, manifest.accountName, manifest.accountId),
     createdAt: manifest.createdAt || new Date().toISOString(),
     region: manifest.region || "",
+    ...(platform ? { platform } : {}),
     cfgVersion: manifest.cfgVersion || "",
     resolution: manifest.resolution || "",
     ...(context ? { context } : {}),
@@ -163,6 +187,8 @@ export async function parseAndSanitize(input) {
   const profile = {
     title: outManifest.name,
     region,
+    platform,
+    platformName: platformName(platform),
     role: "未分类",
     resolution: outManifest.resolution || "",
     screenSize: "",

@@ -21,6 +21,7 @@
   "accountName": "仅本地快照可有",
   "createdAt": "2026-12-03T16:05:28.73Z",
   "region": "TENCENT",
+  "platform": "HN1",
   "cfgVersion": "16.23.843.7614",
   "resolution": "1920x1080",
   "context": {
@@ -39,6 +40,8 @@
 - `files` 必须恰好列出 ZIP 里的每个非 manifest 条目，`sha256` 与 `size` 必须匹配实际内容。
 - `accountId` / `accountName` 是本地身份信息；**分享导出与网站上传播时必须移除**。
 - `region` 是客户端家族：`TENCENT`（国服）或 `RIOT`（国际服），不是大区。
+- `platform` 是账号所在服务器（Riot Client 的 `currentPlatformId`，如 `HN1`），用来区分艾欧尼亚和黑色玫瑰。
+  格式为 `^[A-Z0-9_]{1,12}$`，上传时不符合的整字段丢弃；未知 ID 原样显示，不猜名字。
 
 ## 手感档案 `context`（可选）
 

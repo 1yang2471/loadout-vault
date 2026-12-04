@@ -47,6 +47,9 @@ type SnapshotInfo struct {
 	CfgVersion string `json:"cfgVersion"`
 	Resolution string `json:"resolution"`
 	FileCount  int    `json:"fileCount"`
+	// Platform is the server id (HN1) and PlatformName its Chinese label.
+	Platform     string `json:"platform"`
+	PlatformName string `json:"platformName"`
 	// Feel context: metadata only, never restored into the client.
 	DPI            int    `json:"dpi"`
 	Mouse          string `json:"mouse"`
@@ -266,6 +269,9 @@ func (a *App) CreateSnapshot(installRoot, name string, profile lolcfg.SnapshotCo
 	if account.Name != "" {
 		snap.Manifest.AccountID = account.ID
 		snap.Manifest.AccountName = account.Name
+	}
+	if account.Platform != "" {
+		snap.Manifest.Platform = account.Platform
 	}
 	snap.Manifest.Name = cleanName(name, account.Name, time.Now())
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
@@ -726,6 +732,8 @@ func snapshotInfo(s *lolcfg.Snapshot, path string) SnapshotInfo {
 		CfgVersion:     s.Manifest.CfgVersion,
 		Resolution:     s.Manifest.Resolution,
 		FileCount:      len(s.Manifest.Files),
+		Platform:       s.Manifest.Platform,
+		PlatformName:   riotclient.PlatformName(s.Manifest.Platform),
 		DPI:            dpi,
 		Mouse:          mouse,
 		OSPointerSpeed: pointerSpeed,

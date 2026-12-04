@@ -48,6 +48,8 @@ export async function onRequestPost(context) {
       metadata: {
         name: result.profile.title,
         region: result.profile.region,
+        platform: result.profile.platform,
+        platformName: result.profile.platformName,
         role: result.profile.role,
         resolution: result.profile.resolution,
         cfgVersion: result.profile.cfgVersion,
