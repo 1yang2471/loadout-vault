@@ -25,6 +25,7 @@
         body: "把当前账号的游戏内设置存成快照；登录另一个账号后，还原鼠标、镜头、按键和 HUD。也可以从设置库下载一份快照。",
         notice: "示例配置可直接下载；点右上角「上传设置」分享你的快照。上传后公开可见，账号信息会被剥离，只保留三个游戏内设置文件与位置/DPI 等参考档案。",
         cta: "浏览配置",
+        mobileHint: "桌面端工具：请在 Windows 电脑上打开本页；下载入口在页面底部。",
       },
       filters: {
         label: "筛选",
@@ -110,6 +111,7 @@
         uploadOnly: "上传的快照不在此展示完整键值；下载 .lvs 并在客户端导入后可查看。",
         settingsLoading: "正在读取快照设置…",
         uploadFailed: "快照设置读取失败；下载 .lvs 后可查看。",
+        needApp: "需要先安装 LoadoutVault 客户端；下载后在客户端点「导入快照」。",
         unknown: "未知",
       },
       upload: {
@@ -120,6 +122,7 @@
         rolePlaceholder: "例如 中单，或自定义",
         cancel: "取消",
         pick: "选择 .lvs 文件",
+        needApp: "还没有 .lvs？先下载客户端创建快照。",
         uploading: "正在上传 {name}…",
         success: "已上传：{title}（其他访客约 1 分钟内可见）",
         invalid: "只接受 .lvs 快照文件",
@@ -154,6 +157,7 @@
         body: "Save your in-game settings as a snapshot, then restore mouse, camera, keybinds and HUD on another account. Or download a snapshot from the gallery.",
         notice: "Samples download directly. Use Upload settings to share yours. Uploads are public; account identity is stripped, leaving the three in-game files plus role/DPI reference data.",
         cta: "Browse snapshots",
+        mobileHint: "A desktop tool: open this page on Windows; the download link is at the bottom.",
       },
       filters: {
         label: "Filters",
@@ -239,6 +243,7 @@
         uploadOnly: "Uploaded snapshots don't expose every key here; download the .lvs and import it in the app to inspect it.",
         settingsLoading: "Loading snapshot settings…",
         uploadFailed: "Could not load the snapshot settings; download the .lvs to inspect it.",
+        needApp: "Install the LoadoutVault app first; after downloading, choose “Import snapshot” in the app.",
         unknown: "Unknown",
       },
       upload: {
@@ -249,6 +254,7 @@
         rolePlaceholder: "e.g. Mid, or your own wording",
         cancel: "Cancel",
         pick: "Choose .lvs file",
+        needApp: "No .lvs yet? Download the app and create a snapshot first.",
         uploading: "Uploading {name}…",
         success: "Uploaded: {title} (visible to other visitors in about a minute)",
         invalid: "Only .lvs snapshots are accepted",

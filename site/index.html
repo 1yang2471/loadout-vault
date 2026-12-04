@@ -51,6 +51,7 @@
         <div class="hero-actions">
           <a class="btn btn-primary" href="#grid" data-i18n="hero.cta">浏览配置</a>
         </div>
+        <p class="mobile-hint" data-i18n="hero.mobileHint">桌面端工具：请在 Windows 电脑上打开本页；下载入口在页面底部。</p>
       </div>
       <aside id="heroCard" class="hero-card" aria-hidden="true" hidden></aside>
     </section>
@@ -100,6 +101,7 @@
         <div>
           <h2 id="detailTitle"></h2>
           <p id="detailMeta" class="detail-meta"></p>
+          <p class="detail-hint" data-i18n="detail.needApp">需要先安装 LoadoutVault 客户端；下载后在客户端点「导入快照」。</p>
         </div>
         <a id="downloadBtn" class="btn btn-primary" href="#" download data-i18n="detail.download">下载 .lvs</a>
       </div>
@@ -116,6 +118,7 @@
       <button id="uploadClose" class="close" type="button" data-i18n-aria-label="detail.close" aria-label="关闭">×</button>
       <h2 id="uploadTitle" data-i18n="upload.title">上传快照</h2>
       <p class="modal-note" data-i18n="upload.note">上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个游戏内设置文件；DPI、鼠标型号、桌面指针与显示环境只作参考，不会写入下载者的游戏或系统。目前无法自行删除，请确认内容后再上传。</p>
+      <p class="modal-note upload-hint"><a class="link-quiet" href="dl/LoadoutVault-Setup.exe" download data-i18n="upload.needApp">还没有 .lvs？先下载客户端创建快照。</a></p>
       <label class="field-label" for="uploadRole" data-i18n="upload.roleLabel">常用位置（可选，方便别人筛选）</label>
       <div id="uploadRoleChips" class="role-chips role-chips-upload" role="group" data-i18n-aria-label="upload.roleGroup" aria-label="常用位置快捷选择"></div>
       <input id="uploadRole" type="text" maxlength="12" autocomplete="off" spellcheck="false" data-i18n-placeholder="upload.rolePlaceholder" placeholder="例如 中单，或自定义">
