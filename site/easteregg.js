@@ -1,6 +1,7 @@
-// The B easter egg: a letter that surfaces now and then, never on top of a
-// control the user is about to click. Placement and timing are pure functions
-// so they can be tested without a browser; the DOM half only runs in a page.
+// The B easter egg: an angular monogram that surfaces now and then, only in
+// blank page space. It must never sit on text, a control, or an image, and any
+// interaction that changes the screen takes it away before the new UI settles.
+// Placement and timing are pure functions so they can be tested without a DOM.
 (function (root, factory) {
   const api = factory();
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -8,10 +9,10 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const EGG_SIZE = { width: 40, height: 44 };
-  const EDGE = 32;
-  const GAP = 12;
-  const ATTEMPTS = 12;
+  const EGG_SIZE = { width: 44, height: 44 };
+  const EDGE = 24;
+  const GAP = 18;
+  const ATTEMPTS = 16;
   const FIRST_MIN = 8000;
   const FIRST_MAX = 15000;
   const NEXT_MIN = 90000;
@@ -21,6 +22,7 @@
   const MOBILE_MAX = 640;
   const FADE_MS = 400;
   const IMAGE = "assets/blg.jpg";
+  const SVG_NS = "http://www.w3.org/2000/svg";
 
   function intersects(a, b) {
     return a.x < b.x + b.width
@@ -29,14 +31,13 @@
       && a.y + a.height > b.y;
   }
 
-  // An obstacle is inflated by the clearance the egg keeps from any control.
+  // An obstacle is inflated by the clearance the egg keeps from any content.
   function inflate(rect, gap) {
     return { x: rect.x - gap, y: rect.y - gap, width: rect.width + gap * 2, height: rect.height + gap * 2 };
   }
 
-  // A spot is a rect that does not touch any inflated obstacle. When every
-  // candidate is covered, returns null: the egg skips this round instead of
-  // landing on a button.
+  // A spot is a rect that touches no inflated obstacle. When every candidate is
+  // covered, returns null: the egg skips this round rather than crowd content.
   function pickSpot(random, viewport, obstacles, size, gap, edge, attempts) {
     const box = size || EGG_SIZE;
     const clearance = gap === undefined ? GAP : gap;
@@ -63,7 +64,7 @@
     return Math.round(min + random() * (max - min));
   }
 
-  // ---- browser half ----------------------------------------------------
+  // ---- page measurements ------------------------------------------------
 
   const CONTROL_SELECTOR = [
     "button",
@@ -76,18 +77,61 @@
     '[tabindex]:not([tabindex="-1"])',
   ].join(",");
 
-  function interactiveRects(document) {
+  function boxOf(rect) {
+    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+  }
+
+  function visible(rect) {
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function controlRects(document) {
     const rects = [];
     for (const node of document.querySelectorAll(CONTROL_SELECTOR)) {
-      if (node.disabled || node.hidden) continue;
+      if (node.hidden || node.disabled) continue;
       if (node.closest("[hidden]")) continue;
-      const rect = node.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        rects.push({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+      const rect = boxOf(node.getBoundingClientRect());
+      if (visible(rect)) rects.push(rect);
+    }
+    return rects;
+  }
+
+  // Text is measured per text node, not per block: a paragraph is not one solid
+  // rect, and the gaps between lines are still usable blank space.
+  function textRects(document) {
+    const rects = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || !node.nodeValue.trim()) continue;
+      const parent = node.parentElement;
+      if (!parent || parent.closest("[hidden]")) continue;
+      const style = getComputedStyle(parent);
+      if (style.visibility === "hidden" || style.display === "none") continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        if (visible(rect)) rects.push(boxOf(rect));
       }
     }
     return rects;
   }
+
+  function mediaRects(document) {
+    const rects = [];
+    for (const node of document.querySelectorAll("img, svg, canvas, video")) {
+      if (node.closest("[hidden]") || node.closest(".egg-b")) continue;
+      const rect = boxOf(node.getBoundingClientRect());
+      if (visible(rect)) rects.push(rect);
+    }
+    return rects;
+  }
+
+  function obstacles(document) {
+    return [...controlRects(document), ...textRects(document), ...mediaRects(document)];
+  }
+
+  // ---- behaviour --------------------------------------------------------
 
   // A modal owns the screen, the tab is in the background, or a write is in
   // flight: the egg waits for the next checkpoint instead of interrupting.
@@ -106,35 +150,84 @@
     return (dict.egg && dict.egg.close) || "关闭";
   }
 
+  // The monogram: a stencil B in BLG blue. Two angular bowls and a thin stem,
+  // 2.2px strokes with mitred corners. No gradient, no glow: the detail is in
+  // the cut of the corners and the weight of the strokes.
+  function monogram(document) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 30 34");
+    svg.setAttribute("width", "28");
+    svg.setAttribute("height", "32");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const bowls = "M9.5 5.5H15.4L19.6 9.7V11.3L16.6 14.3H9.5"
+      + "M9.5 15.9H16.4L20.6 20.1V21.7L17.6 24.7H9.5";
+    const stem = document.createElementNS(SVG_NS, "path");
+    stem.setAttribute("d", `M9.5 5.5V24.7${bowls}`);
+    stem.setAttribute("fill", "none");
+    stem.setAttribute("stroke", "currentColor");
+    stem.setAttribute("stroke-width", "2.2");
+    stem.setAttribute("stroke-linejoin", "miter");
+    stem.setAttribute("stroke-linecap", "square");
+    svg.append(stem);
+    return svg;
+  }
+
   function removeLetter(letter) {
     if (!letter) return;
     if (letter.__eggObserver) {
       letter.__eggObserver.disconnect();
       letter.__eggObserver = null;
     }
+    if (letter.__eggGuards) {
+      for (const [target, type, handler, capture] of letter.__eggGuards) {
+        target.removeEventListener(type, handler, capture);
+      }
+      letter.__eggGuards = null;
+    }
     if (letter.parentNode) letter.parentNode.removeChild(letter);
   }
 
-  // A dialog that opens while the letter is floating would otherwise sit under
-  // it; the observer removes the letter the moment a modal becomes visible.
+  // Any interaction that can replace the screen dismisses the letter first, so
+  // it never floats over a view the user has just opened.
+  function guardLetter(win, letter) {
+    const guards = [];
+    const away = (event) => {
+      const target = event.target;
+      // `resize` targets the window, which is not a Node: contains() would
+      // throw and skip the removal.
+      if (target === letter) return;
+      if (target && target.nodeType && letter.contains(target)) return;
+      removeLetter(letter);
+    };
+    const pairs = [
+      [win.document, "click", away, true],
+      [win.document, "keydown", away, true],
+      [win.document, "touchstart", away, true],
+      [win.document, "wheel", away, true],
+      [win.document, "scroll", away, true],
+      [win, "resize", away, true],
+    ];
+    for (const [target, type, handler, capture] of pairs) {
+      const options = type === "scroll" || type === "touchstart" || type === "wheel"
+        ? { capture, passive: true }
+        : capture;
+      target.addEventListener(type, handler, options);
+      guards.push([target, type, handler, options]);
+    }
+    letter.__eggGuards = guards;
+  }
+
   function watchModals(document, letter) {
-    if (typeof win_MutationObserver() === "undefined") return null;
-    const Observer = win_MutationObserver();
+    const Observer = typeof MutationObserver === "undefined" ? undefined : MutationObserver;
+    if (!Observer) return;
     const observer = new Observer(() => {
       if (document.querySelector(".modal:not([hidden])")) removeLetter(letter);
     });
     observer.observe(document.body, { attributes: true, attributeFilter: ["hidden"], subtree: true });
     letter.__eggObserver = observer;
-    return observer;
   }
 
-  // Kept behind a call so the Node half never touches a browser global.
-  function win_MutationObserver() {
-    return typeof MutationObserver === "undefined" ? undefined : MutationObserver;
-  }
-
-  // Phones get a slightly longer hold, because a 2 s letter in a pocket-sized
-// viewport is easier to miss.
   function holdMs(win) {
     return win.matchMedia && win.matchMedia(`(max-width: ${MOBILE_MAX}px)`).matches
       ? HOLD_MOBILE_MS
@@ -147,19 +240,20 @@
     if (document.querySelector(".egg-overlay")) return false;
     if (!canShow(win)) return false;
     const viewport = { width: win.innerWidth, height: win.innerHeight };
-    const spot = pickSpot(Math.random, viewport, interactiveRects(document));
+    const spot = pickSpot(Math.random, viewport, obstacles(document));
     if (!spot) return false;
 
     const letter = document.createElement("span");
     letter.className = "egg-b";
-    letter.textContent = "B";
     letter.setAttribute("aria-hidden", "true");
+    letter.append(monogram(document));
     letter.style.left = `${spot.x}px`;
     letter.style.top = `${spot.y}px`;
     const hold = holdMs(win);
     letter.style.setProperty("--egg-hold", `${hold}ms`);
     document.body.append(letter);
     watchModals(document, letter);
+    guardLetter(win, letter);
 
     // Two frames so the fade-in transition has a start value to animate from.
     win.requestAnimationFrame(() => win.requestAnimationFrame(() => letter.classList.add("is-in")));
@@ -220,9 +314,8 @@
         event.preventDefault();
         closeOverlay(win);
       } else if (event.key === "Tab") {
-        // Only one control exists in the dialog; keep focus on it.
         event.preventDefault();
-        if (close) close.focus();
+        close.focus();
       }
     };
     document.addEventListener("keydown", keyHandler, true);

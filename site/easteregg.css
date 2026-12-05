@@ -1,25 +1,24 @@
-/* The B easter egg — layered over theme.css.
-   One pale blue letter, a slow rise, then it goes. No glow, no gradient: the
-   surprise is the appearance, not the decoration. */
+/* The B easter egg — an angular BLG-blue monogram, drawn only in blank space.
+   One color, one stroke, a 1px enamel line; no gradient, no glow. */
 
 .egg-b {
   position: fixed;
   z-index: 40;
   display: grid;
   place-items: center;
-  width: 40px;
+  width: 44px;
   height: 44px;
-  font-family: var(--display, "Cinzel", serif);
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1;
-  color: #9CC7FF;
+  color: #7FD4FF;
   cursor: pointer;
-  user-select: none;
   opacity: 0;
-  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
+  -webkit-tap-highlight-color: transparent;
 }
+
+.egg-b svg { display: block; width: 28px; height: 32px; }
+.egg-b:hover { color: #A9E4FF; }
+.egg-b:active svg { transform: scale(0.96); }
 
 .egg-b.is-in {
   opacity: 1;
@@ -82,7 +81,6 @@
 .egg-close:focus-visible { outline: 2px solid var(--accent, #C8AA6E); outline-offset: 2px; }
 
 @media (max-width: 640px) {
-  .egg-b { font-size: 34px; }
   .egg-close { width: 44px; height: 44px; top: 12px; right: 12px; }
   .egg-image { max-width: 90vw; max-height: 80vh; }
 }
