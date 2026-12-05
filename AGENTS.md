@@ -1,6 +1,6 @@
 # LoadoutVault
 
-Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与手动配置档。非官方项目；不注入进程、不读游戏内存、不操作对局，只做客户端配置文件的读写（客户端运行中也可写，重启/下一局生效）。
+Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与手动配置档。非官方项目；不注入进程、不读游戏内存、不操作对局，只做客户端配置文件的读写（建议先完全退出客户端再还原；运行中写入可能被退出时的缓存回写覆盖）。
 
 ## 测试约定
 
@@ -15,7 +15,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 
 - 设置分两层：**服务端按账号**（`PersistedSettings.json` 是缓存，`SettingsToPersist.json` 定义上云范围）+ **本地硬件项**（`game.cfg` 的 `Height/Width/WindowMode/WaitForVerticalSync/FrameCapType`，不上云）。实测本地文件在重启/换号后优先，跨账号无锁还原已通过（见下）。
 - `GameMouseSpeed` 存的是 **0–20 档位**，游戏内滑块是 0–100、步进 5（文件值 ×5 = 界面值；默认 10 = 50）。别把它当百分比直接写，30 这种越界值会出问题。
-- 游戏退出会重写 `PersistedSettings.json`：写前自动备份、原子写、恢复原只读状态。
+- 游戏退出会重写 `PersistedSettings.json`：写前自动备份、原子写、恢复原只读状态。运行中还原的值可能被客户端退出时的内存缓存回写覆盖，界面和使用说明已提示先完全退出。
 - 国服路径：`<root>/Game/Config/{game.cfg,input.ini,PersistedSettings.json}`；客户端另有 `<root>/LeagueClient/Config/LeagueClientSettings.yaml`（含 accountId，**禁止**纳入快照）。
 - **布局与区服的判断只有一处**：`internal/lolcfg/detect.go` 的 `layouts` / `RegionOf` / `ResolveConfigDir` / `InstallForConfigDir`。国服 `<root>/Game/Config`、国际服 `<root>/Config` 都由它识别；app.go 和 CLI 不要再写一份路径拼接或 `"TENCENT"` 字面量。
 - 只读锁不是必需：2026-12-03 实测国服（客户端运行中写入鼠标速度 9=界面 45%，不锁，重启后 UI 仍为 45%，客户端重写文件也保留该值）。跨账号也实测通过（艾欧尼亚快照应用到战争学院账号，训练模式全部生效）。默认不加锁，游戏内调整可正常保存；锁只作为“全机共用一份设置”的可选开关，切换要求客户端关闭。
@@ -24,7 +24,9 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - 账号识别走 `internal/riotclient`：只读 Riot Client 本地 API（`Riot Client Data/User Data/Config/lockfile` + `/player-account/aliases/v1/active`）。国服 League lockfile 可能为空，不要依赖它；绝不写 LCU、不碰对局。
 - manifest 的 `accountId`/`accountName` 是本地身份信息；导出分享走 `sanitizeForShare` 已剥离（名称若等于账号名也替换为“分享快照”），其它上传路径同样必须剥离。
 - 还原只写文件，不改锁；`SetLocked` 是独立开关。默认未锁，登录/重启后本地文件优先，游戏内调整照常保存。
-- 客户端运行时也允许应用（`allowRunning`）：跳过进程守卫，不锁定；重启客户端（或下一局/重连）生效，之后游戏内调整正常保存。实测客户端不独占这两个文件，原子写可行；不要为此引入 LCU 写入。
+- 客户端运行时仍允许应用（`allowRunning`），但不要把它描述成“重启后一定生效”：`PersistedSettings.json` 可能在客户端退出时被内存缓存回写。界面、使用说明与 README 必须提示先完全退出；仍允许用户继续。
+- **写路径互斥**：GUI 与 CLI 对同一安装共用 `<ConfigDir>/.loadoutvault.lock`（Windows 隐藏属性，锁文件不删除）；获取顺序固定为 `writeMu` → 安装锁，且必须先解析安装再取锁。锁在游戏配置目录内，同一安装的不同 Windows 用户也互斥。
+- **计划/还原契约**：`Plan` 返回 token（源三文件 + 目标三文件原始字节 + `includeHardware`）；`Restore` 必须携带匹配的 token，预览后文件或快照变化会拒绝写入。GUI 不能省略或复用过期 token；CLI 的 `restore --yes` 会重新 build plan，不应用 dry-run 的旧值。
 - 快照 `Save` 是临时文件 + rename 的原子写；改名/复制会覆盖/新建同一个容器格式。
 - 硬件绑定项默认保留目标机；键级合并只写目标已有 section/键，目标缺失的 section 会跳过并在差异里标注。
 - Riot 政策：非商业、不暗示官方；产品名不使用 Riot 商标；README 必须含 "Riot Games does not endorse or sponsor this project."。
