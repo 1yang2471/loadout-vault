@@ -17,11 +17,11 @@
   const FIRST_MAX = 15000;
   const NEXT_MIN = 90000;
   const NEXT_MAX = 180000;
-  const HOLD_MS = 2000;
-  const HOLD_MOBILE_MS = 2500;
+  const HOLD_MS = 2400;
+  const HOLD_MOBILE_MS = 3000;
   const MOBILE_MAX = 640;
-  const FADE_IN_MS = 180;
-  const FADE_OUT_MS = 400;
+  const FADE_IN_MS = 220;
+  const FADE_OUT_MS = 500;
   const IMAGE = "assets/blg.jpg";
   const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -151,9 +151,9 @@
     return (dict.egg && dict.egg.close) || "关闭";
   }
 
-  // The monogram: a stencil B in BLG blue over a white rim — the club's two
-  // colors. Two angular bowls and a thin stem, 2.2px strokes with mitred
-  // corners; no gradient and no glow, the detail is in the cut of the corners.
+  // The monogram: a rounded B in BLG blue over a white rim — the club's two
+  // colors. Smooth cubic bowls joined to a straight stem, 2.3px strokes with
+  // round joins; no gradient and no glow.
   function monogram(document) {
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 30 34");
@@ -161,24 +161,24 @@
     svg.setAttribute("height", "32");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
-    const bowls = "M9.5 5.5H15.4L19.6 9.7V11.3L16.6 14.3H9.5"
-      + "M9.5 15.9H16.4L20.6 20.1V21.7L17.6 24.7H9.5";
-    const path = `M9.5 5.5V24.7${bowls}`;
+    const bowls = "M9 5.5H14.7C18.6 5.5 20.7 8.3 20.7 10.8C20.7 13.3 18.6 16.1 14.7 16.1H9"
+      + "M9 16.1H15.6C19.5 16.1 21.7 18.9 21.7 21.5C21.7 24.1 19.5 26.9 15.6 26.9H9";
+    const path = `M9 5.5V26.9${bowls}`;
     const rim = document.createElementNS(SVG_NS, "path");
     rim.setAttribute("d", path);
     rim.setAttribute("fill", "none");
     rim.setAttribute("stroke", "#F2FAFF");
     rim.setAttribute("stroke-opacity", "0.78");
-    rim.setAttribute("stroke-width", "3.2");
-    rim.setAttribute("stroke-linejoin", "miter");
-    rim.setAttribute("stroke-linecap", "square");
+    rim.setAttribute("stroke-width", "3.4");
+    rim.setAttribute("stroke-linejoin", "round");
+    rim.setAttribute("stroke-linecap", "round");
     const stem = document.createElementNS(SVG_NS, "path");
     stem.setAttribute("d", path);
     stem.setAttribute("fill", "none");
     stem.setAttribute("stroke", "currentColor");
-    stem.setAttribute("stroke-width", "2.2");
-    stem.setAttribute("stroke-linejoin", "miter");
-    stem.setAttribute("stroke-linecap", "square");
+    stem.setAttribute("stroke-width", "2.3");
+    stem.setAttribute("stroke-linejoin", "round");
+    stem.setAttribute("stroke-linecap", "round");
     svg.append(rim, stem);
     return svg;
   }
