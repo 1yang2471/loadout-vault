@@ -531,6 +531,40 @@ body {
   .btn-small { padding: 0 10px; }
 }
 
+.upload-success { display: grid; gap: 2px; }
+.upload-revoke { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+.upload-revoke summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.upload-revoke[open] summary { margin-bottom: 4px; }
+.upload-revoke .modal-note { margin-top: 8px; }
+.copy-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.copy-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.copy-row .btn { flex: 0 0 auto; }
+.detail-sample-note {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--accent);
+  background: var(--accent-tint);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.detail-head .btn-quiet { flex: 0 0 auto; }
+
+@media (max-width: 640px) {
+  .copy-row input[type="text"] { height: 44px; font-size: 16px; }
+  .detail-head .btn-quiet, .detail-head .btn-primary { width: 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }

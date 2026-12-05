@@ -18,6 +18,8 @@ LoadoutVault 使用说明
    桌面分辨率、刷新率和 DPI 缩放也会自动记录，同样只作参考。
 3. 退出登录，换成另一个账号。
 4. 在左侧选中刚才的快照，点「还原到本机」。建议先完全退出客户端再还原：运行中写入的 PersistedSettings.json 可能在退出时被缓存回写覆盖。
+   写入前会自动保存一份带「回滚点」标记的「应用前」快照；不满意时在详情里点「回滚到应用前」即可退回。
+   跨账号或账号读不到时也会保存回滚点；回滚点本身不会作为账号/最新快照的回退候选，也不会参与分享（刚回滚过时，它会作为上次应用的快照被选中）。
 5. 重启客户端，设置生效。
    之后在游戏里继续调整设置，也会正常保存，不会被工具挡住。
 
@@ -31,19 +33,23 @@ LoadoutVault 使用说明
   game.cfg、input.ini、PersistedSettings.json
 
 - 不注入进程、不读游戏内存、不操作对局。
-- 每次写入前都会自动备份，备份在：%APPDATA%\LoadoutVault\backups
+- 每次写入前都会自动保存一份「应用前」快照（列表里带「回滚点」标记），写入前的原始文件另备份在：
+  %APPDATA%\LoadoutVault\backups
 - 快照保存在：%APPDATA%\LoadoutVault\snapshots
+  最近一次成功应用的快照和设置库撤回码记录在 %APPDATA%\LoadoutVault\state.json 与 shares.json。
 - 主界面右下角的「数据目录」可以直接打开这个文件夹。
+- 「回滚点」是本地快照：不会作为账号/最新快照的回退候选（刚回滚过时会被选中），也不会被「分享到设置库」上传；确认不需要后可以像普通快照一样删除。
 - 要删除某份快照：选中后在详情里点「删除」并确认；也可以打开「数据目录」→ snapshots，删除对应的 .lvs 文件后重启应用。
 
 
 分享给别人
 ----------
-- 选中一份快照，点「导出分享」，会生成一个 .lvs 文件。
-  导出时会自动去掉账号 ID 和账号名，不会泄露账号信息。
-- 收到别人的 .lvs 文件，点左侧「导入快照」选中它即可。
-  导入后可以像自己的快照一样应用。
-- 也可以上传到设置库看别人的配置：https://loadout-vault.pages.dev
+- 选中一份快照，点「分享到设置库」：客户端直接上传脱敏副本（不用先导出文件）。
+  上传前会提示公开可见；成功后给一个分享链接和一个撤回码。撤回码只保存在本机，可在详情里「撤回这份上传」。
+- 也可以点「导出分享」生成一个 .lvs 文件；导出时会自动去掉账号 ID 和账号名。
+- 收到别人的分享链接，点左侧「从链接导入」粘贴链接即可（只接受设置库域名）。
+  收到 .lvs 文件，点「导入快照」选中它；导入后可以像自己的快照一样应用。
+- 设置库：https://loadout-vault.pages.dev （公开画廊；上传后其他人可下载，凭撤回码删除）。
 
 
 卸载
@@ -116,7 +122,11 @@ First run
 3. Log out and switch to the other account.
 4. Select the snapshot in the sidebar and click Restore to this PC. Fully quit
    the client before restoring: a PersistedSettings.json written while it
-   runs may be overwritten by the client's cache on exit.
+   runs may be overwritten by the client's cache on exit. A pre-apply snapshot
+   marked "Rollback point" is saved first; click Roll back to pre-apply if you
+   change your mind. The rollback point is not a fallback candidate for
+   auto-selection (after a rollback it is the remembered last apply and is
+   selected), and it is never uploaded.
 5. Restart the client. Settings apply, and later in-game changes save normally.
 
 Use the language selector in the top-right to switch between 中文 and English
@@ -130,20 +140,30 @@ It only reads and writes these files in the client's settings folder
   game.cfg, input.ini, PersistedSettings.json
 
 - No process injection, no game memory reads, no gameplay automation.
-- Every write is backed up first in %APPDATA%\LoadoutVault\backups.
-- Snapshots live in %APPDATA%\LoadoutVault\snapshots.
+- Every write saves a pre-apply snapshot in the library ("Rollback point") and
+  raw copies of the original files in %APPDATA%\LoadoutVault\backups.
+- Snapshots live in %APPDATA%\LoadoutVault\snapshots. The last successful apply
+  and gallery revoke codes are kept in state.json and shares.json in the same
+  folder.
 - The Data folder button in the status bar opens this folder.
+- A rollback point is a local snapshot: it is not a fallback candidate for
+  auto-selection (it is selected only when it is the remembered last apply), and
+  it cannot be shared; delete it like any other snapshot when it is no longer
+  needed.
 - To delete a snapshot: select it and click Delete in the detail view, then
   confirm; or remove the .lvs file under snapshots and restart the app.
 
 Sharing
 -------
-- Select a snapshot and click Export. The exported .lvs has the account ID and
-  account name stripped.
-- To import a snapshot from another player, click Import snapshot and choose
-  the .lvs file.
-- You can also upload snapshots to the gallery:
-  https://loadout-vault.pages.dev
+- Select a snapshot and click Share to gallery: the client uploads a sanitized
+  copy directly (no file export needed) after a public-visibility warning. It
+  returns a share link and a one-time revoke code; the code stays on this
+  machine and the detail view can delete the upload later.
+- Export still works for offline sharing; it strips the account ID and name.
+- To receive one, click Import from link and paste the gallery link (gallery
+  hosts only), or download the .lvs and choose Import snapshot.
+- Gallery: https://loadout-vault.pages.dev (public; anyone can download, and
+  the uploader can revoke with the code).
 
 Uninstall
 ---------

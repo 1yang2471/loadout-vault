@@ -75,6 +75,35 @@
     return [...stem].slice(0, 40).join("") || "loadout";
   }
 
+  // Clipboard with a textarea fallback for older WebViews / non-secure dev
+  // origins. The gallery only copies URLs and revoke codes it generated.
+  async function copyText(value) {
+    const text = String(value || "");
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // fall through to the selection-based copy
+    }
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
   function pointerNotch(sensitivity) {
     if (!sensitivity || sensitivity <= 1) return 1;
     return Math.min(11, Math.round(sensitivity / 2) + 1);
@@ -450,6 +479,7 @@
     t,
     el,
     safeFileStem,
+    copyText,
     pointerNotch,
     roleKey,
     roleLabel,

@@ -485,6 +485,10 @@
         refreshFilters();
         render();
       },
+      onRevoked(id) {
+        uploadedProfiles = uploadedProfiles.filter((p) => p.id !== id);
+        render();
+      },
     });
   }
 

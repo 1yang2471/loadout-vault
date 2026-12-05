@@ -29,7 +29,7 @@ func TestRestoreRequiresMatchingPlanToken(t *testing.T) {
 	if plan.Token == "" {
 		t.Fatal("Plan did not return a token")
 	}
-	if _, err := app.Restore(snap.Path, false, true, ""); err == nil || !strings.Contains(err.Error(), "缺少计划标识") {
+	if _, err := app.Restore(snap.Path, false, true, "", ""); err == nil || !strings.Contains(err.Error(), "缺少计划标识") {
 		t.Fatalf("Restore with an empty token = %v; want the missing-token error", err)
 	}
 
@@ -39,7 +39,7 @@ func TestRestoreRequiresMatchingPlanToken(t *testing.T) {
 	if err := os.WriteFile(gamePath, changed, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.Restore(snap.Path, false, true, plan.Token); err == nil || !strings.Contains(err.Error(), "发生了变化") {
+	if _, err := app.Restore(snap.Path, false, true, plan.Token, ""); err == nil || !strings.Contains(err.Error(), "发生了变化") {
 		t.Fatalf("Restore with a stale token = %v; want the changed-inputs error", err)
 	}
 	if got := mustRead(t, gamePath); !bytes.Equal(got, changed) {
@@ -58,7 +58,7 @@ func TestRestoreRequiresMatchingPlanToken(t *testing.T) {
 	if fresh.Token == plan.Token {
 		t.Fatal("token did not change with the target file")
 	}
-	result, err := app.Restore(snap.Path, false, true, fresh.Token)
+	result, err := app.Restore(snap.Path, false, true, fresh.Token, "")
 	if err != nil {
 		t.Fatalf("Restore with a fresh token: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestRestoreRefusesWhileAnotherProcessHoldsTheLock(t *testing.T) {
 		t.Fatalf("Acquire: %v", err)
 	}
 	before := mustRead(t, gamePath)
-	if _, err := app.Restore(snap.Path, false, true, plan.Token); err == nil || !strings.Contains(err.Error(), "另一个") {
+	if _, err := app.Restore(snap.Path, false, true, plan.Token, ""); err == nil || !strings.Contains(err.Error(), "另一个") {
 		t.Fatalf("Restore with a held lock = %v; want the busy error", err)
 	}
 	if got := mustRead(t, gamePath); !bytes.Equal(got, before) {
@@ -100,7 +100,7 @@ func TestRestoreRefusesWhileAnotherProcessHoldsTheLock(t *testing.T) {
 	if err := lock.Release(); err != nil {
 		t.Fatalf("Release: %v", err)
 	}
-	if _, err := app.Restore(snap.Path, false, true, plan.Token); err != nil {
+	if _, err := app.Restore(snap.Path, false, true, plan.Token, ""); err != nil {
 		t.Fatalf("Restore after Release: %v", err)
 	}
 	if got := mustRead(t, gamePath); !bytes.Contains(got, []byte("GameMouseSpeed=11")) {

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 
 import { parseAndSanitize, parseSettingsFiles } from "../functions/snapshot.js";
 import { buildMetadata, onRequestPost, readBodyCapped, snapshotId } from "../functions/api/upload.js";
+import { hashRevokeToken } from "../functions/revoke.js";
 import { readZip, writeZip } from "../functions/zip.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -158,6 +159,12 @@ test("a new upload stores the id-shaped key and returns the same id", async () =
   assert.equal(stored.length, 1);
   assert.equal(stored[0].key, `snapshots/${data.id}.lvs`);
   assert.ok(stored[0].key.startsWith("snapshots/0"));
+  assert.match(data.revokeToken, /^[A-Za-z0-9_-]{20,}$/);
+  const metadata = stored[0].options.metadata;
+  assert.match(metadata.revokeHash, /^[0-9a-f]{64}$/);
+  assert.notEqual(metadata.revokeHash, data.revokeToken);
+  assert.equal(metadata.revokeHash, await hashRevokeToken(data.revokeToken));
+  assert.ok(!JSON.stringify(metadata).includes(data.revokeToken), "the raw token is not stored");
 });
 
 test("a chunked upload without Content-Length is cut off at the cap", async () => {

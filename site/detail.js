@@ -23,11 +23,38 @@
     renderFullSettings,
     downloadUrl,
     loadProfileSettings,
+    copyText,
   } = core;
 
   let handlers = {};
   let activeProfile = null;
   let lastFocus = null;
+  let copyTimer = null;
+
+  // Samples are tiny demo fixtures, not full player configs. The "完整设置"
+  // fold is therefore a subset; say so instead of letting the label imply
+  // otherwise.
+  function renderSampleNote(profile) {
+    const old = document.getElementById("detailSampleNote");
+    if (old) old.remove();
+    if (profile.source !== "sample") return;
+    const note = el("p", "detail-sample-note", t("detail.sampleNote"));
+    note.id = "detailSampleNote";
+    const meta = $("detailMeta");
+    if (meta) meta.after(note);
+  }
+
+  async function copyLink() {
+    if (!activeProfile || !activeProfile.id) return;
+    const url = location.origin + "/?snap=" + encodeURIComponent(activeProfile.id);
+    const ok = await copyText(url);
+    const button = $("copyLinkBtn");
+    button.textContent = ok ? t("detail.copied") : t("detail.copyFailed");
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      button.textContent = t("detail.copyLink");
+    }, 1500);
+  }
 
   function open(profile, focus = true, remember = focus) {
     if (remember) lastFocus = document.activeElement;
@@ -48,6 +75,7 @@
     detailMeta.textContent = "";
     detailMeta.append(roleTag(profile.role));
     detailMeta.append(document.createTextNode(` · ${metaParts.join(" · ")}`));
+    renderSampleNote(profile);
     const summary = profile.summary || {};
     // The three in-game sliders get the ruler treatment; the rest stay cells.
     window.LVKeys.renderRulers($("detailRulers"), summary, t, (key) => cacheMark(summary, key));
@@ -140,6 +168,7 @@
   function bind(options) {
     handlers = options || {};
     $("closeBtn").addEventListener("click", requestClose);
+    $("copyLinkBtn").addEventListener("click", copyLink);
     $("detail").addEventListener("click", (event) => {
       if (event.target === $("detail")) requestClose();
     });

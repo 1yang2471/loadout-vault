@@ -41,9 +41,12 @@ Cloudflare deployment.
 
 Uploads are validated and sanitized server-side (core files only, account identity
 stripped, SHA-256 checked) before they are stored. Opening an uploaded snapshot
-previews its game.cfg and input.ini keys before you download it. Deployment steps
-live in `docs/站点部署.md`. English server names in the gallery are display
-translations, not official Riot names.
+previews its game.cfg and input.ini keys before you download it. An upload returns a
+one-time revoke code; the site stores only its SHA-256, and the code can delete that
+public copy. The desktop client can upload directly and import a gallery link, so the
+gallery can be used without manually moving files. Deployment steps live in
+`docs/站点部署.md`. English server names in the gallery are display translations, not
+official Riot names; samples are small demo fixtures, not full player configs.
 
 ## What it does
 
@@ -51,8 +54,11 @@ translations, not official Riot names.
 - **Preview** a key-level diff before restoring: what will be written, what is skipped,
   and which hardware-bound settings (resolution, window mode, vsync, frame cap) stay
   with the target machine.
-- **Restore safely**: automatic backup and atomic write, plus a recovery prompt if a
-  previous write was interrupted.
+- **Restore safely**: every restore saves a local pre-apply snapshot ("Rollback
+  point") first, so one click can undo it; the raw files are backed up too, and an
+  interrupted write is offered back on the next launch.
+- **One-click rollback**: the apply result keeps the rollback point; roll back
+  without leaving the app. A rollback itself saves the state it replaced.
 - **Role tag**: snapshots can record a free-text position (上单/打野/中单/ADC/辅助 or
   your own wording); the gallery filters by it and shows the matching lane icon.
 - **Feel context**: a snapshot can record the DPI, mouse model, Windows pointer
@@ -71,7 +77,9 @@ translations, not official Riot names.
   with key names and types only, never values. Added or removed keys usually need
   no client update; renames, type changes or new core files may.
 - **Account detection**: reads the logged-in Riot account from the local Riot Client
-  API (read-only) and uses it as the default snapshot name.
+  API (read-only) and auto-selects that account's snapshot. The remembered last
+  apply wins first; when there is no record and the account cannot be read, the app
+  does not guess: no snapshot is selected until you pick one.
 - **Optional lock**: make `PersistedSettings.json` read-only only if you want every
   account on this PC to share one configuration. Off by default, so in-game changes
   keep saving normally.
@@ -79,8 +87,10 @@ translations, not official Riot names.
   accounts; switching is selecting a snapshot and restoring it. To delete one, open
   it and click Delete in the detail view (or remove its `.lvs` under `snapshots`
   and restart the app).
-- **Share safely**: export a `.lvs` with the account ID and account name stripped;
-  import snapshots received from other players.
+- **Share safely**: click Share to gallery to upload a sanitized copy without a
+  file dialog; the gallery returns a share link and a one-time revoke code. Import
+  a gallery link with Import from link, or export/import a `.lvs` offline. The
+  account ID and name are stripped on both paths.
 - **Profiles** (next): automatic switching when the logged-in account changes.
 
 ## Safety model
@@ -88,7 +98,13 @@ translations, not official Riot names.
 - Only file I/O. Writes are allowed while the client runs (the next restart or match
   picks them up); the client does not hold the settings files open.
 - No process injection, no memory reads, no gameplay automation.
-- Every restore backs up the current files first and reports the exact changes.
+- Every restore saves a pre-apply snapshot (the rollback point) and raw copies of
+  the current files first, then reports the exact changes.
+- One click on the apply result rolls back to that point; the rollback saves the
+  state it replaced, so it is not one-way. Rollback points are never fallback
+  candidates for auto-selection (account match or newest) and are never uploaded;
+  after a rollback the point is the remembered last apply and is selected.
+- The gallery upload returns a one-time revoke code; the site stores only its hash.
 - **The three settings files are written sequentially, not as one transaction.** A
   crash or power loss during the write window can leave them half-updated. Before
   the first write, the backup directory gets a marker; the next launch finds it and
@@ -110,20 +126,27 @@ translations, not official Riot names.
 - [x] Apply while the client is running (takes effect on restart)
 - [x] Cross-account apply without a lock (verified in-game)
 - [x] Auto-select the snapshot matching the logged-in account
-- [x] Auto-save the target account's settings before overwriting
+- [x] Always save a pre-apply rollback point, with one-click rollback
+- [x] No guessing when the account is unknown; remembered last apply instead
 - [x] Share-safe export and import (account identity stripped)
+- [x] One-click gallery upload, link import and revoke code
 - [ ] Automatic switching on account login
 
 ## Switching accounts
 
 1. Log in to the target account. Open LoadoutVault; the current account is detected
    and shown in the top bar.
-2. Select the snapshot you want and click Apply to current account.
+2. Select the snapshot you want and click Restore to this PC (it writes the local
+   files the current account will adopt on the next restart).
 3. Restart the client (or wait for the next match/reconnect). The settings are written
    immediately, with no read-only lock, so you can keep adjusting them in-game and
-   they save normally.
+   they save normally. A rollback point was saved before the write; use the
+   Roll back to pre-apply button if you change your mind.
 
-If the client is closed, the button becomes Restore to this PC and writes immediately.
+The button is always Restore to this PC; it does not change with the client state.
+If the client is running, the confirmation warns that its exit may flush
+PersistedSettings.json back over the values just written; fully quitting first is
+recommended.
 
 Tested on the CN client: an unlocked write made while the client was running survived
 a full restart, and the client re-saved it as its own setting. Cross-account was tested

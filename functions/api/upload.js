@@ -5,6 +5,7 @@
 // has to unzip anything.
 
 import { parseAndSanitize } from "../snapshot.js";
+import { issueRevokeToken } from "../revoke.js";
 
 // KV caps one value at 25 MiB, and the sanitized archive stores files
 // uncompressed, so keep a little headroom below that.
@@ -33,7 +34,7 @@ function metadataBytes(metadata) {
 // Everything the gallery needs to render a card without unzipping the stored
 // archive. KV metadata is capped at 1 KB, so optional fields are dropped in
 // priority order if a long name plus the cache markers would overflow it.
-export function buildMetadata(profile) {
+export function buildMetadata(profile, revokeHash) {
   const metadata = {
     name: profile.title,
     region: profile.region,
@@ -50,6 +51,9 @@ export function buildMetadata(profile) {
     mouse: profile.mouse,
     osPointerSpeed: profile.osPointerSpeed,
     osAccel: profile.osAccel,
+    // The raw token was returned once to the uploader; only its hash lives
+    // here. The list endpoint picks named fields and never exposes this.
+    revokeHash,
   };
   if (profile.desktop) metadata.desktop = profile.desktop;
   // Trim optional fields first. Only if the summary itself keeps the metadata
@@ -158,14 +162,15 @@ export async function onRequestPost(context) {
   if (result.bytes.length > MAX_UPLOAD) return json({ error: "清洗后的快照超过 24MB" }, 413);
 
   const id = snapshotId();
+  const revoke = await issueRevokeToken();
   try {
     await store.put(`snapshots/${id}.lvs`, result.bytes, {
-      metadata: buildMetadata(result.profile),
+      metadata: buildMetadata(result.profile, revoke.hash),
     });
   } catch (err) {
     console.error(`upload: 保存 ${id} 失败：`, (err && err.message) || err);
     return json({ error: "保存失败，请稍后重试" }, 500);
   }
 
-  return json({ ok: true, id, profile: result.profile });
+  return json({ ok: true, id, profile: result.profile, revokeToken: revoke.token });
 }

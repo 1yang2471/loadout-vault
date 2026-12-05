@@ -73,6 +73,12 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **KV 的 API 与 R2 不同**：`list()` 返回 `keys` + `list_complete`（不是 `objects`/`truncated`），`get(key, "arrayBuffer")` 取二进制，`put(key, bytes, { metadata })`（不是 `customMetadata`）。
 - **国内直连 Cloudflare 不稳定**：这是部署选型的已知取舍，已在 README/CHANGELOG 记录；不要声称国内外都快。
 - **版本资源在 `build/windows/winres.json`**：`main.go`/`.iss` 改了版本还要同步 `file_version`/`product_version` 并 `go generate ./...` 重建 `rsrc_windows_*.syso`，否则 exe 属性仍显示旧版本。
+- **应用前快照（回滚点）**：每次 `Restore` 都先存一份 `kind: "pre-apply"` 快照，失败就中止写入；`RestoreInfo.preApply` 返回路径，前端显示一键回滚。回滚点不作为自动选中的回退候选（账号匹配/最新快照），仅在它是 lastApplied（例如刚回滚过）时被选中；不允许 `ShareSnapshot`。`kind` 只在本机有意义，导出/上传/导入都清空。
+- **自动选中**：`state.json` 记录 lastApplied；`ListSnapshots` 标 `lastApplied`。启动优先它，其次当前账号的非回滚点；账号未知不猜。`Restore` 成功后写 lastApplied。`state.json`/`shares.json` 用 `writeJSONAtomic`，损坏只忽略、不阻断列表；`shares.json` 损坏先改名 `.corrupt`，别让重写抹掉撤回码。
+- **客户端设置库**：`gallery.go` 的 `ShareSnapshot` 只发 `sanitizeForShare` 副本；`ImportFromLink` 只接受配置的 gallery scheme/host（跨 host 重定向直接拒绝）、限 24MB、走 `LoadSnapshot`/`importSnapshotFile`；不做通用 URL 下载器。上传返回撤回码，`shares.json` 只存原始 token；服务端只在 KV metadata 存 SHA-256，列表端点不读该字段。
+- **站点撤回**：`DELETE /api/snapshots/:id` 用 `X-Revoke-Token`；上传响应带 `revokeToken`；`buildMetadata(profile, revokeHash)`；旧上传没有 hash 返回 403。示例 `.lvs` 是少量演示键，详情里明确标注，不要再写成完整配置。
+- **文件大小**：`site/app.js` 已到 20,476B（钩子上限 20,480），下次改它之前必须先拆模块，不要再往里加；`frontend/dist/index.html` 19,447B，余量也不多。
+- **`Restore` 签名**：新增 `preApplyName`（前端传本地化名称）；`RestoreInfo.preApply` 保留 `autoBackup` 别名；预览 mock/测试同步。`Manifest.Kind` 旧读取器忽略，网站重建 manifest 时丢弃。
 
 ## 结构
 

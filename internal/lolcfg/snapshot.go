@@ -72,18 +72,21 @@ type FileMeta struct {
 }
 
 type Manifest struct {
-	FormatVersion int              `json:"formatVersion"`
-	Name          string           `json:"name,omitempty"`
-	AccountID     string           `json:"accountId,omitempty"`
-	AccountName   string           `json:"accountName,omitempty"`
-	CreatedAt     time.Time        `json:"createdAt"`
-	Region        string           `json:"region"`
-	Platform      string           `json:"platform,omitempty"`
-	Role          string           `json:"role,omitempty"`
-	CfgVersion    string           `json:"cfgVersion"`
-	Resolution    string           `json:"resolution"`
-	Context       *SnapshotContext `json:"context,omitempty"`
-	Files         []FileMeta       `json:"files"`
+	FormatVersion int       `json:"formatVersion"`
+	Name          string    `json:"name,omitempty"`
+	AccountID     string    `json:"accountId,omitempty"`
+	AccountName   string    `json:"accountName,omitempty"`
+	CreatedAt     time.Time `json:"createdAt"`
+	Region        string    `json:"region"`
+	Platform      string    `json:"platform,omitempty"`
+	Role          string    `json:"role,omitempty"`
+	// Kind is a local-only marker, currently "pre-apply" for the automatic
+	// rollback point. The gallery drops it; older readers ignore it.
+	Kind       string           `json:"kind,omitempty"`
+	CfgVersion string           `json:"cfgVersion"`
+	Resolution string           `json:"resolution"`
+	Context    *SnapshotContext `json:"context,omitempty"`
+	Files      []FileMeta       `json:"files"`
 }
 
 type Snapshot struct {
@@ -153,6 +156,41 @@ func CreateSnapshot(configDir, region string, opts SnapshotOptions) (*Snapshot, 
 	return &Snapshot{Manifest: m, Files: files}, nil
 }
 
+// Encode returns the snapshot as a .lvs archive in memory. The gallery upload
+// uses it so the share copy never has to touch the disk.
+func (s *Snapshot) Encode() ([]byte, error) {
+	var buf bytes.Buffer
+	if err := s.encode(&buf); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (s *Snapshot) encode(w io.Writer) error {
+	zw := zip.NewWriter(w)
+	mw, err := zw.Create("manifest.json")
+	if err != nil {
+		return err
+	}
+	manifest, err := json.MarshalIndent(s.Manifest, "", "    ")
+	if err != nil {
+		return err
+	}
+	if _, err := mw.Write(append(manifest, '\n')); err != nil {
+		return err
+	}
+	for _, name := range sortedFileNames(s.Files) {
+		fw, err := zw.Create(name)
+		if err != nil {
+			return err
+		}
+		if _, err := fw.Write(s.Files[name]); err != nil {
+			return err
+		}
+	}
+	return zw.Close()
+}
+
 func (s *Snapshot) Save(path string) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".loadoutvault-*.lvs")
 	if err != nil {
@@ -161,33 +199,7 @@ func (s *Snapshot) Save(path string) error {
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
 
-	zw := zip.NewWriter(tmp)
-	mw, err := zw.Create("manifest.json")
-	if err != nil {
-		tmp.Close()
-		return err
-	}
-	manifest, err := json.MarshalIndent(s.Manifest, "", "    ")
-	if err != nil {
-		tmp.Close()
-		return err
-	}
-	if _, err := mw.Write(append(manifest, '\n')); err != nil {
-		tmp.Close()
-		return err
-	}
-	for _, name := range sortedFileNames(s.Files) {
-		w, err := zw.Create(name)
-		if err != nil {
-			tmp.Close()
-			return err
-		}
-		if _, err := w.Write(s.Files[name]); err != nil {
-			tmp.Close()
-			return err
-		}
-	}
-	if err := zw.Close(); err != nil {
+	if err := s.encode(tmp); err != nil {
 		tmp.Close()
 		return err
 	}

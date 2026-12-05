@@ -76,7 +76,7 @@ func restoreWithPlan(t *testing.T, app *App, path string, includeHardware, allow
 	if err != nil {
 		t.Fatalf("Plan before Restore: %v", err)
 	}
-	return app.Restore(path, includeHardware, allowRunning, plan.Token)
+	return app.Restore(path, includeHardware, allowRunning, plan.Token, "")
 }
 
 func TestSanitizeForShare(t *testing.T) {
@@ -185,32 +185,36 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if result.AutoBackup == "" {
-		t.Fatal("restore did not back up the target account")
+	if result.PreApply == "" || result.AutoBackup != result.PreApply {
+		t.Fatalf("restore did not return one rollback point: %+v", result)
 	}
-	backup, err := lolcfg.LoadSnapshot(result.AutoBackup)
+	backup, err := lolcfg.LoadSnapshot(result.PreApply)
 	if err != nil {
-		t.Fatalf("LoadSnapshot auto backup: %v", err)
+		t.Fatalf("LoadSnapshot pre-apply: %v", err)
+	}
+	if backup.Manifest.Kind != "pre-apply" {
+		t.Fatalf("pre-apply kind = %q; want pre-apply", backup.Manifest.Kind)
 	}
 	if backup.Manifest.AccountName != "战争学院#12345" {
-		t.Fatalf("auto backup account = %q", backup.Manifest.AccountName)
+		t.Fatalf("pre-apply account = %q", backup.Manifest.AccountName)
 	}
 	if backup.Manifest.Platform != "HN1" {
-		t.Fatalf("auto backup platform = %q; want HN1", backup.Manifest.Platform)
+		t.Fatalf("pre-apply platform = %q; want HN1", backup.Manifest.Platform)
 	}
 	ini, err := lolcfg.ParseINI(backup.Files[lolcfg.FileGameCFG])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if speed, _ := ini.Get("General", "GameMouseSpeed"); speed != "9" {
-		t.Fatalf("auto backup captured speed %q; want the target's 9", speed)
+		t.Fatalf("pre-apply captured speed %q; want the target's 9", speed)
 	}
 	list, err := app.ListSnapshots()
 	if err != nil || len(list) != 2 {
 		t.Fatalf("ListSnapshots = %+v, %v; want 2", list, err)
 	}
 
-	// The target now has a snapshot, so a second apply must not add another.
+	// Even though the target account now has a snapshot, the next apply still
+	// creates a fresh rollback point: an old snapshot is not the current state.
 	if err := os.WriteFile(filepath.Join(cfg, "game.cfg"), bytes.Replace([]byte(appGameCFG), []byte("GameMouseSpeed=11"), []byte("GameMouseSpeed=1"), 1), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -218,14 +222,25 @@ func TestRestoreAutoBackupsTargetAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second Restore: %v", err)
 	}
-	if second.AutoBackup != "" {
-		t.Fatalf("second restore created another backup: %s", second.AutoBackup)
+	if second.PreApply == "" || second.PreApply == result.PreApply {
+		t.Fatalf("second restore did not create a new rollback point: %+v", second)
 	}
 	if second.BackupDir == result.BackupDir {
 		t.Fatalf("restore reused backup dir %s", result.BackupDir)
 	}
-	if list, err := app.ListSnapshots(); err != nil || len(list) != 2 {
-		t.Fatalf("ListSnapshots after second restore = %+v, %v", list, err)
+	secondBackup, err := lolcfg.LoadSnapshot(second.PreApply)
+	if err != nil {
+		t.Fatalf("LoadSnapshot second pre-apply: %v", err)
+	}
+	secondINI, err := lolcfg.ParseINI(secondBackup.Files[lolcfg.FileGameCFG])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if speed, _ := secondINI.Get("General", "GameMouseSpeed"); speed != "1" {
+		t.Fatalf("second pre-apply captured speed %q; want 1", speed)
+	}
+	if list, err := app.ListSnapshots(); err != nil || len(list) != 3 {
+		t.Fatalf("ListSnapshots after second restore = %+v, %v; want 3", list, err)
 	}
 }
 

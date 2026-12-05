@@ -37,6 +37,8 @@ type App struct {
 	writing         atomic.Int32
 	restoring       atomic.Bool
 	installMu       sync.RWMutex
+	stateMu         sync.Mutex
+	galleryBase     string
 	logMu           sync.Mutex
 	// writeMu serializes operations that touch either the game config files
 	// or the snapshot library: a recovery must not roll back files while a
@@ -77,6 +79,13 @@ type SnapshotInfo struct {
 	// loaded. It must stay visible so the player can delete it.
 	Invalid   bool   `json:"invalid"`
 	LoadError string `json:"loadError"`
+	// Kind is "pre-apply" for the automatic rollback point. LastApplied marks
+	// the snapshot the last successful restore wrote. Shared/ShareURL describe
+	// the gallery copy, if this snapshot was uploaded from here.
+	Kind        string `json:"kind,omitempty"`
+	LastApplied bool   `json:"lastApplied,omitempty"`
+	Shared      bool   `json:"shared,omitempty"`
+	ShareURL    string `json:"shareUrl,omitempty"`
 }
 
 type AccountInfo struct {
@@ -115,11 +124,14 @@ type PlanInfo struct {
 }
 
 type RestoreInfo struct {
-	Written    []string `json:"written"`
-	BackupDir  string   `json:"backupDir"`
-	Locked     bool     `json:"locked"`
-	AutoBackup string   `json:"autoBackup"`
-	Warning    string   `json:"warning"`
+	Written   []string `json:"written"`
+	BackupDir string   `json:"backupDir"`
+	Locked    bool     `json:"locked"`
+	// PreApply is the rollback point created before this apply. AutoBackup is
+	// kept as an alias for older frontends; both name the same snapshot.
+	PreApply   string `json:"preApply"`
+	AutoBackup string `json:"autoBackup"`
+	Warning    string `json:"warning"`
 	// Failed is set when the files were backed up but could not all be
 	// written. The backups are the way back, so they travel with the failure.
 	Failed  bool   `json:"failed"`
@@ -131,6 +143,7 @@ func NewApp() *App {
 		accountProvider: riotclient.CurrentAccount,
 		installProvider: func() ([]lolcfg.Install, error) { return lolcfg.DetectInstalls() },
 		ensureClosed:    winproc.CheckClosed,
+		galleryBase:     defaultGalleryBase,
 	}
 }
 
@@ -383,6 +396,8 @@ func (a *App) ListSnapshots() ([]SnapshotInfo, error) {
 		file    string
 	}
 	items := make([]snapshotEntry, 0, len(entries))
+	lastApplied := a.lastAppliedPath()
+	shares := a.sharesByPath()
 	for _, path := range entries {
 		file := filepath.Base(path)
 		manifest, err := lolcfg.LoadManifest(path)
@@ -398,8 +413,16 @@ func (a *App) ListSnapshots() ([]SnapshotInfo, error) {
 			})
 			continue
 		}
+		info := snapshotInfoFromManifest(manifest, path)
+		if lastApplied != "" && sharePathKey(info.Path) == sharePathKey(lastApplied) {
+			info.LastApplied = true
+		}
+		if rec, ok := shares[sharePathKey(info.Path)]; ok {
+			info.Shared = true
+			info.ShareURL = rec.URL
+		}
 		items = append(items, snapshotEntry{
-			info:    snapshotInfoFromManifest(manifest, path),
+			info:    info,
 			created: manifest.CreatedAt,
 			file:    file,
 		})
@@ -557,6 +580,12 @@ func (a *App) DeleteSnapshot(path string) error {
 	if err := a.ensureSnapshotPath(path); err != nil {
 		return err
 	}
+	// Deleting the local file would orphan the public copy and its revoke code.
+	// Make the user revoke first instead of silently leaving an unmanageable
+	// upload behind.
+	if _, ok := a.shareForPath(path); ok {
+		return fmt.Errorf("这份快照已分享到设置库，请先撤回再删除")
+	}
 	if err := os.Remove(path); err != nil {
 		if os.IsNotExist(err) {
 			return fmt.Errorf("快照不存在")
@@ -619,6 +648,8 @@ func (a *App) importSnapshotFile(src string) (SnapshotInfo, error) {
 	snap.Manifest.Context = sanitizeContext(snap.Manifest.Context)
 	snap.Manifest.Role = cleanRole(snap.Manifest.Role)
 	snap.Manifest.Platform = sanitizePlatform(snap.Manifest.Platform)
+	// An imported file is a user snapshot, never this machine's rollback point.
+	snap.Manifest.Kind = ""
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
 		return SnapshotInfo{}, err
 	}
@@ -633,6 +664,7 @@ func sanitizeForShare(snap *lolcfg.Snapshot) *lolcfg.Snapshot {
 	out := *snap
 	out.Files = map[string][]byte{}
 	out.Manifest.Files = nil
+	out.Manifest.Kind = ""
 	for _, name := range []string{lolcfg.FileGameCFG, lolcfg.FileInputINI, lolcfg.FilePersisted} {
 		data, ok := snap.Files[name]
 		if !ok {
@@ -718,6 +750,9 @@ func (a *App) DuplicateSnapshot(path, name string) (SnapshotInfo, error) {
 		return SnapshotInfo{}, err
 	}
 	snap.Manifest.Name = cleanName(name, "", time.Now())
+	// A copy is a normal user snapshot; copying a rollback point must not make
+	// another rollback point that the auto-selector has to ignore.
+	snap.Manifest.Kind = ""
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
 		return SnapshotInfo{}, err
 	}
@@ -736,7 +771,7 @@ func (a *App) Plan(snapshotPath string, includeHardware bool) (PlanInfo, error) 
 	return toPlanInfo(plan, snap, inst, snapshotPath), nil
 }
 
-func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bool, planToken string) (RestoreInfo, error) {
+func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bool, planToken string, preApplyName string) (RestoreInfo, error) {
 	if !a.restoring.CompareAndSwap(false, true) {
 		return RestoreInfo{}, fmt.Errorf("另一个还原正在进行")
 	}
@@ -758,7 +793,11 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 		return RestoreInfo{}, err
 	}
 	defer release()
-	plan, snap, planInst, err := a.buildPlan(snapshotPath, includeHardware)
+	// Check the cheap precondition before reading the snapshot and target files.
+	if strings.TrimSpace(planToken) == "" {
+		return RestoreInfo{}, fmt.Errorf("缺少计划标识，请重新预览后再还原")
+	}
+	plan, _, planInst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
 		a.logf("还原失败（读取计划）: %v", err)
 		return RestoreInfo{}, err
@@ -768,9 +807,6 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	if !strings.EqualFold(planInst.ConfigDir, inst.ConfigDir) {
 		a.logf("还原失败（安装路径在加锁后发生变化）: %s -> %s", inst.ConfigDir, planInst.ConfigDir)
 		return RestoreInfo{}, fmt.Errorf("安装路径在加锁后发生变化，请重试")
-	}
-	if planToken == "" {
-		return RestoreInfo{}, fmt.Errorf("缺少计划标识，请重新预览后再还原")
 	}
 	if plan.Token != planToken {
 		return RestoreInfo{}, fmt.Errorf("设置文件或快照在预览后发生了变化，请重新预览后再还原")
@@ -787,26 +823,30 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 			return RestoreInfo{}, err
 		}
 	}
-	autoBackup, backupWarning, err := a.autoBackupTarget(inst, snap)
+	preApply, backupWarning, err := a.createPreApplySnapshot(inst, preApplyName)
 	if err != nil {
-		a.logf("还原前自动备份失败（%s）: %v", inst.ConfigDir, err)
-		return RestoreInfo{}, fmt.Errorf("备份当前账号设置失败：%w", err)
+		a.logf("还原前保存回滚点失败（%s）: %v", inst.ConfigDir, err)
+		return RestoreInfo{}, fmt.Errorf("保存回滚点失败：%w", err)
 	}
 	// Re-read once more after the guard/backup work: the game or the user can
 	// still change the files while those run.
 	fresh, _, _, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
+		a.discardPreApply(preApply)
 		return RestoreInfo{}, err
 	}
 	if fresh.Token != plan.Token {
+		a.discardPreApply(preApply)
 		return RestoreInfo{}, fmt.Errorf("设置文件或快照在预览后发生了变化，请重新预览后再还原")
 	}
 	if err := os.MkdirAll(a.backupsDir(), 0o755); err != nil {
+		a.discardPreApply(preApply)
 		a.logf("还原创建备份目录失败（%s）: %v", a.backupsDir(), err)
 		return RestoreInfo{}, err
 	}
 	backup, err := os.MkdirTemp(a.backupsDir(), "restore-"+time.Now().Format("20060102-150405")+"-")
 	if err != nil {
+		a.discardPreApply(preApply)
 		a.logf("还原创建备份目录失败（%s）: %v", a.backupsDir(), err)
 		return RestoreInfo{}, err
 	}
@@ -822,7 +862,8 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 		a.logf("还原写入失败（%s，备份 %s）: %v", inst.ConfigDir, backup, err)
 		return RestoreInfo{
 			BackupDir:  backup,
-			AutoBackup: autoBackup,
+			PreApply:   preApply,
+			AutoBackup: preApply,
 			Failed:     true,
 			Message:    err.Error(),
 			Warning:    backupWarning,
@@ -835,6 +876,13 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 		}
 		warning += result.Warning
 	}
+	if err := a.setLastApplied(snapshotPath); err != nil {
+		a.logf("记录上次应用失败（%s）: %v", snapshotPath, err)
+		if warning != "" {
+			warning += " "
+		}
+		warning += "设置已写入，但无法记录上次应用：" + err.Error()
+	}
 	locked, err := lolcfg.IsLocked(inst.ConfigDir)
 	if err != nil {
 		a.logf("还原后读取锁定状态失败（%s）: %v", inst.ConfigDir, err)
@@ -845,11 +893,12 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 		return RestoreInfo{
 			Written:    result.Written,
 			BackupDir:  backup,
-			AutoBackup: autoBackup,
+			PreApply:   preApply,
+			AutoBackup: preApply,
 			Warning:    warning,
 		}, nil
 	}
-	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, AutoBackup: autoBackup, Warning: warning}, nil
+	return RestoreInfo{Written: result.Written, BackupDir: backup, Locked: locked, PreApply: preApply, AutoBackup: preApply, Warning: warning}, nil
 }
 
 // RecoveryInfo reports a backup directory left behind by an apply that never
@@ -973,64 +1022,54 @@ func (a *App) ensureBackupPath(path string) error {
 	return nil
 }
 
-// autoBackupTarget saves the logged-in account's current settings before they are
-// overwritten, unless that account already has a snapshot or the applied snapshot
-// belongs to it.
-func (a *App) autoBackupTarget(inst InstallInfo, applied *lolcfg.Snapshot) (string, string, error) {
+// createPreApplySnapshot always saves the current settings before a write, so
+// every apply has a user-visible rollback point even when the account cannot be
+// read or already has other snapshots. A failure here aborts the apply: writing
+// without a way back is worse than not writing.
+func (a *App) createPreApplySnapshot(inst InstallInfo, name string) (string, string, error) {
+	var warning string
 	account, err := a.currentAccount(inst.Root)
 	if err != nil {
-		a.logf("自动备份前读取当前账号失败（%s）: %v", inst.Root, err)
-		return "", "未能读取当前账号，应用前没有自动保存快照", nil
-	}
-	if account.Name == "" {
-		a.logf("自动备份前未读取到当前账号（%s）", inst.Root)
-		return "", "未能读取当前账号，应用前没有自动保存快照", nil
-	}
-	// AccountID alone is not unique across regions; the platform disambiguates.
-	if applied.Manifest.AccountID != "" && account.ID != "" &&
-		applied.Manifest.AccountID == account.ID && applied.Manifest.Platform == account.Platform {
-		return "", "", nil
-	}
-	if applied.Manifest.AccountID == "" && applied.Manifest.AccountName == account.Name {
-		return "", "", nil
-	}
-	entries, err := filepath.Glob(filepath.Join(a.snapshotsDir(), "*.lvs"))
-	if err != nil {
-		return "", "", err
-	}
-	for _, path := range entries {
-		existing, err := lolcfg.LoadSnapshot(path)
-		if err != nil {
-			continue
-		}
-		if existing.Manifest.AccountID != "" && account.ID != "" {
-			if existing.Manifest.AccountID == account.ID && existing.Manifest.Platform == account.Platform {
-				return "", "", nil
-			}
-			continue
-		}
-		if existing.Manifest.AccountName == account.Name {
-			return "", "", nil
-		}
+		a.logf("保存回滚点前读取当前账号失败（%s）: %v", inst.Root, err)
+		warning = "未能读取当前账号，回滚点没有账号信息"
+	} else if account.Name == "" {
+		a.logf("保存回滚点前未读取到当前账号（%s）", inst.Root)
+		warning = "未能读取当前账号，回滚点没有账号信息"
 	}
 	snap, err := lolcfg.CreateSnapshot(inst.ConfigDir, inst.Region, lolcfg.SnapshotOptions{})
 	if err != nil {
-		return "", "", err
+		return "", warning, err
 	}
-	snap.Manifest.AccountID = account.ID
-	snap.Manifest.AccountName = account.Name
-	// Without the platform, the next apply's (ID, platform) match fails and
-	// every cross-account restore creates another redundant backup.
-	snap.Manifest.Platform = sanitizePlatform(account.Platform)
-	snap.Manifest.Name = cleanName(account.Name, "", time.Now())
+	snap.Manifest.Kind = "pre-apply"
+	if account.Name != "" {
+		snap.Manifest.AccountID = account.ID
+		snap.Manifest.AccountName = account.Name
+		snap.Manifest.Platform = sanitizePlatform(account.Platform)
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "回滚点 " + time.Now().Format("01-02 15:04")
+	}
+	snap.Manifest.Name = cleanName(name, account.Name, time.Now())
 	if err := os.MkdirAll(a.snapshotsDir(), 0o755); err != nil {
-		return "", "", err
+		return "", warning, err
 	}
 	path := a.newSnapshotPath()
 	if err := snap.Save(path); err != nil {
-		return "", "", err
+		return "", warning, err
 	}
-	return path, "", nil
+	return path, warning, nil
+}
+
+// discardPreApply removes a rollback point created by this Restore call when
+// the apply stops before writing anything. The file is not referenced by
+// state yet, so leaving it would only add an orphan to the library.
+func (a *App) discardPreApply(path string) {
+	if path == "" {
+		return
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		a.logf("清理未使用的回滚点失败（%s）: %v", path, err)
+	}
 }
 
 func (a *App) buildPlan(snapshotPath string, includeHardware bool) (*lolcfg.Plan, *lolcfg.Snapshot, InstallInfo, error) {
@@ -1213,6 +1252,7 @@ func snapshotInfoFromManifest(m *lolcfg.Manifest, path string) SnapshotInfo {
 		OSPointerSpeed: pointerSpeed,
 		OSAccel:        accel,
 		Desktop:        desktop,
+		Kind:           m.Kind,
 	}
 }
 

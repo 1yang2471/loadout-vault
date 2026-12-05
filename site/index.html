@@ -110,8 +110,9 @@
         <div>
           <h2 id="detailTitle"></h2>
           <p id="detailMeta" class="detail-meta"></p>
-          <p class="detail-hint" data-i18n="detail.needApp">需要先安装 LoadoutVault 客户端；下载后在客户端点「导入快照」。</p>
+          <p class="detail-hint" data-i18n="detail.needApp">需要先安装 LoadoutVault 客户端；下载后在客户端点「导入快照」，或复制链接在客户端「从链接导入」。</p>
         </div>
+        <button id="copyLinkBtn" class="btn btn-quiet btn-small" type="button" data-i18n="detail.copyLink">复制链接</button>
         <a id="downloadBtn" class="btn btn-primary" href="#" download data-i18n="detail.download">下载 .lvs</a>
       </div>
       <div id="detailRulers" class="rulers"></div>
@@ -128,17 +129,51 @@
     <div class="panel panel-small" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
       <button id="uploadClose" class="close" type="button" data-i18n-aria-label="detail.close" aria-label="关闭">×</button>
       <h2 id="uploadTitle" data-i18n="upload.title">上传快照</h2>
-      <p class="modal-note" data-i18n="upload.note">上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个游戏内设置文件；DPI、鼠标型号、桌面指针与显示环境只作参考，不会写入下载者的游戏或系统。目前无法自行删除，请确认内容后再上传。</p>
-      <p class="modal-note upload-hint"><a class="link-quiet" href="dl/LoadoutVault-Setup.exe" download data-i18n="upload.needApp">还没有 .lvs？先下载客户端创建快照。</a></p>
-      <label class="field-label" for="uploadRole" data-i18n="upload.roleLabel">常用位置（可选，方便别人筛选）</label>
-      <div id="uploadRoleChips" class="role-chips role-chips-upload" role="group" data-i18n-aria-label="upload.roleGroup" aria-label="常用位置快捷选择"></div>
-      <input id="uploadRole" type="text" maxlength="12" autocomplete="off" spellcheck="false" data-i18n-placeholder="upload.rolePlaceholder" placeholder="例如 中单，或自定义">
-      <p id="uploadProgress" class="upload-progress" role="status" aria-live="polite" hidden></p>
-      <p id="uploadError" class="form-error" role="alert"></p>
-      <div class="modal-actions">
-        <button id="uploadCancel" class="btn" type="button" data-i18n="upload.cancel">取消</button>
-        <button id="uploadPick" class="btn btn-primary" type="button" data-i18n="upload.pick">选择 .lvs 文件</button>
+      <div id="uploadForm">
+        <p class="modal-note" data-i18n="upload.note">上传后会公开显示，任何人都能下载。账号信息会被剥离，只保留三个游戏内设置文件；DPI、鼠标型号、桌面指针与显示环境只作参考，不会写入下载者的游戏或系统。上传成功后会给你一个撤回码，可用它删除这份上传。</p>
+        <p class="modal-note upload-hint"><a class="link-quiet" href="dl/LoadoutVault-Setup.exe" download data-i18n="upload.needApp">还没有 .lvs？先下载客户端创建快照。</a></p>
+        <label class="field-label" for="uploadRole" data-i18n="upload.roleLabel">常用位置（可选，方便别人筛选）</label>
+        <div id="uploadRoleChips" class="role-chips role-chips-upload" role="group" data-i18n-aria-label="upload.roleGroup" aria-label="常用位置快捷选择"></div>
+        <input id="uploadRole" type="text" maxlength="12" autocomplete="off" spellcheck="false" data-i18n-placeholder="upload.rolePlaceholder" placeholder="例如 中单，或自定义">
+        <input id="uploadFile" type="file" accept=".lvs" hidden>
+        <p id="uploadProgress" class="upload-progress" role="status" aria-live="polite" hidden></p>
+        <p id="uploadError" class="form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button id="uploadCancel" class="btn" type="button" data-i18n="upload.cancel">取消</button>
+          <button id="uploadPick" class="btn btn-primary" type="button" data-i18n="upload.pick">选择 .lvs 文件</button>
+        </div>
       </div>
+      <div id="uploadSuccess" class="upload-success" hidden>
+        <p id="uploadSuccessText" class="modal-note"></p>
+        <label class="field-label" for="uploadLink" data-i18n="upload.linkLabel">分享链接</label>
+        <div class="copy-row">
+          <input id="uploadLink" type="text" readonly spellcheck="false" autocomplete="off">
+          <button id="uploadCopyLink" class="btn btn-small" type="button" data-i18n="upload.copy">复制</button>
+        </div>
+        <label class="field-label" for="uploadToken" data-i18n="upload.tokenLabel">撤回码（只显示一次）</label>
+        <div class="copy-row">
+          <input id="uploadToken" type="text" readonly spellcheck="false" autocomplete="off">
+          <button id="uploadCopyToken" class="btn btn-small" type="button" data-i18n="upload.copy">复制</button>
+        </div>
+        <p class="modal-note" data-i18n="upload.tokenWarning">请保存撤回码；关闭后不再显示。可在客户端「从链接导入」粘贴分享链接，或用撤回码删除这份上传。</p>
+        <div class="modal-actions">
+          <button id="uploadRevoke" class="btn" type="button" data-i18n="upload.revoke">撤回这份上传</button>
+          <span class="guide-spacer" aria-hidden="true"></span>
+          <button id="uploadDone" class="btn btn-primary" type="button" data-i18n="upload.done">关闭</button>
+        </div>
+      </div>
+      <details id="uploadRevokeBox" class="upload-revoke">
+        <summary data-i18n="upload.revokeExistingTitle">已经上传过？用撤回码删除</summary>
+        <p class="modal-note" data-i18n="upload.revokeExistingNote">粘贴分享链接或快照 ID，再输入上传时得到的撤回码。</p>
+        <label class="field-label" for="revokeExistingLink" data-i18n="upload.revokeExistingLink">分享链接或快照 ID</label>
+        <input id="revokeExistingLink" type="text" autocomplete="off" spellcheck="false" placeholder="https://loadout-vault.pages.dev/?snap=...">
+        <label class="field-label" for="revokeExistingToken" data-i18n="upload.revokeExistingToken">撤回码</label>
+        <input id="revokeExistingToken" type="text" autocomplete="off" spellcheck="false">
+        <p id="revokeExistingStatus" class="upload-status" role="status" aria-live="polite" hidden></p>
+        <div class="modal-actions">
+          <button id="revokeExistingBtn" class="btn" type="button" data-i18n="upload.revokeExistingAction">撤回这份上传</button>
+        </div>
+      </details>
     </div>
   </div>
 

@@ -26,7 +26,9 @@
     rescanBtn: $("rescanBtn"),
     newSnapshotBtn: $("newSnapshotBtn"),
     importBtn: $("importBtn"),
+    linkImportBtn: $("linkImportBtn"),
     exportBtn: $("exportBtn"),
+    shareBtn: $("shareBtn"),
     snapshotList: $("snapshotList"),
     detailEmpty: $("detailEmpty"),
     emptyCreateBtn: $("emptyCreateBtn"),
@@ -114,7 +116,7 @@
 
   // The preview mock tracks the shipped desktop version. Keep it in one place
   // instead of letting a stale literal drift from main.go.
-  const PREVIEW_APP_VERSION = "0.3.5";
+  const PREVIEW_APP_VERSION = "0.4.0";
   const demoSnapshot = {
     name: "夜战 · 中单",
     account: "叶的事业#33827",
@@ -129,7 +131,18 @@
     dpi: 1600,
     desktop: { width: 2560, height: 1440, refreshHz: 165, scalePercent: 125 },
   };
-  const demoSnapshots = [{ ...demoSnapshot }];
+  const demoSnapshots = [
+    { ...demoSnapshot, lastApplied: true },
+    {
+      ...demoSnapshot,
+      name: "应用前 12-03 14:10",
+      path: "demo-pre-apply",
+      kind: "pre-apply",
+      createdAt: "2026-12-03 14:10",
+    },
+  ];
+  // A preview-only switch for the "account unknown, do not guess" state.
+  const noAccountPreview = new URLSearchParams(location.search).has("no-account");
   let demoSeq = 0;
 
   const demoInstall = {
@@ -299,10 +312,14 @@
   const mockApi = {
     DetectInstall: async () => demoInstall,
     ResetInstall: async () => demoInstall,
-    CurrentAccount: async () => ({ id: "4131172136", name: "叶的事业#33827", platform: "HN1", platformName: "艾欧尼亚" }),
+    CurrentAccount: async () => (noAccountPreview
+      ? {}
+      : { id: "4131172136", name: "叶的事业#33827", platform: "HN1", platformName: "艾欧尼亚" }),
     ClientRunning: async () => false,
     UseInstall: async (path) => ({ ...demoInstall, root: path }),
-    ListSnapshots: async () => demoSnapshots,
+    ListSnapshots: async () => (noAccountPreview
+      ? demoSnapshots.map(({ lastApplied, ...snapshot }) => snapshot)
+      : demoSnapshots),
     CreateSnapshot: async (_root, name, meta) => {
       const created = {
         ...demoSnapshot,
@@ -370,18 +387,48 @@
       demoSnapshots.unshift(copy);
       return copy;
     },
+    ShareSnapshot: async (path) => {
+      const target = demoSnapshots.find((snapshot) => snapshot.path === path);
+      const url = "https://loadout-vault.pages.dev/?snap=demo-share";
+      if (target) {
+        target.shared = true;
+        target.shareUrl = url;
+      }
+      return {
+        failed: false,
+        message: "",
+        warning: "",
+        id: "demo-share",
+        url,
+        revokeToken: "demo-revoke-token",
+        title: target ? target.name : demoSnapshot.name,
+      };
+    },
+    ImportFromLink: async () => {
+      const copy = { ...demoSnapshot, path: "demo-link-" + (++demoSeq), name: "从链接导入的快照" };
+      demoSnapshots.unshift(copy);
+      return copy;
+    },
+    RevokeSnapshotShare: async (path) => {
+      const target = demoSnapshots.find((snapshot) => snapshot.path === path);
+      if (target) {
+        target.shared = false;
+        target.shareUrl = "";
+      }
+    },
     DeleteSnapshot: async (path) => {
       const index = demoSnapshots.findIndex((snapshot) => snapshot.path === path);
       if (index < 0) throw new Error("快照不存在");
       demoSnapshots.splice(index, 1);
     },
     ChooseInstallDir: async () => demoInstall.root,
-    Restore: async (_path, _includeHardware, _allowRunning, _planToken) => {
+    Restore: async (_path, _includeHardware, _allowRunning, _planToken, _preApplyName) => {
       return {
         written: ["game.cfg", "PersistedSettings.json"],
         backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\20261203-1430",
         locked: demoInstall.locked,
-        autoBackup: "",
+        preApply: "demo-pre-apply",
+        autoBackup: "demo-pre-apply",
         warning: "",
         failed: false,
         message: "",
@@ -406,6 +453,7 @@
   let recovery = null;
   let recoveryTarget = null;
   let install = null;
+  let installConfigDir = "";
   let currentAccount = "";
   let currentPlatform = "";
   let currentPlatformName = "";
@@ -435,6 +483,17 @@
   let schemaLoading = false;
   let schemaAccepting = false;
   let schemaSeq = 0;
+  // Gallery actions: shareTarget/linkTarget are generic-modal modes; shareInfo
+  // is the one-time revoke code from the last upload (never stored in the list).
+  let shareTarget = null;
+  let linkTarget = false;
+  let shareInfo = null;
+  let linkInput = null;
+  let sharePanel = null;
+  let shareRevokePath = "";
+  let rollbackBanner = null;
+  let rollbackPath = "";
+  let rollbackConfigDir = "";
 
   const SCHEMA_DIFF_KEYS = ["added", "removed", "typeChanged", "addedFiles", "removedFiles"];
   const SCHEMA_LIST_LIMIT = 40;
@@ -497,17 +556,81 @@
     ["GameMouseSpeed 超出 0–20 范围", "GameMouseSpeed is outside the 0–20 range"],
     ["游戏客户端正在运行", "The game client is running"],
     ["客户端正在运行", "The client is running"],
+    ["回滚点不能上传：请先复制成一份普通快照", "Rollback points cannot be uploaded: duplicate it as a normal snapshot first"],
+    ["请先复制成一份普通快照", "duplicate it as a normal snapshot first"],
+    ["回滚点不能上传", "Rollback points cannot be uploaded"],
+    ["这份快照已经分享过", "This snapshot is already shared"],
+    ["请粘贴设置库链接", "Paste a gallery link"],
+    ["只接受设置库链接（?snap=... 或 .lvs 下载链接）", "Only gallery links (?snap=... or a .lvs download link) are accepted"],
+    ["只接受设置库域名", "Only gallery links are accepted"],
+    ["链接里没有有效的快照 ID", "The gallery link has no valid snapshot ID"],
+    ["下载链接里的快照 ID 无效", "Invalid snapshot ID in the download link"],
+    ["示例快照文件名无效", "Invalid sample file name"],
+    ["只接受设置库链接", "Only gallery links are accepted"],
+    ["设置库跳转到了其他地址", "The gallery redirected to another host"],
+    ["设置库返回的分享信息不完整", "The gallery returned an incomplete share"],
+    ["设置库返回了无法解析的结果", "The gallery returned an unreadable response"],
+    ["设置库地址无效", "Invalid gallery address"],
+    ["设置库必须使用 HTTPS", "The gallery must use HTTPS"],
+    ["上传成功，但撤回记录没有保存；请立即保存撤回码", "The upload succeeded, but the revoke record was not saved; save the revoke code now"],
+    ["上传失败", "Upload failed"],
+    ["下载失败", "Download failed"],
+    ["撤回失败，请稍后重试", "Delete failed; try again later"],
+    ["撤回失败", "Delete failed"],
+    ["保存失败，请稍后重试", "the gallery could not save it; try again later"],
+    ["快照读取失败，请稍后重试", "the snapshot could not be read; try again later"],
+    ["快照读取失败", "the snapshot could not be read; try again later"],
+    ["撤回失败，请稍后重试", "delete failed; try again later"],
+    ["缺少撤回码", "the revoke code is missing"],
+    ["撤回码不正确", "the revoke code is incorrect"],
+    ["这份上传没有撤回码（旧版本上传）", "this upload has no revoke code (uploaded by an older version)"],
+    ["清洗后的快照超过 24MB", "the sanitized snapshot exceeds 24MB"],
+    ["设置库没有删除端点，本地记录已保留", "the gallery has no delete endpoint; the local record was kept"],
+    ["设置库已无这份上传，但本地记录没有清除", "the gallery no longer has this upload, but the local record was not removed"],
+    ["这份快照没有上传记录", "This snapshot has no upload record"],
+    ["这份快照已分享到设置库，请先撤回再删除", "This snapshot is shared; revoke it before deleting"],
+    ["这份快照已分享到设置库", "This snapshot is shared; revoke it before deleting"],
+    ["保存回滚点失败", "Could not save the rollback point"],
+    ["保存本地状态失败", "Could not save local state"],
+    ["快照超过 24MB，已拒绝", "Snapshot exceeds 24MB; refused"],
+    ["快照超过 24MB", "Snapshot exceeds 24MB"],
+    ["设置已写入，但无法记录上次应用", "Settings were written, but the last apply could not be remembered"],
+    ["无法记录上次应用", "Could not remember the last apply"],
   ];
 
   function localizeError(text) {
-    if (lang !== "en") return text;
+    if (lang !== "en") return String(text || "");
+    return translateError(String(text || ""), 0);
+  }
+
+  // Messages often wrap a cause ("上传失败：<server error>" or "快照超过
+  // 24MB，已拒绝"). Translate the prefix, then translate the cause after a
+  // colon or inside parentheses so English does not keep Chinese fragments.
+  function translateError(text, depth) {
+    if (depth > 3 || !text) return text;
     const normalize = (tail) => tail.replace(/：/g, ": ").replace(/（/g, " (").replace(/）/g, ")");
     const multiple = text.match(/^检测到 (\d+) 个客户端安装/);
     if (multiple) return `Detected ${multiple[1]} client installs; choose one manually`;
     const running = text.match(/^(.+) 正在运行，请先关闭客户端$/);
     if (running) return `${running[1]} is running; close it first`;
+    const host = text.match(/^只接受设置库域名（(.+)）的链接$/);
+    if (host) return `Only links on the gallery host (${host[1]}) are accepted`;
     for (const [zh, en] of ERROR_MAP) {
-      if (text.startsWith(zh)) return en + normalize(text.slice(zh.length));
+      if (!text.startsWith(zh)) continue;
+      const rest = text.slice(zh.length);
+      if (!rest) return en;
+      if (/^[：:]/.test(rest)) {
+        return `${en}: ${translateError(rest.replace(/^[：:]\s*/, ""), depth + 1)}`;
+      }
+      if (rest.startsWith("（")) {
+        const match = rest.match(/^（([^）]*)）(.*)$/s);
+        if (match) {
+          const inner = translateError(match[1], depth + 1);
+          const after = match[2] ? translateError(match[2], depth + 1) : "";
+          return `${en} (${inner})${after}`;
+        }
+      }
+      return en + normalize(rest);
     }
     return text;
   }
@@ -613,6 +736,14 @@
   }
 
   function setInstall(info) {
+    // A rollback banner belongs to the apply that produced it. Switching to
+    // another install must not leave a one-click button that would write that
+    // snapshot into the newly selected client.
+    const nextConfigDir = info && info.configDir ? String(info.configDir).toLowerCase() : "";
+    if (nextConfigDir !== installConfigDir) {
+      installConfigDir = nextConfigDir;
+      hideRollbackBanner();
+    }
     if (!info) {
       currentAccount = "";
       currentPlatform = "";
@@ -664,10 +795,25 @@
     els.detailContent.hidden = true;
   }
 
-  function showEmpty() {
+  function showEmpty(selecting) {
     els.installPrompt.hidden = true;
     els.detailEmpty.hidden = false;
     els.detailContent.hidden = true;
+    const title = els.detailEmpty.querySelector("h2");
+    const body = els.detailEmpty.querySelector("p");
+    const steps = els.detailEmpty.querySelector(".empty-steps");
+    const titleKey = selecting ? "empty.selectTitle" : "empty.title";
+    const bodyKey = selecting ? "empty.selectBody" : "empty.body";
+    if (title) {
+      title.dataset.i18n = titleKey;
+      title.textContent = t(titleKey);
+    }
+    if (body) {
+      body.dataset.i18n = bodyKey;
+      body.textContent = t(bodyKey);
+    }
+    if (steps) steps.hidden = !!selecting;
+    if (els.emptyCreateBtn) els.emptyCreateBtn.hidden = !!selecting;
   }
 
   function showDetail() {
@@ -685,6 +831,328 @@
     return snapshots.find((snapshot) => snapshot.path === selectedPath) || null;
   }
 
+  async function copyText(value) {
+    const text = String(value || "");
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // The share panel shows the link (always) and the one-time revoke code
+  // (only immediately after an upload). It lives in the detail pane, so
+  // selecting another snapshot cannot leave another snapshot's code on screen.
+  function ensureSharePanel() {
+    if (sharePanel) return sharePanel;
+    sharePanel = document.createElement("div");
+    sharePanel.className = "share-panel";
+    sharePanel.id = "sharePanel";
+    sharePanel.hidden = true;
+    const title = document.createElement("p");
+    title.className = "share-title";
+    const makeRow = (labelKey, inputId) => {
+      const row = document.createElement("div");
+      row.className = "share-row";
+      const label = document.createElement("span");
+      label.className = "share-label";
+      label.textContent = t(labelKey);
+      const input = document.createElement("input");
+      input.type = "text";
+      input.id = inputId;
+      input.readOnly = true;
+      input.spellcheck = false;
+      input.autocomplete = "off";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-quiet";
+      button.textContent = t("share.copy");
+      button.addEventListener("click", async () => {
+        const ok = await copyText(input.value);
+        const old = button.textContent;
+        button.textContent = ok ? t("share.copied") : t("share.copyFailed");
+        setTimeout(() => {
+          if (button.textContent !== old) button.textContent = old;
+        }, 1500);
+      });
+      row.append(label, input, button);
+      return row;
+    };
+    const linkRow = makeRow("share.link", "shareLink");
+    const tokenRow = makeRow("share.token", "shareToken");
+    tokenRow.id = "shareTokenRow";
+    const note = document.createElement("p");
+    note.className = "share-note";
+    const actions = document.createElement("div");
+    actions.className = "share-actions";
+    const revoke = document.createElement("button");
+    revoke.type = "button";
+    revoke.id = "shareRevoke";
+    revoke.className = "btn btn-quiet is-danger";
+    revoke.textContent = t("share.revoke");
+    revoke.addEventListener("click", revokeShare);
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "btn btn-quiet";
+    close.textContent = t("share.close");
+    close.addEventListener("click", hideSharePanel);
+    actions.append(revoke, close);
+    sharePanel.append(title, linkRow, tokenRow, note, actions);
+    els.actionNotice.after(sharePanel);
+    return sharePanel;
+  }
+
+  function paintSharePanel() {
+    if (!sharePanel || !shareInfo) return;
+    const labels = sharePanel.querySelectorAll(".share-row .share-label");
+    if (labels[0]) labels[0].textContent = t("share.link");
+    if (labels[1]) labels[1].textContent = t("share.token");
+    for (const button of sharePanel.querySelectorAll(".share-row button")) button.textContent = t("share.copy");
+    const title = sharePanel.querySelector(".share-title");
+    const link = sharePanel.querySelector("#shareLink");
+    const tokenRow = sharePanel.querySelector("#shareTokenRow");
+    const token = sharePanel.querySelector("#shareToken");
+    const note = sharePanel.querySelector(".share-note");
+    const revoke = sharePanel.querySelector("#shareRevoke");
+    const actions = sharePanel.querySelectorAll(".share-actions button");
+    if (actions[0]) actions[0].textContent = t("share.revoke");
+    if (actions[1]) actions[1].textContent = t("share.close");
+    title.textContent = shareInfo.token
+      ? t("share.uploaded", { title: shareInfo.title || t("common.unknown") })
+      : t("share.shared");
+    link.value = shareInfo.url || "";
+    token.value = shareInfo.token || "";
+    tokenRow.hidden = !shareInfo.token;
+    note.textContent = shareInfo.token ? t("share.tokenNote") : t("share.sharedNote");
+    revoke.hidden = !shareRevokePath;
+  }
+
+  function showSharePanel(info) {
+    ensureSharePanel();
+    shareInfo = {
+      url: info.url || "",
+      token: info.token || "",
+      title: info.title || "",
+      path: info.path || selectedPath || "",
+    };
+    shareRevokePath = shareInfo.path || "";
+    paintSharePanel();
+    sharePanel.hidden = false;
+  }
+
+  function renderShareState(snapshot) {
+    if (!snapshot) {
+      hideSharePanel();
+      return;
+    }
+    // A fresh upload has a one-time token; do not replace it with the
+    // token-less state when refreshSnapshots re-renders the plan.
+    if (shareInfo && shareInfo.path === snapshot.path && shareInfo.token) {
+      sharePanel.hidden = false;
+      return;
+    }
+    if (snapshot.shared && snapshot.shareUrl) {
+      showSharePanel({ url: snapshot.shareUrl, path: snapshot.path, title: snapshotName(snapshot) });
+    } else {
+      hideSharePanel();
+    }
+  }
+
+  function hideSharePanel() {
+    if (sharePanel) sharePanel.hidden = true;
+    shareInfo = null;
+    shareRevokePath = "";
+  }
+
+  async function revokeShare() {
+    if (!shareRevokePath || busy) return;
+    setBusy(true);
+    try {
+      await api.RevokeSnapshotShare(shareRevokePath);
+      hideSharePanel();
+      setLastAction(() => t("action.shareRevoked"));
+      await refreshSnapshots(selectedPath);
+    } catch (err) {
+      setActionNotice(() => message(err), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openShareModal() {
+    if (busy) return;
+    const selected = selectedSnapshot();
+    if (!selected || isInvalidSnapshot(selected) || selected.kind === "pre-apply") return;
+    if (selected.shared) {
+      renderShareState(selected);
+      if (els.shareBtn) els.shareBtn.focus();
+      return;
+    }
+    shareTarget = selected.path;
+    linkTarget = false;
+    els.modalTitle.textContent = t("modal.shareTitle");
+    els.modalBody.textContent = t("modal.shareBody");
+    els.modalNote.textContent = t("modal.shareNote");
+    els.modalNote.classList.remove("is-error");
+    els.confirmBtn.textContent = t("modal.shareConfirm");
+    els.modal.hidden = false;
+    els.cancelBtn.focus();
+  }
+
+  async function confirmShare() {
+    if (!shareTarget || busy) return;
+    const path = shareTarget;
+    setBusy(true);
+    try {
+      let info = null;
+      try {
+        info = await api.ShareSnapshot(path);
+      } catch (err) {
+        els.modalNote.textContent = message(err);
+        els.modalNote.classList.add("is-error");
+        return;
+      }
+      if (!info || info.failed) {
+        els.modalNote.textContent = localizeError(info?.message || t("common.unknownError"));
+        els.modalNote.classList.add("is-error");
+        return;
+      }
+      els.modal.hidden = true;
+      shareTarget = null;
+      await refreshSnapshots(path);
+      showSharePanel({
+        url: info.url,
+        token: info.revokeToken,
+        title: info.title,
+        path,
+      });
+      setLastAction(() => t("action.shareUploaded", { title: info.title || t("common.unknown") }));
+      if (info.warning) setActionNotice(() => localizeError(info.warning), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openLinkImport() {
+    if (busy) return;
+    linkTarget = true;
+    shareTarget = null;
+    els.modalTitle.textContent = t("modal.linkTitle");
+    els.modalBody.textContent = t("modal.linkBody");
+    if (!linkInput) {
+      linkInput = document.createElement("input");
+      linkInput.type = "text";
+      linkInput.id = "linkInput";
+      linkInput.className = "link-input";
+      linkInput.autocomplete = "off";
+      linkInput.spellcheck = false;
+    }
+    linkInput.placeholder = t("modal.linkPlaceholder");
+    els.modalBody.append(linkInput);
+    linkInput.value = "";
+    els.modalNote.textContent = t("modal.linkNote");
+    els.modalNote.classList.remove("is-error");
+    els.confirmBtn.textContent = t("modal.linkConfirm");
+    els.modal.hidden = false;
+    linkInput.focus();
+  }
+
+  async function confirmLinkImport() {
+    if (!linkTarget || busy) return;
+    const raw = linkInput ? linkInput.value.trim() : "";
+    if (!raw) {
+      els.modalNote.textContent = t("modal.linkEmpty");
+      els.modalNote.classList.add("is-error");
+      if (linkInput) linkInput.focus();
+      return;
+    }
+    setBusy(true);
+    try {
+      const snapshot = await api.ImportFromLink(raw);
+      els.modal.hidden = true;
+      linkTarget = false;
+      if (linkInput) linkInput.remove();
+      setLastAction(() => t("action.imported", { name: snapshot.name || t("sidebar.title") }));
+      await refreshSnapshots(snapshot.path);
+      const row = els.snapshotList.querySelector('.snapshot-row[aria-current="true"]');
+      if (row) row.focus();
+    } catch (err) {
+      els.modalNote.textContent = message(err);
+      els.modalNote.classList.add("is-error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function ensureRollbackBanner() {
+    if (rollbackBanner) return rollbackBanner;
+    rollbackBanner = document.createElement("div");
+    rollbackBanner.className = "rollback-banner";
+    rollbackBanner.hidden = true;
+    const text = document.createElement("span");
+    text.className = "rollback-text";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-quiet";
+    button.addEventListener("click", startRollback);
+    rollbackBanner.append(text, button);
+    els.actionNotice.after(rollbackBanner);
+    return rollbackBanner;
+  }
+
+  function paintRollbackBanner() {
+    if (!rollbackBanner) return;
+    const text = rollbackBanner.querySelector(".rollback-text");
+    const button = rollbackBanner.querySelector("button");
+    text.textContent = t("rollback.saved");
+    button.textContent = t("rollback.action");
+  }
+
+  function showRollbackBanner(result) {
+    if (!result || !result.preApply) return;
+    rollbackPath = result.preApply;
+    rollbackConfigDir = install && install.configDir ? String(install.configDir).toLowerCase() : "";
+    ensureRollbackBanner();
+    paintRollbackBanner();
+    rollbackBanner.hidden = false;
+  }
+
+  function hideRollbackBanner() {
+    if (rollbackBanner) rollbackBanner.hidden = true;
+    rollbackPath = "";
+    rollbackConfigDir = "";
+  }
+
+  async function startRollback() {
+    if (!rollbackPath || busy) return;
+    const currentConfigDir = install && install.configDir ? String(install.configDir).toLowerCase() : "";
+    if (!rollbackConfigDir || currentConfigDir !== rollbackConfigDir) {
+      hideRollbackBanner();
+      setActionNotice(() => t("rollback.installChanged"), true);
+      return;
+    }
+    const path = rollbackPath;
+    hideRollbackBanner();
+    await selectSnapshot(path);
+    if (currentPlan) await openRestoreModal();
+  }
+
   function updateControls() {
     // One DOM signal for the easter egg: a write in flight must not be
     // interrupted by a letter landing on the restore button.
@@ -697,7 +1165,11 @@
     els.newSnapshotBtn.disabled = !canCreate;
     els.emptyCreateBtn.disabled = !canCreate;
     els.importBtn.disabled = busy;
+    if (els.linkImportBtn) els.linkImportBtn.disabled = busy;
     els.exportBtn.disabled = busy || !canOperate;
+    if (els.shareBtn) {
+      els.shareBtn.disabled = busy || !canOperate || selected.kind === "pre-apply";
+    }
     els.restoreBtn.disabled = busy || !canOperate || !currentPlan || !currentPlan.hasWrites;
     els.renameBtn.disabled = busy || !canOperate;
     els.dupBtn.disabled = busy || !canOperate;
@@ -1173,6 +1645,29 @@
       meta.title = meta.textContent;
 
       row.append(name);
+      if (snapshot.kind === "pre-apply" || snapshot.lastApplied || snapshot.shared) {
+        const badges = document.createElement("span");
+        badges.className = "snapshot-badges";
+        if (snapshot.kind === "pre-apply") {
+          const badge = document.createElement("span");
+          badge.className = "snapshot-badge is-rollback";
+          badge.textContent = t("snapshot.rollback");
+          badges.append(badge);
+        }
+        if (snapshot.lastApplied) {
+          const badge = document.createElement("span");
+          badge.className = "snapshot-badge is-last";
+          badge.textContent = t("snapshot.lastApplied");
+          badges.append(badge);
+        }
+        if (snapshot.shared) {
+          const badge = document.createElement("span");
+          badge.className = "snapshot-badge is-shared";
+          badge.textContent = t("snapshot.shared");
+          badges.append(badge);
+        }
+        row.append(badges);
+      }
       if (feel) row.append(feel);
       row.append(meta);
       row.addEventListener("click", () => selectSnapshot(snapshot.path));
@@ -1191,7 +1686,11 @@
     selectedPath = path;
     currentPlan = null;
     // A restart/write notice belongs to the snapshot that produced it.
-    if (changed) setActionNotice("");
+    if (changed) {
+      setActionNotice("");
+      hideSharePanel();
+      hideRollbackBanner();
+    }
     renderSnapshots();
     const selectedRow = [...els.snapshotList.querySelectorAll(".snapshot-row")].find((row) => row.dataset.path === path);
     if (selectedRow) selectedRow.focus();
@@ -1273,6 +1772,7 @@
     setPlanStatus(() => (snapshot.loadError
       ? t("snapshot.invalidDetail", { error: localizeError(snapshot.loadError) })
       : t("snapshot.invalidDetailNoError")), true);
+    hideSharePanel();
     renderClientHint();
     updateControls();
   }
@@ -1300,6 +1800,7 @@
     if (desktop) feel.push(desktop);
     els.snapshotFeel.textContent = feel.join(" · ");
     els.snapshotFeel.hidden = feel.length === 0;
+    renderShareState(plan.snapshot);
 
     const source = formatVersion(plan.sourceVersion);
     const target = formatVersion(plan.targetVersion);
@@ -1322,7 +1823,9 @@
     // when none of the three sliders will be written.
     const hasRulers = keys ? keys.renderRulers(els.rulers, plan.changes, t) : false;
     els.rulers.hidden = !hasRulers;
-    els.restoreBtn.textContent = !plan.hasWrites ? t("plan.same") : t("plan.restoreLocal");
+    els.restoreBtn.textContent = plan.snapshot.kind === "pre-apply"
+      ? t("plan.rollback")
+      : (!plan.hasWrites ? t("plan.same") : t("plan.restoreLocal"));
     renderClientHint();
     updateControls();
   }
@@ -1600,18 +2103,31 @@
       if (install) setActionNotice(() => message(err), true);
     }
     const valid = snapshots.filter((snapshot) => !isInvalidSnapshot(snapshot));
-    // Never auto-select a damaged snapshot when a readable one exists; it is
-    // still listed so the player can delete it.
+    const rollbackPoint = (snapshot) => snapshot.kind === "pre-apply";
+    // Never auto-select a damaged snapshot; it stays listed so the player can
+    // delete it. A rollback point may be the remembered last apply (that is the
+    // current state after a rollback), but it is never a fallback candidate.
     const previousSelected = selectedPath;
+    const lastApplied = valid.find((snapshot) => snapshot.lastApplied);
     if (preferredPath && snapshots.some((snapshot) => snapshot.path === preferredPath)) {
       selectedPath = preferredPath;
-    } else if (currentAccount && valid.some((snapshot) => snapshot.account === currentAccount)) {
-      selectedPath = valid.find((snapshot) => snapshot.account === currentAccount).path;
-    } else if (!snapshots.some((snapshot) => snapshot.path === selectedPath)) {
-      const fallback = valid[0] || snapshots[0];
-      selectedPath = fallback ? fallback.path : null;
+    } else if (lastApplied) {
+      selectedPath = lastApplied.path;
+    } else if (currentAccount) {
+      const accountMatch = valid.find((snapshot) => snapshot.account === currentAccount && !rollbackPoint(snapshot));
+      selectedPath = accountMatch
+        ? accountMatch.path
+        : (valid.find((snapshot) => !rollbackPoint(snapshot))?.path || null);
+    } else {
+      // No account and no remembered apply: do not guess a snapshot. The list
+      // is still there; the player picks one.
+      selectedPath = null;
     }
-    if (selectedPath !== previousSelected) setActionNotice("");
+    if (selectedPath !== previousSelected) {
+      setActionNotice("");
+      hideSharePanel();
+      hideRollbackBanner();
+    }
     renderSnapshots();
     if (!install) {
       currentPlan = null;
@@ -1621,7 +2137,7 @@
     }
     if (!selectedPath) {
       currentPlan = null;
-      showEmpty();
+      showEmpty(snapshots.length > 0);
       updateControls();
       return;
     }
@@ -1647,13 +2163,20 @@
     }
   }
 
-  function defaultName() {
+  function nameStamp() {
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
-    const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    return `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  }
+
+  function defaultName() {
     // A neutral name survives share/upload sanitization; an account-named
     // snapshot would be renamed to "分享快照" and become indistinguishable.
-    return t("name.defaultName", { stamp });
+    return t("name.defaultName", { stamp: nameStamp() });
+  }
+
+  function preApplyName() {
+    return t("name.preApply", { stamp: nameStamp() });
   }
 
   // Optional feel context. Values are recorded, never written to the client.
@@ -1911,6 +2434,7 @@
   }
 
   function renderRestoreModal(plan) {
+    const rollback = plan.snapshot.kind === "pre-apply";
     const targetAccount = currentAccount || t("common.unknown");
     const writes = plan.updates + plan.adds;
     let body = t(countKey("modal.body", writes), { writes, kept: plan.kept, skipped: plan.skipped });
@@ -1921,10 +2445,9 @@
     } else {
       body += " " + t("modal.statusClosed");
     }
+    if (!currentAccount) body += " " + t("modal.accountUnknown");
     if (plan.snapshot.account && currentAccount && plan.snapshot.account !== currentAccount) {
       body += " " + t("modal.crossAccount", { source: plan.snapshot.account, target: currentAccount });
-      const own = snapshots.some((snapshot) => snapshot.account === currentAccount);
-      if (!own) body += " " + t("modal.autoBackup");
     }
     els.modalBody.textContent = body;
     if (clientStateUnknown) {
@@ -1935,8 +2458,12 @@
       els.modalNote.textContent = t("modal.noteClosed");
     }
     els.modalNote.classList.remove("is-error");
-    els.modalTitle.textContent = clientRunning ? t("modal.applyTitle") : t("modal.restoreTitle");
-    els.confirmBtn.textContent = clientRunning ? t("modal.confirmApply") : t("modal.confirmWrite");
+    els.modalTitle.textContent = rollback
+      ? t("modal.rollbackTitle")
+      : (clientRunning ? t("modal.applyTitle") : t("modal.restoreTitle"));
+    els.confirmBtn.textContent = rollback
+      ? t("modal.rollbackConfirm")
+      : (clientRunning ? t("modal.confirmApply") : t("modal.confirmWrite"));
   }
 
   async function openRestoreModal() {
@@ -1964,10 +2491,16 @@
     els.modal.hidden = true;
     const fromRecovery = !!recoveryTarget;
     const fromDelete = !!deleteTarget;
+    const fromShare = !!shareTarget;
+    const fromLink = linkTarget;
     restoreTarget = null;
     recoveryTarget = null;
     deleteTarget = null;
-    (fromDelete ? els.deleteBtn : fromRecovery ? els.recoveryBtn : els.restoreBtn).focus();
+    shareTarget = null;
+    linkTarget = false;
+    if (linkInput) linkInput.remove();
+    (fromDelete ? els.deleteBtn : fromRecovery ? els.recoveryBtn : fromShare ? els.shareBtn
+      : fromLink ? els.linkImportBtn : els.restoreBtn).focus();
   }
 
   async function confirmDelete() {
@@ -1981,6 +2514,8 @@
       deleteTarget = null;
       selectedPath = null;
       currentPlan = null;
+      if (rollbackPath === path) hideRollbackBanner();
+      if (shareInfo && shareInfo.path === path) hideSharePanel();
       setLastAction(() => t("action.deleted", { name }));
       await refreshSnapshots();
       const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-current="true"]');
@@ -1995,6 +2530,14 @@
   }
 
   async function confirmRestore() {
+    if (shareTarget) {
+      await confirmShare();
+      return;
+    }
+    if (linkTarget) {
+      await confirmLinkImport();
+      return;
+    }
     if (deleteTarget) {
       await confirmDelete();
       return;
@@ -2026,7 +2569,7 @@
       }
       // When the client state is unknown, treat it as closed: the write is
       // guarded again on the Go side and fails closed if the client is up.
-      const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning, latest.token);
+      const result = await api.Restore(appliedPath, els.includeHardware.checked, !clientStateUnknown && clientRunning, latest.token, preApplyName());
       if (result.failed) {
         els.modalNote.textContent = t("modal.writeFailed", { error: localizeError(result.message || t("common.unknownError")) })
           + (result.backupDir ? ` ${result.backupDir}` : "");
@@ -2036,6 +2579,7 @@
         // then rebuild the plan so a retry never reuses the old values.
         restoreTarget = null;
         await refreshRecovery();
+        showRollbackBanner(result);
         try {
           restoreTarget = withCounts(await api.Plan(appliedPath, els.includeHardware.checked));
           renderRestoreModal(restoreTarget);
@@ -2067,7 +2611,8 @@
         setInstall(install);
       }
       setLastAction(() => {
-        const backupNote = result.autoBackup ? ` · ${t("action.backupSaved")}` : "";
+        const preApply = result.preApply || result.autoBackup;
+        const backupNote = preApply ? ` · ${t("action.rollbackSaved")}` : "";
         const applied = result.written || [];
         return t(countKey("action.appliedFiles", applied.length), { count: applied.length, path: result.backupDir }) + backupNote;
       });
@@ -2081,6 +2626,7 @@
         }, !!result.warning);
       }
       await refreshSnapshots(appliedPath);
+      showRollbackBanner(result);
       const selectedRow = els.snapshotList.querySelector('.snapshot-row[aria-current="true"]');
       if (selectedRow) selectedRow.focus();
       else els.restoreBtn.focus();
@@ -2142,7 +2688,9 @@
   function bindEvents() {
     els.newSnapshotBtn.addEventListener("click", () => openNameModal("create"));
     els.importBtn.addEventListener("click", importSnapshot);
+    els.linkImportBtn.addEventListener("click", openLinkImport);
     els.exportBtn.addEventListener("click", exportSnapshot);
+    els.shareBtn.addEventListener("click", openShareModal);
     els.emptyCreateBtn.addEventListener("click", () => openNameModal("create"));
     els.renameBtn.addEventListener("click", () => openNameModal("rename"));
     els.dupBtn.addEventListener("click", () => openNameModal("duplicate"));
@@ -2213,6 +2761,11 @@
       if (event.key === "Escape") {
         event.preventDefault();
         closeModal();
+        return;
+      }
+      if (event.key === "Enter" && linkInput && document.activeElement === linkInput) {
+        event.preventDefault();
+        confirmLinkImport();
         return;
       }
       if (event.key !== "Tab") return;
@@ -2303,11 +2856,28 @@
       if (isInvalidSnapshot(selected)) renderInvalidDetail(selected);
       else loadPlan();
     }
+    if (sharePanel && !sharePanel.hidden) paintSharePanel();
+    if (rollbackBanner && !rollbackBanner.hidden) paintRollbackBanner();
     if (!els.nameModal.hidden && nameMode) renderNameModalLabels(nameMode);
     if (!els.modal.hidden) {
       if (deleteTarget) renderDeleteModal(deleteTarget);
       else if (restoreTarget) renderRestoreModal(restoreTarget);
       else if (recoveryTarget) renderRecoveryModal(recoveryTarget);
+      else if (shareTarget) {
+        els.modalTitle.textContent = t("modal.shareTitle");
+        els.modalBody.textContent = t("modal.shareBody");
+        els.modalNote.textContent = t("modal.shareNote");
+        els.confirmBtn.textContent = t("modal.shareConfirm");
+      } else if (linkTarget) {
+        els.modalTitle.textContent = t("modal.linkTitle");
+        els.modalBody.textContent = t("modal.linkBody");
+        if (linkInput) {
+          linkInput.placeholder = t("modal.linkPlaceholder");
+          els.modalBody.append(linkInput);
+        }
+        els.modalNote.textContent = t("modal.linkNote");
+        els.confirmBtn.textContent = t("modal.linkConfirm");
+      }
     }
     if (!els.guideModal.hidden) renderGuide();
     if (!els.schemaModal.hidden) renderSchemaPanel(schemaReport);

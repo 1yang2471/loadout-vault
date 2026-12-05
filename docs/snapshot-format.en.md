@@ -28,6 +28,7 @@ in this document, and `site/files/*.lvs` are golden samples read by both test su
   "region": "TENCENT",
   "platform": "HN1",
   "role": "Mid",
+  "kind": "pre-apply",
   "cfgVersion": "16.23.843.7614",
   "resolution": "1920x1080",
   "context": {
@@ -57,6 +58,9 @@ in this document, and `site/files/*.lvs` are golden samples read by both test su
   not a fixed enum: players use their own wording (Top/Jungle/Mid/ADC/Support…). The
   upload form may override the value from the file; overlong input is truncated and
   control characters are removed. The gallery shows “Unclassified” when empty.
+- `kind` is a **local-only marker**, currently only `pre-apply` (the automatic
+  rollback point saved before an apply). Share export, upload and import clear it;
+  the gallery ignores unknown fields, as do older clients.
 
 ## Feel context `context` (optional)
 
