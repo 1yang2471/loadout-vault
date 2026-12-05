@@ -39,6 +39,7 @@ LoadoutVault 使用说明
   最近一次成功应用的快照和设置库撤回码记录在 %APPDATA%\LoadoutVault\state.json 与 shares.json。
 - 主界面右下角的「数据目录」可以直接打开这个文件夹。
 - 「回滚点」是本地快照：不会作为账号/最新快照的回退候选（刚回滚过时会被选中），也不会被「分享到设置库」上传；确认不需要后可以像普通快照一样删除。
+- 如果 shares.json 损坏，客户端会保留 shares.json.corrupt* 并在顶部提示；处理该文件前删除已上传快照，公开副本可能无法撤回。
 - 要删除某份快照：选中后在详情里点「删除」并确认；也可以打开「数据目录」→ snapshots，删除对应的 .lvs 文件后重启应用。
 
 
@@ -145,6 +146,9 @@ It only reads and writes these files in the client's settings folder
 - Snapshots live in %APPDATA%\LoadoutVault\snapshots. The last successful apply
   and gallery revoke codes are kept in state.json and shares.json in the same
   folder.
+- If shares.json is damaged, the app preserves shares.json.corrupt* and shows a
+  banner; deleting an uploaded snapshot before handling that file may leave the
+  public copy unrevocable.
 - The Data folder button in the status bar opens this folder.
 - A rollback point is a local snapshot: it is not a fallback candidate for
   auto-selection (it is selected only when it is the remembered last apply), and

@@ -116,7 +116,7 @@
 
   // The preview mock tracks the shipped desktop version. Keep it in one place
   // instead of letting a stale literal drift from main.go.
-  const PREVIEW_APP_VERSION = "0.4.0";
+  const PREVIEW_APP_VERSION = "0.4.1";
   const demoSnapshot = {
     name: "夜战 · 中单",
     account: "叶的事业#33827",
@@ -362,7 +362,18 @@
       demoInstall.locked = locked;
       return demoInstall;
     },
-    PendingRecovery: async () => ({ found: false, backupDir: "", startedAt: "", files: [] }),
+    PendingRecovery: async () => (new URLSearchParams(location.search).has("newer-broken")
+      ? {
+        found: true,
+        backupDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\restore-20261206-010000-demo",
+        startedAt: "2026-12-06T01:00:00Z",
+        configDir: demoInstall.configDir,
+        files: ["game.cfg"],
+        newerInvalid: true,
+        newerInvalidDir: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\backups\\restore-20261206-020000-broken",
+        newerInvalidError: "读取写入记录失败",
+      }
+      : { found: false, backupDir: "", startedAt: "", files: [] }),
     RecoverBackup: async () => ({ written: [], clientRunning: false }),
     ListInstalls: async () => [],
     CheckUpdate: async () => ({ available: false, version: "", url: "" }),
@@ -416,6 +427,12 @@
         target.shareUrl = "";
       }
     },
+    LocalState: async () => (new URLSearchParams(location.search).has("corrupt-shares")
+      ? {
+        sharesCorrupt: true,
+        sharesBackup: "C:\\Users\\abc\\AppData\\Roaming\\LoadoutVault\\shares.json.corrupt",
+      }
+      : { sharesCorrupt: false, sharesBackup: "" }),
     DeleteSnapshot: async (path) => {
       const index = demoSnapshots.findIndex((snapshot) => snapshot.path === path);
       if (index < 0) throw new Error("快照不存在");
@@ -494,6 +511,8 @@
   let rollbackBanner = null;
   let rollbackPath = "";
   let rollbackConfigDir = "";
+  let localState = null;
+  let stateBanner = null;
 
   const SCHEMA_DIFF_KEYS = ["added", "removed", "typeChanged", "addedFiles", "removedFiles"];
   const SCHEMA_LIST_LIMIT = 40;
@@ -1137,6 +1156,58 @@
     if (rollbackBanner) rollbackBanner.hidden = true;
     rollbackPath = "";
     rollbackConfigDir = "";
+  }
+
+  // A corrupt shares file is preserved on disk, but the app no longer knows
+  // which snapshots are public. The warning is persistent so a delete cannot
+  // silently orphan an upload whose revoke code now only exists in the backup.
+  function ensureStateBanner() {
+    if (stateBanner) return stateBanner;
+    stateBanner = document.createElement("div");
+    stateBanner.className = "state-banner";
+    stateBanner.hidden = true;
+    const text = document.createElement("span");
+    text.className = "state-text";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-quiet";
+    button.addEventListener("click", () => {
+      api.OpenDataFolder().catch(() => {});
+    });
+    stateBanner.append(text, button);
+    els.actionNotice.after(stateBanner);
+    return stateBanner;
+  }
+
+  function paintStateBanner() {
+    if (!stateBanner || !localState) return;
+    const text = stateBanner.querySelector(".state-text");
+    const button = stateBanner.querySelector("button");
+    text.textContent = t("state.sharesCorrupt", { path: localState.sharesBackup || "" });
+    button.textContent = t("state.openData");
+  }
+
+  function showStateBanner(info) {
+    localState = info;
+    ensureStateBanner();
+    paintStateBanner();
+    stateBanner.hidden = false;
+  }
+
+  function hideStateBanner() {
+    localState = null;
+    if (stateBanner) stateBanner.hidden = true;
+  }
+
+  async function refreshLocalState() {
+    let info = null;
+    try {
+      info = await api.LocalState();
+    } catch {
+      info = null;
+    }
+    if (info && info.sharesCorrupt) showStateBanner(info);
+    else hideStateBanner();
   }
 
   async function startRollback() {
@@ -2157,6 +2228,7 @@
       await refreshClientState();
       await refreshRecovery();
       await refreshSnapshots();
+      await refreshLocalState();
       await refreshSchemaBadge();
     } finally {
       setBusy(false);
@@ -2353,20 +2425,31 @@
       els.recoveryText.textContent = t("recovery.invalid", { error: localizeError(recovery.error || t("common.unknown")) });
       return;
     }
+    const noteNewer = () => {
+      if (recovery.newerInvalid) {
+        els.recoveryText.textContent += " " + t("recovery.newerBroken", {
+          path: recovery.newerInvalidDir || "",
+        });
+      }
+    };
     if (!recovery.configDir) {
       els.recoveryText.textContent = t("recovery.old");
+      noteNewer();
       return;
     }
     if (!install) {
       els.recoveryText.textContent = t("recovery.needInstall");
+      noteNewer();
       return;
     }
     if (String(recovery.configDir).toLowerCase() !== String(install.configDir).toLowerCase()) {
       els.recoveryText.textContent = t("recovery.otherInstall");
+      noteNewer();
       return;
     }
     const count = (recovery.files || []).length;
     els.recoveryText.textContent = t(countKey("recovery.pending", count), { count });
+    noteNewer();
     els.recoveryBtn.hidden = false;
   }
 
@@ -2382,7 +2465,9 @@
   function renderDeleteModal(snapshot) {
     els.modalTitle.textContent = t("modal.deleteTitle");
     els.modalBody.textContent = t("modal.deleteBody", { name: snapshotName(snapshot) });
-    els.modalNote.textContent = t("modal.deleteNote");
+    let note = t("modal.deleteNote");
+    if (localState) note += " " + t("modal.sharesCorruptWarn");
+    els.modalNote.textContent = note;
     els.modalNote.classList.remove("is-error");
     els.confirmBtn.textContent = t("modal.deleteAction");
   }
@@ -2858,6 +2943,7 @@
     }
     if (sharePanel && !sharePanel.hidden) paintSharePanel();
     if (rollbackBanner && !rollbackBanner.hidden) paintRollbackBanner();
+    if (stateBanner && !stateBanner.hidden) paintStateBanner();
     if (!els.nameModal.hidden && nameMode) renderNameModalLabels(nameMode);
     if (!els.modal.hidden) {
       if (deleteTarget) renderDeleteModal(deleteTarget);
@@ -2918,6 +3004,7 @@
     await refreshClientState();
     await refreshRecovery();
     await refreshSnapshots();
+    await refreshLocalState();
     await refreshSchemaBadge();
     scheduleGuide();
     checkUpdate();

@@ -55,6 +55,9 @@ func TestPendingRecoveryPrefersValidJournalOverNewerBrokenOne(t *testing.T) {
 	if !info.Found || info.Invalid || info.BackupDir != valid {
 		t.Fatalf("pending = %+v; want the older valid recovery %s", info, valid)
 	}
+	if !info.NewerInvalid || info.NewerInvalidDir != broken || info.NewerInvalidError == "" {
+		t.Fatalf("pending = %+v; want the newer broken journal surfaced", info)
+	}
 }
 
 func TestRecoverBackupRefusesAnotherInstall(t *testing.T) {

@@ -45,7 +45,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - `CreateSnapshot` 读 `PersistedSettings.json` 后必须校验是合法 JSON：客户端正在写入时可能读到半截文件，不校验会把坏快照存进库。
 - `LoadSnapshot` 拒绝重复 `manifest.json` 条目、要求 `game.cfg` + `PersistedSettings.json` 核心文件齐备，只接受三个核心文件、manifest 上限 256KB；避免静默加载出空计划或夹带额外文件的坏快照。
 - `ApplyPlan` 在任何写入前检查备份目录已有同名文件，整体拒绝，不覆盖旧备份。
-- **中断写入靠备份目录里的 `.applying.json` 标记识别**：写入前落下，全部成功或回滚成功才删除；崩溃时它留着。启动时 `PendingRecovery` 扫 `backups/`（按 `restore-<时间戳>-*` 目录名取最新）并让 UI 提示，`RecoverBackup` 只还原备份里存在的文件，并按记录里的 perm 复原只读属性。**不要**把标记的删除改成无条件执行，否则崩溃状态就再也无法识别。
+- **中断写入靠备份目录里的 `.applying.json` 标记识别**：写入前落下，全部成功或回滚成功才删除；崩溃时它留着。启动时 `PendingRecovery` 扫 `backups/`（按 `restore-<时间戳>-*` 目录名取最新）并让 UI 提示；可恢复项优先，更新的损坏项用 `newerInvalid*` 一并提示。`RecoverBackup` 只还原备份里存在的文件，并按记录里的 perm 复原只读属性。**不要**把标记的删除改成无条件执行，否则崩溃状态就再也无法识别。
 - **恢复必须认准客户端安装**：journal 记录 `configDir`，`RestoreBackup` 校验当前配置目录与记录一致，不一致直接拒绝；双客户端下把 CN 的旧文件写进国际服是数据丢失。损坏的 journal 要在横幅里显示，不能静默 `continue`。切换/重新检测安装后要刷新恢复横幅。
 - 崩溃恢复实测在 `internal/lolcfg/recovery_test.go`：四种"写到第几个文件"的状态都用真实写入原语重建，恢复后必须与原文件逐字节一致。
 - Riot Client API 客户端：不跟随重定向（`CheckRedirect` 返回 `http.ErrUseLastResponse`），共享一个 `http.Client` 避免连接泄漏，调用后 `CloseIdleConnections()`。
@@ -74,7 +74,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - **国内直连 Cloudflare 不稳定**：这是部署选型的已知取舍，已在 README/CHANGELOG 记录；不要声称国内外都快。
 - **版本资源在 `build/windows/winres.json`**：`main.go`/`.iss` 改了版本还要同步 `file_version`/`product_version` 并 `go generate ./...` 重建 `rsrc_windows_*.syso`，否则 exe 属性仍显示旧版本。
 - **应用前快照（回滚点）**：每次 `Restore` 都先存一份 `kind: "pre-apply"` 快照，失败就中止写入；`RestoreInfo.preApply` 返回路径，前端显示一键回滚。回滚点不作为自动选中的回退候选（账号匹配/最新快照），仅在它是 lastApplied（例如刚回滚过）时被选中；不允许 `ShareSnapshot`。`kind` 只在本机有意义，导出/上传/导入都清空。
-- **自动选中**：`state.json` 记录 lastApplied；`ListSnapshots` 标 `lastApplied`。启动优先它，其次当前账号的非回滚点；账号未知不猜。`Restore` 成功后写 lastApplied。`state.json`/`shares.json` 用 `writeJSONAtomic`，损坏只忽略、不阻断列表；`shares.json` 损坏先改名 `.corrupt`，别让重写抹掉撤回码。
+- **自动选中**：`state.json` 记录 lastApplied；`ListSnapshots` 标 `lastApplied`。启动优先它，其次当前账号的非回滚点；账号未知不猜。`Restore` 成功后写 lastApplied。`state.json`/`shares.json` 用 `writeJSONAtomic`，损坏不阻断列表；`shares.json` 损坏改名 `.corrupt` 并由 `LocalState` 提示，别让重写抹掉撤回码。
 - **客户端设置库**：`gallery.go` 的 `ShareSnapshot` 只发 `sanitizeForShare` 副本；`ImportFromLink` 只接受配置的 gallery scheme/host（跨 host 重定向直接拒绝）、限 24MB、走 `LoadSnapshot`/`importSnapshotFile`；不做通用 URL 下载器。上传返回撤回码，`shares.json` 只存原始 token；服务端只在 KV metadata 存 SHA-256，列表端点不读该字段。
 - **站点撤回**：`DELETE /api/snapshots/:id` 用 `X-Revoke-Token`；上传响应带 `revokeToken`；`buildMetadata(profile, revokeHash)`；旧上传没有 hash 返回 403。示例 `.lvs` 是少量演示键，详情里明确标注，不要再写成完整配置。
 - **文件大小**：`site/app.js` 已到 20,476B（钩子上限 20,480），下次改它之前必须先拆模块，不要再往里加；`frontend/dist/index.html` 19,447B，余量也不多。

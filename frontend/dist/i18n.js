@@ -66,6 +66,7 @@
         otherInstall: "上次写入属于另一个客户端安装；请切换回该客户端后再还原。",
         pending: "上次向本机的写入没有完成（涉及 {count} 个文件），当前可能是新旧混合的设置。",
         pendingOne: "上次向本机的写入没有完成（涉及 1 个文件），当前可能是新旧混合的设置。",
+        newerBroken: "另外发现一个更新的损坏写入记录（无法自动恢复）：{path}",
       },
       empty: {
         title: "还没有快照",
@@ -124,6 +125,7 @@
         deleteTitle: "删除这份快照？",
         deleteBody: "将删除「{name}」的 .lvs 文件，无法撤销；不会改动游戏设置。",
         deleteNote: "只删除快照文件，备份与游戏设置不受影响。",
+        sharesCorruptWarn: "注意：分享记录曾损坏，这份快照可能已经上传；删除后公开副本可能无法撤回。",
         deleteAction: "删除",
         applyTitle: "应用这份快照？",
         restoreTitle: "还原这份快照？",
@@ -327,6 +329,10 @@
         saved: "已保存应用前快照；不满意可以一键回滚。",
         action: "回滚到应用前",
         installChanged: "客户端安装已切换，回滚点仍在左侧列表里；请重新选中后再回滚。",
+      },
+      state: {
+        sharesCorrupt: "分享记录损坏，已保留为 {path}。删除快照可能让公开副本无法撤回；请先处理这个文件。",
+        openData: "打开数据目录",
       },
       update: { available: "v{version} 可用", title: "有新版本，点此打开发布页" },
       egg: { close: "关闭" },

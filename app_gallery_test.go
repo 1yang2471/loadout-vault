@@ -280,6 +280,33 @@ func TestCorruptSharesFileIsPreserved(t *testing.T) {
 	}
 }
 
+func TestLocalStateReportsCorruptShares(t *testing.T) {
+	app, _ := newTestInstall(t)
+	if info := app.LocalState(); info.SharesCorrupt || info.SharesBackup != "" {
+		t.Fatalf("fresh local state = %+v; want no warning", info)
+	}
+	if err := os.MkdirAll(filepath.Dir(app.sharesPath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app.sharesPath(), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info := app.LocalState()
+	if !info.SharesCorrupt || info.SharesBackup == "" {
+		t.Fatalf("corrupt local state = %+v; want a visible warning", info)
+	}
+	if _, err := os.Stat(info.SharesBackup); err != nil {
+		t.Fatalf("reported backup does not exist: %v", err)
+	}
+	// Moving the preserved file away is how the player clears the warning.
+	if err := os.Remove(info.SharesBackup); err != nil {
+		t.Fatal(err)
+	}
+	if info := app.LocalState(); info.SharesCorrupt {
+		t.Fatalf("warning survived after the backup was removed: %+v", info)
+	}
+}
+
 func TestGalleryLinkParsing(t *testing.T) {
 	app := NewApp()
 	app.galleryBase = "https://loadout-vault.pages.dev"

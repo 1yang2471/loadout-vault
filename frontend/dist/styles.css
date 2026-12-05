@@ -769,11 +769,25 @@ input[type="text"]:focus-visible {
   font-size: 13px;
 }
 .rollback-text { color: var(--ink-2); }
+.state-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--danger);
+  background: var(--surface);
+  font-size: 13px;
+}
+.state-text { color: var(--ink-2); }
 
 @media (max-width: 720px) {
   .share-row { flex-wrap: wrap; }
   .share-label { width: 100%; }
   .rollback-banner { flex-direction: column; align-items: flex-start; }
+  .state-banner { flex-direction: column; align-items: flex-start; }
 }
 
 @media (prefers-reduced-motion: reduce) {

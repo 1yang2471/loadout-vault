@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -34,6 +35,15 @@ type shareRecord struct {
 
 type shareState struct {
 	Shares []shareRecord `json:"shares"`
+}
+
+// LocalStateInfo reports a local-state problem the UI should show. A corrupt
+// shares file is preserved, but its revoke tokens are no longer known to the
+// app; deleting a snapshot before the backup is handled could orphan a public
+// copy, so the UI warns instead of silently treating it as "never shared".
+type LocalStateInfo struct {
+	SharesCorrupt bool   `json:"sharesCorrupt"`
+	SharesBackup  string `json:"sharesBackup,omitempty"`
 }
 
 func (a *App) statePath() string {
@@ -126,6 +136,26 @@ func (a *App) readSharesLocked() shareState {
 
 func (a *App) writeSharesLocked(state shareState) error {
 	return writeJSONAtomic(a.sharesPath(), state, 0o600)
+}
+
+// LocalState preserves a corrupt live file first, then reports the newest
+// preserved backup. The warning stays until the player moves or deletes that
+// file (after saving any tokens they still need).
+func (a *App) LocalState() LocalStateInfo {
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
+	// This moves a corrupt live file to its .corrupt backup; the returned
+	// share state is irrelevant here.
+	_ = a.readSharesLocked()
+	info := LocalStateInfo{}
+	matches, err := filepath.Glob(a.sharesPath() + ".corrupt*")
+	if err != nil || len(matches) == 0 {
+		return info
+	}
+	sort.Strings(matches)
+	info.SharesCorrupt = true
+	info.SharesBackup = matches[len(matches)-1]
+	return info
 }
 
 // sharesByPath maps a cleaned snapshot path to its uploaded gallery copy. The

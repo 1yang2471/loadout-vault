@@ -62,6 +62,7 @@
         otherInstall: "The last apply belongs to another client install. Switch back to that client before restoring.",
         pending: "The last apply did not finish ({count} files). Settings may be a mix of old and new.",
         pendingOne: "The last apply did not finish (1 file). Settings may be a mix of old and new.",
+        newerBroken: "A newer damaged apply record was also found (it cannot be restored automatically): {path}",
       },
       empty: {
         title: "No snapshots yet",
@@ -120,6 +121,7 @@
         deleteTitle: "Delete this snapshot?",
         deleteBody: "This removes the .lvs file for “{name}”. It cannot be undone and does not change game settings.",
         deleteNote: "Only the snapshot file is removed; backups and game settings are untouched.",
+        sharesCorruptWarn: "Note: the share record is damaged, so this snapshot may already be public; deleting it could leave the upload unrevocable.",
         deleteAction: "Delete",
         applyTitle: "Apply this snapshot?",
         restoreTitle: "Restore this snapshot?",
@@ -323,6 +325,10 @@
         saved: "A pre-apply snapshot is saved; roll back with one click if needed.",
         action: "Roll back to pre-apply",
         installChanged: "The client install changed. The rollback point is still in the list; select it again to roll back.",
+      },
+      state: {
+        sharesCorrupt: "The share record is damaged and was preserved as {path}. Deleting a snapshot could leave a public upload unrevocable; handle this file first.",
+        openData: "Open data folder",
       },
       update: { available: "v{version} available", title: "A newer build is available; open the release page" },
       egg: { close: "Close" },

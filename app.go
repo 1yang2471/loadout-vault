@@ -914,6 +914,11 @@ type RecoveryInfo struct {
 	// skipping it; it must not offer the automatic restore.
 	Invalid bool   `json:"invalid,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// NewerInvalid reports a damaged, newer journal that cannot be restored but
+	// must not be hidden behind an older valid recovery.
+	NewerInvalid      bool   `json:"newerInvalid,omitempty"`
+	NewerInvalidDir   string `json:"newerInvalidDir,omitempty"`
+	NewerInvalidError string `json:"newerInvalidError,omitempty"`
 }
 
 type RecoveryResult struct {
@@ -961,6 +966,11 @@ func (a *App) PendingRecovery() (RecoveryInfo, error) {
 		validName = entry.Name()
 	}
 	if newestValid != nil {
+		if newestInvalid != nil && invalidName > validName {
+			newestValid.NewerInvalid = true
+			newestValid.NewerInvalidDir = newestInvalid.BackupDir
+			newestValid.NewerInvalidError = newestInvalid.Error
+		}
 		return *newestValid, nil
 	}
 	if newestInvalid != nil {
