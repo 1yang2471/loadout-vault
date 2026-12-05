@@ -111,9 +111,9 @@ func cmdSnapshot(args []string) {
 	if err := validateDPI(*dpi); err != nil {
 		fatal(err)
 	}
-	release := lockInstance()
-	defer release()
 	cfg, region := findInstall(*dir)
+	release := lockInstance(cfg)
+	defer release()
 	ctx := lolcfg.SnapshotContext{DPI: *dpi, Mouse: *mouse}
 	if ptr, err := osinput.ReadPointer(); err == nil {
 		ctx.OSPointerSpeed = ptr.Speed
@@ -221,13 +221,13 @@ func cmdRestore(args []string) {
 		usage()
 		os.Exit(2)
 	}
-	release := lockInstance()
+	cfg, _ := findInstall(*dir)
+	release := lockInstance(cfg)
 	defer release()
 	snap, err := lolcfg.LoadSnapshot(fs.Arg(0))
 	if err != nil {
 		fatal(err)
 	}
-	cfg, _ := findInstall(*dir)
 	target, err := lolcfg.ReadFileSet(cfg)
 	if err != nil {
 		fatal(err)
@@ -332,14 +332,11 @@ func fatal(err error) {
 	os.Exit(1)
 }
 
-// lockInstance takes the cross-process lock shared with the GUI. Snapshot and
-// restore touch the same files the GUI does, so they must not overlap.
-func lockInstance() func() {
-	path, err := lockfile.DefaultPath()
-	if err != nil {
-		fatal(fmt.Errorf("cannot locate the lock file: %w", err))
-	}
-	lock, err := lockfile.Acquire(path)
+// lockInstance takes the cross-process lock shared with the GUI for one install.
+// Snapshot and restore touch the same files the GUI does, so they must not
+// overlap.
+func lockInstance(configDir string) func() {
+	lock, err := lockfile.Acquire(lockfile.PathForConfigDir(configDir))
 	if err != nil {
 		if errors.Is(err, lockfile.ErrBusy) {
 			fatal(fmt.Errorf("another LoadoutVault process is using the settings; try again later"))

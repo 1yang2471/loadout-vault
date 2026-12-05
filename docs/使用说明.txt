@@ -17,7 +17,7 @@ LoadoutVault 使用说明
    顺手选一下常用位置，填一下鼠标 DPI 和型号（可选）：只做记录，方便别人参考，不会写进游戏。
    桌面分辨率、刷新率和 DPI 缩放也会自动记录，同样只作参考。
 3. 退出登录，换成另一个账号。
-4. 在左侧选中刚才的快照，点「还原到本机」。客户端运行中也能写入，重启客户端或下一局生效。
+4. 在左侧选中刚才的快照，点「还原到本机」。建议先完全退出客户端再还原：运行中写入的 PersistedSettings.json 可能在退出时被缓存回写覆盖。
 5. 重启客户端，设置生效。
    之后在游戏里继续调整设置，也会正常保存，不会被工具挡住。
 
@@ -64,7 +64,7 @@ LoadoutVault 使用说明
   想换另一个，点右上角「重新检测」再选。
 
 应用后没生效？
-  完全退出客户端再重新打开。应用时客户端正在运行的话，重启后生效。
+  完全退出客户端再重新打开。应用时客户端还在运行的话，退出时的缓存回写可能覆盖刚写入的值；建议先完全退出客户端，再还原。
 
 游戏内改设置保存不了？
   看详情页的「锁定设置」是不是开着。锁定会禁止游戏改写配置，
@@ -107,8 +107,9 @@ First run
    Desktop resolution, refresh rate and DPI scale are captured automatically
    for reference as well.
 3. Log out and switch to the other account.
-4. Select the snapshot in the sidebar and click Restore to this PC. Writing
-   works while the client is running; restart it or finish the game to apply.
+4. Select the snapshot in the sidebar and click Restore to this PC. Fully quit
+   the client before restoring: a PersistedSettings.json written while it
+   runs may be overwritten by the client's cache on exit.
 5. Restart the client. Settings apply, and later in-game changes save normally.
 
 Use the language selector in the top-right to switch between 中文 and English
@@ -154,8 +155,9 @@ Both CN and global clients installed?
   Detect again to switch later.
 
 Applied but nothing changed?
-  Fully exit and restart the client. If it was running during the apply, the
-  settings take effect on restart.
+  Fully exit and restart the client. If it was running during the apply, its
+  cached values may overwrite the restored settings on exit; fully quit the
+  client first, then restore.
 
 In-game changes do not save?
   Check whether Lock settings is enabled on the detail page. Unlock it before

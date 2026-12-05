@@ -7,7 +7,8 @@
 // pages and sort the result themselves.
 
 const DEFAULT_LIMIT = 100;
-const MAX_LIMIT = 200;
+// Cloudflare KV list returns at most 1000 keys per call.
+const MAX_LIMIT = 1000;
 const PREFIX = "snapshots/";
 const CURSOR_VERSION = "v1.";
 

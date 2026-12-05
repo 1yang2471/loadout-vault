@@ -177,15 +177,13 @@ func (a *App) logf(format string, args ...any) {
 func (a *App) beginWrite() { a.writing.Add(1) }
 func (a *App) endWrite()   { a.writing.Add(-1) }
 
-// acquireProcessLock takes the cross-process instance lock that keeps the GUI
-// and the CLI from touching the same install at the same time. Callers must
-// already hold writeMu: the order is always writeMu, then the process lock.
-func (a *App) acquireProcessLock() (func(), error) {
-	path, err := lockfile.DefaultPath()
-	if err != nil {
-		return nil, fmt.Errorf("无法定位进程锁文件：%w", err)
-	}
-	lock, err := lockfile.Acquire(path)
+// acquireInstallLock takes the cross-process lock for one install. It keeps the
+// GUI and the CLI from touching the same install at the same time; because the
+// lock file lives inside the install, different Windows users of the same
+// install exclude each other too. Callers must already hold writeMu: the order
+// is always writeMu, then the install lock.
+func (a *App) acquireInstallLock(inst InstallInfo) (func(), error) {
+	lock, err := lockfile.Acquire(lockfile.PathForConfigDir(inst.ConfigDir))
 	if err != nil {
 		if errors.Is(err, lockfile.ErrBusy) {
 			return nil, fmt.Errorf("另一个 LoadoutVault 进程正在读写设置，请稍后再试")
@@ -346,12 +344,8 @@ func (a *App) UseInstall(path string) (InstallInfo, error) {
 func (a *App) SetLocked(locked bool) (InstallInfo, error) {
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
-	release, err := a.acquireProcessLock()
-	if err != nil {
-		a.logf("切换锁定失败（进程锁）: %v", err)
-		return InstallInfo{}, err
-	}
-	defer release()
+	// The write guard covers the whole operation, including install resolution,
+	// so the window close guard cannot interrupt it.
 	a.beginWrite()
 	defer a.endWrite()
 	inst, err := a.installInfo()
@@ -359,6 +353,12 @@ func (a *App) SetLocked(locked bool) (InstallInfo, error) {
 		a.logf("切换锁定失败（定位安装）: %v", err)
 		return InstallInfo{}, err
 	}
+	release, err := a.acquireInstallLock(inst)
+	if err != nil {
+		a.logf("切换锁定失败（进程锁）: %v", err)
+		return InstallInfo{}, err
+	}
+	defer release()
 	if a.ensureClosed != nil {
 		if err := a.ensureClosed(); err != nil {
 			a.logf("切换锁定失败（客户端未关闭）: %v", err)
@@ -430,16 +430,16 @@ type SnapshotMeta struct {
 func (a *App) CreateSnapshot(installRoot, name string, meta SnapshotMeta) (SnapshotInfo, error) {
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
-	release, err := a.acquireProcessLock()
+	inst, err := a.resolveInstall(installRoot)
+	if err != nil {
+		return SnapshotInfo{}, err
+	}
+	release, err := a.acquireInstallLock(inst)
 	if err != nil {
 		a.logf("创建快照失败（进程锁）: %v", err)
 		return SnapshotInfo{}, err
 	}
 	defer release()
-	inst, err := a.resolveInstall(installRoot)
-	if err != nil {
-		return SnapshotInfo{}, err
-	}
 	var ctx lolcfg.SnapshotContext
 	if clean := sanitizeContext(&lolcfg.SnapshotContext{DPI: meta.DPI, Mouse: meta.Mouse, OSPointerSpeed: meta.OSPointerSpeed, OSAccel: meta.OSAccel}); clean != nil {
 		ctx = *clean
@@ -743,18 +743,31 @@ func (a *App) Restore(snapshotPath string, includeHardware bool, allowRunning bo
 	defer a.restoring.Store(false)
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
-	release, err := a.acquireProcessLock()
+	// The write guard covers the whole operation, including install resolution,
+	// so the window close guard cannot interrupt it.
+	a.beginWrite()
+	defer a.endWrite()
+	inst, err := a.installInfo()
+	if err != nil {
+		a.logf("还原失败（定位安装）: %v", err)
+		return RestoreInfo{}, err
+	}
+	release, err := a.acquireInstallLock(inst)
 	if err != nil {
 		a.logf("还原失败（进程锁）: %v", err)
 		return RestoreInfo{}, err
 	}
 	defer release()
-	a.beginWrite()
-	defer a.endWrite()
-	plan, snap, inst, err := a.buildPlan(snapshotPath, includeHardware)
+	plan, snap, planInst, err := a.buildPlan(snapshotPath, includeHardware)
 	if err != nil {
 		a.logf("还原失败（读取计划）: %v", err)
 		return RestoreInfo{}, err
+	}
+	// The plan must belong to the install that is locked: UseInstall can move
+	// the selection between the lock and the plan build.
+	if !strings.EqualFold(planInst.ConfigDir, inst.ConfigDir) {
+		a.logf("还原失败（安装路径在加锁后发生变化）: %s -> %s", inst.ConfigDir, planInst.ConfigDir)
+		return RestoreInfo{}, fmt.Errorf("安装路径在加锁后发生变化，请重试")
 	}
 	if planToken == "" {
 		return RestoreInfo{}, fmt.Errorf("缺少计划标识，请重新预览后再还原")
@@ -911,12 +924,8 @@ func (a *App) PendingRecovery() (RecoveryInfo, error) {
 func (a *App) RecoverBackup(backupDir string) (RecoveryResult, error) {
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
-	release, err := a.acquireProcessLock()
-	if err != nil {
-		a.logf("恢复备份失败（进程锁）: %v", err)
-		return RecoveryResult{}, err
-	}
-	defer release()
+	// The write guard must already cover install resolution: the window close
+	// guard must not interrupt the operation while the install is being found.
 	a.beginWrite()
 	defer a.endWrite()
 	if err := a.ensureBackupPath(backupDir); err != nil {
@@ -928,6 +937,12 @@ func (a *App) RecoverBackup(backupDir string) (RecoveryResult, error) {
 		a.logf("恢复备份失败（定位安装）: %v", err)
 		return RecoveryResult{}, err
 	}
+	release, err := a.acquireInstallLock(inst)
+	if err != nil {
+		a.logf("恢复备份失败（进程锁）: %v", err)
+		return RecoveryResult{}, err
+	}
+	defer release()
 	written, err := lolcfg.RestoreBackup(backupDir, inst.ConfigDir)
 	if err != nil {
 		a.logf("恢复备份失败（%s -> %s）: %v", backupDir, inst.ConfigDir, err)

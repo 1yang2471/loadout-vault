@@ -26,7 +26,19 @@
     toProfile,
     applyStatic,
   } = core;
-  const url = window.LVUrl;
+  const url = window.LVUrl || {
+    MAX_LIMIT: 6000,
+    apply() {},
+    applyFilters: () => ({ role: "" }),
+    bind() {},
+    start() {},
+    sync() {},
+    lockScroll() {},
+    unlockScroll() {},
+    keepFilter() {},
+    show: (profile) => Detail.open(profile),
+    closeDetail: () => Detail.close(),
+  };
 
   const PAGE_SIZE = 60;
   const SEARCH_DELAY = 150;
@@ -63,7 +75,7 @@
   let uploadsPromise = null;
   let searchTimer = null;
   let pendingRole = "";
-  let lastRender = { lang: "", ids: [] };
+  let lastRender = { lang: "", profiles: [] };
 
   function allProfiles() {
     return [...uploadedProfiles, ...sampleProfiles];
@@ -129,16 +141,15 @@
     const grid = $("grid");
     const keepFocus = focusedCardId();
     const visible = list.slice(0, state.limit);
-    const ids = visible.map((profile) => profile.id);
-    // Only "load more" appends; any filter/order change rebuilds all cards.
+    // Only "load more" appends; a filter, order or content change rebuilds.
     const append = lastRender.lang === state.lang
-      && ids.length > lastRender.ids.length
-      && lastRender.ids.every((id, index) => id === ids[index]);
+      && visible.length > lastRender.profiles.length
+      && lastRender.profiles.every((profile, index) => profile === visible[index]);
     if (!append) grid.textContent = "";
-    for (const profile of visible.slice(append ? lastRender.ids.length : 0)) {
+    for (const profile of visible.slice(append ? lastRender.profiles.length : 0)) {
       grid.append(card(profile, (target) => url.show(target)));
     }
-    lastRender = { lang: state.lang, ids };
+    lastRender = { lang: state.lang, profiles: visible };
     const remaining = list.length - visible.length;
     const more = $("loadMore");
     // At the capped limit the button could not show anything new, so hide it
@@ -236,9 +247,11 @@
       groups.push({ options: [{ value: "unknown", label: t("filters.unknown") }] });
     }
     fillSelect($("platform"), groups, state.platform);
+    url.keepFilter($("platform"), state.platform, platformLabel(state.platform, state.platform));
     const presentResolutions = [...new Set(all.map((profile) => profile.resolution).filter(Boolean))];
     const resolutions = [...new Set([...KNOWN_RESOLUTIONS, ...presentResolutions])].sort();
     fillSelect($("resolution"), [{ options: resolutions.map((value) => ({ value, label: value })) }], state.resolution);
+    url.keepFilter($("resolution"), state.resolution);
     refreshRoleChips();
   }
 

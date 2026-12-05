@@ -2,10 +2,11 @@
 
 ## 未发布
 
-- **站点可分享、可后退**：筛选、搜索、分页和详情写入 URL（`q`/`region`/`platform`/`role`/`resolution`/`limit`/`snap`），刷新保留筛选，详情可分享；打开详情增加历史条目，关闭走后退，直接带 `snap` 的链接关闭时只清理参数。加载更多改为只追加新卡片，不再重绘已加载内容。移动端语言选择提升到 44px。
-- **云函数游标自校验**：`nextCursor` 改为服务端信封（`v1.` + base64url），格式错误或跨查询的游标在访问 KV 前返回 400；已签发的游标遇到 KV 瞬时故障返回 500，不再被误判为游标失效。旧版裸游标需从第一页重新加载。
+- **站点可分享、可后退**：筛选、搜索、分页和详情写入 URL（`q`/`region`/`platform`/`role`/`resolution`/`limit`/`snap`），刷新保留筛选，详情可分享；直接带 `snap` 的深链会先把当前条目改写为画廊、再 push 详情，Back/Esc/X 都只关闭弹窗。URL 里未知的 `platform`/`resolution` 会作为临时选项保留显示，不再出现“下拉显示全部、实际仍在过滤”的矛盾；URL 里的角色别名（如 `midlane`/`jg`）会归一化。加载更多按 profile 对象身份判断，只追加新卡片；上传刷新替换对象时会全量重建，避免旧摘要残留。移动端按钮、位置 chip、页脚链接、弹层输入与语言选择统一 44px。
+- **云函数游标自校验**：`nextCursor` 改为服务端信封（`v1.` + base64url），格式错误或跨查询的游标在访问 KV 前返回 400；已签发的游标遇到 KV 瞬时故障返回 500，不再被误判为游标失效。旧版裸游标需从第一页重新加载。单页上限提到 1000（KV list 上限），站点 10 页可覆盖 1 万条。
 - **还原前确认计划未过期**：`Plan` 返回计划 token（覆盖快照与目标三文件原始字节、是否迁移硬件键），`Restore` 必须携带且匹配；预览后目标文件或快照发生变化会拒绝写入并要求重新预览。
-- **GUI 与 CLI 互斥**：新增 `internal/lockfile`，GUI 的快照创建/还原/恢复/锁定操作与 CLI 的 snapshot/restore 共用 `%APPDATA%\LoadoutVault\instance.lock`（同一 Windows 用户内互斥），避免两个进程交错写同一安装。
+- **GUI 与 CLI 互斥**：新增 `internal/lockfile`，GUI 的快照创建/还原/恢复/锁定与 CLI 的 snapshot/restore 共用安装目录下的 `Game/Config/.loadoutvault.lock`（Windows 隐藏属性，国际服为 `Config/.loadoutvault.lock`）；同一安装即使被不同 Windows 用户操作也互斥。
+- **运行中还原明确警示**：保留“客户端运行中也可写入”，但弹层、状态栏和使用说明明确提示：退出客户端时可能用内存缓存回写 `PersistedSettings.json`，覆盖刚还原的值，建议先完全退出客户端。
 - **CLI 参数**：`--dpi -1` 不会再被误当成 flag，而是由范围校验给出明确错误。
 - **备份保留**：按产品决定不自动清理 `backups/restore-*`，还原结果继续显示备份路径，由用户自行管理。
 

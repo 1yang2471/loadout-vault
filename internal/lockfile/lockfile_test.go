@@ -8,7 +8,7 @@ import (
 )
 
 func TestAcquireIsExclusiveAndReusable(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "instance.lock")
+	path := PathForConfigDir(t.TempDir())
 	lock, err := Acquire(path)
 	if err != nil {
 		t.Fatalf("Acquire: %v", err)
@@ -39,12 +39,13 @@ func TestAcquireIsExclusiveAndReusable(t *testing.T) {
 	}
 }
 
-func TestDefaultPathStaysInUserConfigDir(t *testing.T) {
-	path, err := DefaultPath()
-	if err != nil {
-		t.Fatalf("DefaultPath: %v", err)
+func TestPathForConfigDirIsInsideTheInstall(t *testing.T) {
+	cfg := t.TempDir()
+	path := PathForConfigDir(cfg)
+	if !strings.HasSuffix(path, filepath.Join(cfg, ".loadoutvault.lock")) {
+		t.Fatalf("PathForConfigDir(%q) = %q; want ...%s", cfg, path, filepath.Join(cfg, ".loadoutvault.lock"))
 	}
-	if !strings.HasSuffix(path, filepath.Join("LoadoutVault", "instance.lock")) {
-		t.Fatalf("DefaultPath = %q; want ...%s", path, filepath.Join("LoadoutVault", "instance.lock"))
+	if filepath.Dir(path) != cfg {
+		t.Fatalf("PathForConfigDir(%q) = %q; lock must live in the config directory", cfg, path)
 	}
 }

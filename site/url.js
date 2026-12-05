@@ -31,7 +31,7 @@
       query: (params.get("q") || "").trim(),
       region: region === "TENCENT" || region === "RIOT" ? region : "",
       platform: (params.get("platform") || "").trim(),
-      role: ROLES.includes(role) ? role : "",
+      role: ROLES.includes(role) ? role : window.LVCore.roleKey(role),
       resolution: (params.get("resolution") || "").trim(),
       limit: clampLimit(params.get("limit")),
       snap: (params.get(SNAP) || "").trim(),
@@ -40,6 +40,14 @@
 
   function snap() {
     return (new URLSearchParams(window.location.search).get(SNAP) || "").trim();
+  }
+
+  // Keep a filter value from the URL selectable when it is not a known option.
+  function keepFilter(select, value, label) {
+    if (!value || value === "all") return;
+    if ([...select.options].some((option) => option.value === value)) return;
+    select.append(new Option(label || value, value));
+    select.value = value;
   }
 
   // Write the URL filters into the app state. Kept separate from apply so a
@@ -113,13 +121,26 @@
     return false;
   }
 
-  function openDetail(id) {
+  // Rewrite the direct ?snap= entry to the gallery and push a marked detail
+  // entry, so Back closes the dialog instead of leaving the site.
+  function pushDeepLink(id) {
+    if (snap() !== id) return false;
+    window.history.replaceState(window.history.state, "", address(""));
+    window.history.pushState({ lvSnap: id }, "", address(id));
+    return true;
+  }
+
+  function openDetail(id, fromStart = false) {
     const detail = handlers.detail ? handlers.detail() : null;
     if (!detail || !id || !readyForDetail(id)) return;
     const token = ++request;
+    const open = (profile) => {
+      if (fromStart && !pushDeepLink(id)) return;
+      detail.open(profile, true, false);
+    };
     const profile = handlers.find ? handlers.find(id) : null;
     if (profile) {
-      detail.open(profile, true, false);
+      open(profile);
       return;
     }
     // Uploads load after the samples; wait for both before declaring the id
@@ -130,7 +151,7 @@
       const late = handlers.find ? handlers.find(id) : null;
       if (late) {
         // The upload dialog can open while the list is still loading.
-        if (readyForDetail(id)) detail.open(late, true, false);
+        if (readyForDetail(id)) open(late);
       } else if (status && status.samples && status.uploads && snap() === id) sync("");
     }).catch(() => {});
   }
@@ -187,7 +208,7 @@
   }
 
   function start() {
-    if (pending && snap() === pending) openDetail(pending);
+    if (pending && snap() === pending) openDetail(pending, true);
   }
 
   function bind(options) {
@@ -202,6 +223,7 @@
     applyFilters,
     bind,
     closeDetail,
+    keepFilter,
     lockScroll,
     show,
     start,

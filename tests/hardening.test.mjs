@@ -248,7 +248,7 @@ test("snapshot list paginates and refuses malformed metadata fields", async () =
   assert.deepEqual(good.summary, { mouseSpeed: 50 });
 });
 
-test("snapshot list defaults to limit 100 and clamps oversized limits", async () => {
+test("snapshot list defaults to limit 100 and clamps oversized limits to 1000", async () => {
   const seen = [];
   const store = {
     list: async (options) => {
@@ -265,7 +265,7 @@ test("snapshot list defaults to limit 100 and clamps oversized limits", async ()
     env: { SNAPSHOTS: store },
     request: { url: "https://example.test/api/snapshots?limit=9999" },
   });
-  assert.equal(seen[1].limit, 200);
+  assert.equal(seen[1].limit, 1000);
 });
 
 test("download HEAD matches GET length and carries nosniff", async () => {

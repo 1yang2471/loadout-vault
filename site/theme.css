@@ -415,6 +415,9 @@ body { background: var(--bg); }
 
 @media (max-width: 640px) {
   .brand-name { font-size: 12px; letter-spacing: 0.08em; }
+  /* theme.css loads after styles.css, so the 44px touch target must be
+     repeated here or the desktop 32px height would win. */
+  .role-chip { height: 44px; }
   .hero h1.hero-quote { font-size: clamp(34px, 10vw, 44px); }
   .hero-eyebrow { font-size: 9px; letter-spacing: 0.16em; }
   .hero { padding-top: 34px; }

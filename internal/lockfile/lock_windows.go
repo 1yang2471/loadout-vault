@@ -43,6 +43,10 @@ func Acquire(path string) (*Lock, error) {
 		}
 		return nil, fmt.Errorf("open lock file %s: %w", path, err)
 	}
+	// The lock sits in the game's config folder, which players browse. Hiding
+	// it is cosmetic: when the filesystem refuses the attribute (or the game
+	// directory is read-only for attributes), the lock still works.
+	_ = windows.SetFileAttributes(name, windows.FILE_ATTRIBUTE_HIDDEN)
 	return &Lock{handle: handle}, nil
 }
 

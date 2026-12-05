@@ -85,10 +85,7 @@ func TestRestoreRefusesWhileAnotherProcessHoldsTheLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	path, err := lockfile.DefaultPath()
-	if err != nil {
-		t.Fatalf("DefaultPath: %v", err)
-	}
+	path := lockfile.PathForConfigDir(cfg)
 	lock, err := lockfile.Acquire(path)
 	if err != nil {
 		t.Fatalf("Acquire: %v", err)
