@@ -81,3 +81,4 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - `frontend/dist/`：零依赖静态 UI（原生 HTML/CSS/JS）
 - `site/`：设置库前端 + Cloudflare Pages Functions（`functions/`，上传/下载，Workers KV 存储）；部署见 `docs/站点部署.md`
 - `wrangler.toml`：Pages 输出目录与 KV 绑定声明
+- `.wip/`：本项目自己的审查/WIP 记录（gitignored）；跨项目交接仍走工作区 `.wip/handoffs/`。
