@@ -149,7 +149,8 @@ go build -tags "desktop,production" -ldflags "-H windowsgui" -o LoadoutVault.exe
 iscc build/windows/LoadoutVault.iss
 
 # portable zip
-# zip LoadoutVault.exe, docs/使用说明.txt, README.md, CHANGELOG.md and LICENSE together
+# zip LoadoutVault.exe, docs/使用说明.txt, README.md, CHANGELOG.md,
+#     docs/changelog-archive.md and LICENSE together
 
 # CLI
 go run ./cmd/lvault detect
@@ -175,6 +176,11 @@ position.
 The Cinzel typeface is licensed under the SIL Open Font License 1.1 (see
 `site/assets/OFL-Cinzel.txt`). It is bundled for the wordmark and page titles
 only; figures use the system mono stack.
+
+The easter egg image (`assets/blg.jpg`) is a Bilibili Gaming championship
+photograph taken from the maintainer's own desktop wallpaper. All rights remain
+with the photographer and the team; it is bundled only as a hidden easter egg in
+this non-commercial project and is not offered for reuse.
 
 ## License
 

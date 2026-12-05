@@ -114,7 +114,7 @@
 
   // The preview mock tracks the shipped desktop version. Keep it in one place
   // instead of letting a stale literal drift from main.go.
-  const PREVIEW_APP_VERSION = "0.3.0";
+  const PREVIEW_APP_VERSION = "0.3.1";
   const demoSnapshot = {
     name: "夜战 · 中单",
     account: "叶的事业#33827",
@@ -686,6 +686,9 @@
   }
 
   function updateControls() {
+    // One DOM signal for the easter egg: a write in flight must not be
+    // interrupted by a letter landing on the restore button.
+    if (document.body) document.body.dataset.lvBusy = busy ? "1" : "";
     const canCreate = !!install && !busy;
     const selected = selectedSnapshot();
     const canManage = !!selected;

@@ -283,6 +283,7 @@
         backupSaved: "Saved the target account's current settings",
       },
       update: { available: "v{version} available", title: "A newer build is available; open the release page" },
+      egg: { close: "Close" },
       common: { unknown: "Unknown", unknownError: "Unknown error" },
   };
 });

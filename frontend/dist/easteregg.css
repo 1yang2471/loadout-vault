@@ -1,0 +1,87 @@
+/* The B easter egg — layered over theme.css.
+   One pale blue letter, a slow rise, then it goes. No glow, no gradient: the
+   surprise is the appearance, not the decoration. */
+
+.egg-b {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  font-family: var(--display, "Cinzel", serif);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+  color: #9CC7FF;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.egg-b.is-in {
+  opacity: 1;
+  animation: egg-rise 2000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.egg-b.is-out { opacity: 0; }
+
+@keyframes egg-rise {
+  from { transform: translateY(0); }
+  to { transform: translateY(-10px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .egg-b.is-in { animation: none; }
+  .egg-b { will-change: opacity; }
+}
+
+.egg-open { overflow: hidden; }
+
+.egg-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(2, 5, 9, 0.74);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.egg-image {
+  display: block;
+  max-width: min(82vw, 1200px);
+  max-height: 82vh;
+  border: 1px solid rgba(200, 170, 110, 0.4);
+  border-radius: 3px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
+}
+
+.egg-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(237, 230, 214, 0.2);
+  border-radius: 3px;
+  background: rgba(6, 11, 18, 0.62);
+  color: var(--ink, #EDE6D6);
+  font: 22px/1 var(--sans, "Segoe UI", sans-serif);
+  cursor: pointer;
+}
+
+.egg-close:hover { border-color: rgba(200, 170, 110, 0.5); }
+.egg-close:focus-visible { outline: 2px solid var(--accent, #C8AA6E); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .egg-close { width: 44px; height: 44px; top: 12px; right: 12px; }
+  .egg-image { max-width: 90vw; max-height: 80vh; }
+}

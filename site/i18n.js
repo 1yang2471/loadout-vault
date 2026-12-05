@@ -143,6 +143,7 @@
         github: "GitHub 项目页",
         updated: "更新于 {date}",
       },
+      egg: { close: "关闭" },
     },
     en: {
       meta: {
@@ -283,6 +284,7 @@
         github: "GitHub repository",
         updated: "Updated {date}",
       },
+      egg: { close: "Close" },
     },
   };
 });

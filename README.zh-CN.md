@@ -97,7 +97,7 @@ go build -tags "desktop,production" -ldflags "-H windowsgui" -o LoadoutVault.exe
 iscc build/windows/LoadoutVault.iss
 
 # 便携版
-# 把 LoadoutVault.exe、docs/使用说明.txt、README.md、CHANGELOG.md 和 LICENSE 打进 zip
+# 把 LoadoutVault.exe、docs/使用说明.txt、README.md、CHANGELOG.md、docs/changelog-archive.md 和 LICENSE 打进 zip
 
 # CLI
 go run ./cmd/lvault detect
@@ -114,6 +114,8 @@ go run ./cmd/lvault detect
 LoadoutVault 不是 Riot Games 官方项目，不代表 Riot Games 或其关联人员的观点。Riot Games 及相关名称是 Riot Games, Inc. 的商标。Riot Games 没有认可或赞助本项目。
 
 分路图标来自 Community Dragon 的 League of Legends 客户端素材，本地打包，权利归 Riot Games 所有，仅用于标识快照位置。
+
+彩蛋图片（`assets/blg.jpg`）是 BLG 夺冠现场照，取自维护者自己的桌面壁纸；权利归摄影师与战队所有，仅作为本非商业项目的隐藏彩蛋打包，不提供再分发授权。
 
 标题与品牌字使用的 Cinzel 字体按 SIL Open Font License 1.1 授权（见 `site/assets/OFL-Cinzel.txt`）；数字改用系统等宽字体。
 

@@ -287,6 +287,7 @@
         backupSaved: "已保存当前账号原设置",
       },
       update: { available: "v{version} 可用", title: "有新版本，点此打开发布页" },
+      egg: { close: "关闭" },
       common: { unknown: "未知", unknownError: "未知错误" },
     },
     en: en || {},
