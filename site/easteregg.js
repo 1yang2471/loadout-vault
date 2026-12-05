@@ -12,11 +12,13 @@
   const EDGE = 32;
   const GAP = 12;
   const ATTEMPTS = 12;
-  const FIRST_MIN = 30000;
-  const FIRST_MAX = 60000;
+  const FIRST_MIN = 8000;
+  const FIRST_MAX = 15000;
   const NEXT_MIN = 90000;
   const NEXT_MAX = 180000;
   const HOLD_MS = 2000;
+  const HOLD_MOBILE_MS = 2500;
+  const MOBILE_MAX = 640;
   const FADE_MS = 400;
   const IMAGE = "assets/blg.jpg";
 
@@ -131,6 +133,14 @@
     return typeof MutationObserver === "undefined" ? undefined : MutationObserver;
   }
 
+  // Phones get a slightly longer hold, because a 2 s letter in a pocket-sized
+// viewport is easier to miss.
+  function holdMs(win) {
+    return win.matchMedia && win.matchMedia(`(max-width: ${MOBILE_MAX}px)`).matches
+      ? HOLD_MOBILE_MS
+      : HOLD_MS;
+  }
+
   function spawn(win) {
     const document = win.document;
     if (!document || !document.body) return false;
@@ -146,16 +156,18 @@
     letter.setAttribute("aria-hidden", "true");
     letter.style.left = `${spot.x}px`;
     letter.style.top = `${spot.y}px`;
+    const hold = holdMs(win);
+    letter.style.setProperty("--egg-hold", `${hold}ms`);
     document.body.append(letter);
     watchModals(document, letter);
 
     // Two frames so the fade-in transition has a start value to animate from.
     win.requestAnimationFrame(() => win.requestAnimationFrame(() => letter.classList.add("is-in")));
-    const outTimer = win.setTimeout(() => letter.classList.add("is-out"), HOLD_MS - FADE_MS);
+    const outTimer = win.setTimeout(() => letter.classList.add("is-out"), hold - FADE_MS);
     const removeTimer = win.setTimeout(() => {
       win.clearTimeout(outTimer);
       removeLetter(letter);
-    }, HOLD_MS + 60);
+    }, hold + 60);
 
     letter.addEventListener("click", (event) => {
       event.stopPropagation();
