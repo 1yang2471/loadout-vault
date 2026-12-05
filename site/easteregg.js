@@ -20,7 +20,8 @@
   const HOLD_MS = 2000;
   const HOLD_MOBILE_MS = 2500;
   const MOBILE_MAX = 640;
-  const FADE_MS = 400;
+  const FADE_IN_MS = 180;
+  const FADE_OUT_MS = 400;
   const IMAGE = "assets/blg.jpg";
   const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -150,9 +151,9 @@
     return (dict.egg && dict.egg.close) || "关闭";
   }
 
-  // The monogram: a stencil B in BLG blue. Two angular bowls and a thin stem,
-  // 2.2px strokes with mitred corners. No gradient, no glow: the detail is in
-  // the cut of the corners and the weight of the strokes.
+  // The monogram: a stencil B in BLG blue over a white rim — the club's two
+  // colors. Two angular bowls and a thin stem, 2.2px strokes with mitred
+  // corners; no gradient and no glow, the detail is in the cut of the corners.
   function monogram(document) {
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 30 34");
@@ -162,14 +163,23 @@
     svg.setAttribute("focusable", "false");
     const bowls = "M9.5 5.5H15.4L19.6 9.7V11.3L16.6 14.3H9.5"
       + "M9.5 15.9H16.4L20.6 20.1V21.7L17.6 24.7H9.5";
+    const path = `M9.5 5.5V24.7${bowls}`;
+    const rim = document.createElementNS(SVG_NS, "path");
+    rim.setAttribute("d", path);
+    rim.setAttribute("fill", "none");
+    rim.setAttribute("stroke", "#F2FAFF");
+    rim.setAttribute("stroke-opacity", "0.78");
+    rim.setAttribute("stroke-width", "3.2");
+    rim.setAttribute("stroke-linejoin", "miter");
+    rim.setAttribute("stroke-linecap", "square");
     const stem = document.createElementNS(SVG_NS, "path");
-    stem.setAttribute("d", `M9.5 5.5V24.7${bowls}`);
+    stem.setAttribute("d", path);
     stem.setAttribute("fill", "none");
     stem.setAttribute("stroke", "currentColor");
     stem.setAttribute("stroke-width", "2.2");
     stem.setAttribute("stroke-linejoin", "miter");
     stem.setAttribute("stroke-linecap", "square");
-    svg.append(stem);
+    svg.append(rim, stem);
     return svg;
   }
 
@@ -251,21 +261,17 @@
     letter.style.top = `${spot.y}px`;
     const hold = holdMs(win);
     letter.style.setProperty("--egg-hold", `${hold}ms`);
+    letter.style.setProperty("--egg-out-delay", `${FADE_IN_MS + hold}ms`);
     document.body.append(letter);
     watchModals(document, letter);
     guardLetter(win, letter);
 
-    // Two frames so the fade-in transition has a start value to animate from.
+    // Two frames so the fade-in animation has a start value to animate from.
     win.requestAnimationFrame(() => win.requestAnimationFrame(() => letter.classList.add("is-in")));
-    const outTimer = win.setTimeout(() => letter.classList.add("is-out"), hold - FADE_MS);
-    const removeTimer = win.setTimeout(() => {
-      win.clearTimeout(outTimer);
-      removeLetter(letter);
-    }, hold + 60);
+    const removeTimer = win.setTimeout(() => removeLetter(letter), FADE_IN_MS + hold + FADE_OUT_MS + 60);
 
     letter.addEventListener("click", (event) => {
       event.stopPropagation();
-      win.clearTimeout(outTimer);
       win.clearTimeout(removeTimer);
       removeLetter(letter);
       // A modal that opened under the letter wins; the egg does not stack.

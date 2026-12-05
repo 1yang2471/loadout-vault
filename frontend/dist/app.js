@@ -114,7 +114,7 @@
 
   // The preview mock tracks the shipped desktop version. Keep it in one place
   // instead of letting a stale literal drift from main.go.
-  const PREVIEW_APP_VERSION = "0.3.3";
+  const PREVIEW_APP_VERSION = "0.3.4";
   const demoSnapshot = {
     name: "夜战 · 中单",
     account: "叶的事业#33827",

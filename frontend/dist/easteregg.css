@@ -1,5 +1,5 @@
 /* The B easter egg — an angular BLG-blue monogram, drawn only in blank space.
-   One color, one stroke, a 1px enamel line; no gradient, no glow. */
+   BLG blue (#00AEEC) with a white rim, the club's two colors; no gradient. */
 
 .egg-b {
   position: fixed;
@@ -8,32 +8,55 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  color: #7FD4FF;
+  color: #00AEEC;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, opacity;
+  transition: color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
   -webkit-tap-highlight-color: transparent;
 }
 
 .egg-b svg { display: block; width: 28px; height: 32px; }
-.egg-b:hover { color: #A9E4FF; }
+.egg-b:hover { color: #3EC9FF; }
 .egg-b:active svg { transform: scale(0.96); }
 
+/* fade in, flicker for the hold time, fade out; the delays are set by JS so a
+   longer mobile hold keeps the same three phases. */
 .egg-b.is-in {
   opacity: 1;
-  animation: egg-rise var(--egg-hold, 2000ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation:
+    egg-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    egg-flicker var(--egg-hold, 2000ms) linear 180ms,
+    egg-fade-out 400ms cubic-bezier(0.22, 1, 0.36, 1) var(--egg-out-delay, 2180ms) forwards;
 }
 
-.egg-b.is-out { opacity: 0; }
+@keyframes egg-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
-@keyframes egg-rise {
-  from { transform: translateY(0); }
-  to { transform: translateY(-10px); }
+/* Three dips over the hold: a visible glimmer, below the 3 Hz flash limit. */
+@keyframes egg-flicker {
+  0%, 100% { opacity: 1; }
+  15% { opacity: 0.35; }
+  30% { opacity: 1; }
+  45% { opacity: 0.45; }
+  60% { opacity: 1; }
+  75% { opacity: 0.5; }
+  90% { opacity: 1; }
+}
+
+@keyframes egg-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .egg-b.is-in { animation: none; }
+  .egg-b.is-in {
+    animation:
+      egg-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+      egg-fade-out 400ms cubic-bezier(0.22, 1, 0.36, 1) var(--egg-out-delay, 2180ms) forwards;
+  }
   .egg-b { will-change: opacity; }
 }
 
