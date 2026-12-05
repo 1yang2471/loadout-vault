@@ -20,6 +20,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="keycaps.css">
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="a11y.skip">跳到主要内容</a>
@@ -48,7 +49,7 @@
   <main id="main" class="page" tabindex="-1">
     <section class="hero">
       <div class="hero-copy">
-        <p class="hero-eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span><span data-i18n="hero.eyebrow">海克斯档案 · HEXTECH ARCHIVE</span></p>
+        <p class="hero-eyebrow" data-i18n="hero.eyebrow">英雄联盟 · 设置快照</p>
         <h1 class="hero-quote"><span class="quote-mark" data-i18n="hero.quoteOpen">“</span><span data-i18n="hero.quoteText">改变，就是好事。</span><span class="quote-mark" data-i18n="hero.quoteClose">”</span></h1>
         <p class="quote-by" data-i18n="hero.attribution">— 卡兹克</p>
         <p class="hero-body" data-i18n="hero.body">把当前账号的游戏内设置存成快照；登录另一个账号后，还原鼠标、镜头、按键和 HUD。也可以从设置库下载一份快照。</p>
@@ -112,6 +113,7 @@
         </div>
         <a id="downloadBtn" class="btn btn-primary" href="#" download data-i18n="detail.download">下载 .lvs</a>
       </div>
+      <div id="detailRulers" class="rulers"></div>
       <div id="summaryGrid" class="summary-grid"></div>
       <p id="cacheNote" class="cache-note" hidden data-i18n="detail.cacheNote">* 来自本地缓存，game.cfg 没有可用的值。</p>
       <details class="full-settings">
@@ -140,6 +142,7 @@
   </div>
 
   <script src="i18n.js"></script>
+  <script src="keycaps.js"></script>
   <script src="core.js"></script>
   <script src="url.js"></script>
   <script src="app.js"></script>

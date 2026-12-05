@@ -49,13 +49,11 @@
     detailMeta.append(roleTag(profile.role));
     detailMeta.append(document.createTextNode(` · ${metaParts.join(" · ")}`));
     const summary = profile.summary || {};
+    // The three in-game sliders get the ruler treatment; the rest stay cells.
+    window.LVKeys.renderRulers($("detailRulers"), summary, t, (key) => cacheMark(summary, key));
     const grid = $("summaryGrid");
     grid.textContent = "";
-    const stat = (value, suffix = "") => (Number.isFinite(value) ? value + suffix : "—");
     grid.append(
-      summaryCell(stat(summary.mouseSpeed) + cacheMark(summary, "mouseSpeed"), t("detail.mouse")),
-      summaryCell(stat(summary.cameraSpeed, "%") + cacheMark(summary, "cameraSpeed"), t("detail.camera")),
-      summaryCell(stat(summary.keyboardCamera, "%") + cacheMark(summary, "keyboardCamera"), t("detail.keyboard")),
       summaryCell((attackLabel(summary.attackMove) || "—") + cacheMark(summary, "attackMove"), t("detail.attack")),
       summaryCell(profile.resolution || "—", t("detail.resolution")),
     );

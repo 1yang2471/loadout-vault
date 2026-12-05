@@ -1,6 +1,7 @@
-/* Hextech Archive theme — layered over styles.css.
-   The desktop stays a dense tool: gold hairlines, sharp plates, one
-   serif display for titles and figures, and the vault crest in empty states. */
+/* Loadout details — layered over styles.css.
+   A dense desktop tool: neutral ink surfaces, one gold accent on selection and
+   the primary action, Cinzel only for page titles. Figures are mono, because
+   this screen is read as a table of settings, not as a poster. */
 
 @font-face {
   font-family: "Cinzel";
@@ -11,14 +12,14 @@
 }
 
 :root {
-  --bg: #060B12;
-  --surface: #0B1420;
-  --sidebar: #070D16;
-  --ink: #F0E6D2;
-  --ink-2: #C9C1B0;
-  --muted: #93A0B0;
-  --border: rgba(200, 170, 110, 0.16);
-  --border-strong: rgba(200, 170, 110, 0.34);
+  --bg: #070C13;
+  --surface: #0C1521;
+  --sidebar: #080E17;
+  --ink: #EDE6D6;
+  --ink-2: #C6BFB1;
+  --muted: #8E9AA8;
+  --border: rgba(200, 170, 110, 0.14);
+  --border-strong: rgba(200, 170, 110, 0.30);
   --accent: #C8AA6E;
   --accent-hover: #E4CB93;
   --on-accent: #11161D;
@@ -27,7 +28,7 @@
   --danger: #E08575;
   --row-hover: #0D1725;
   --selected: #101B29;
-  --hairline: rgba(200, 170, 110, 0.10);
+  --hairline: rgba(237, 230, 214, 0.07);
   --overlay: rgba(2, 5, 9, 0.78);
   --shadow: rgba(0, 0, 0, 0.5);
   --display: "Cinzel", "Noto Serif SC", "STZhongsong", "SimSun", serif;
@@ -38,50 +39,25 @@ body { background: var(--bg); }
 /* window chrome */
 .app { grid-template-rows: 60px minmax(0, 1fr) 28px; }
 .topbar {
-  position: relative;
   background: #080F18;
-  border-bottom: 1px solid rgba(200, 170, 110, 0.22);
-}
-.topbar::after {
-  content: "";
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  bottom: -1px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(200, 170, 110, 0.5), transparent);
-  pointer-events: none;
+  border-bottom: 1px solid var(--border);
 }
 .mark { width: 23px; height: 23px; color: var(--accent); }
 .brand {
   font-family: var(--display);
   font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 /* sidebar */
 .sidebar { background: var(--sidebar); border-right: 1px solid var(--border); }
 .sidebar-head { padding: 18px 16px 12px; }
 .sidebar-head h1 {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-family: var(--display);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  color: var(--accent);
-  text-transform: uppercase;
-}
-.sidebar-head h1::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  background: var(--accent);
-  transform: rotate(45deg);
-  flex: none;
+  letter-spacing: 0;
+  color: var(--muted);
 }
 .snapshot-row {
   position: relative;
@@ -107,9 +83,10 @@ body { background: var(--bg); }
 .detail { padding: 30px 34px 42px; }
 .title-row h2 {
   font-family: var(--display);
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 600;
-  color: #F4E8CD;
+  letter-spacing: 0;
+  color: #F2E9D8;
 }
 .title-row h2 .role-mark { width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; }
 .link-quiet { color: var(--muted); }
@@ -118,17 +95,13 @@ body { background: var(--bg); }
 .feel-line { color: var(--ink-2); }
 
 /* buttons */
-.btn { border-radius: 2px; background: #0C1522; border-color: rgba(200, 170, 110, 0.3); }
+.btn { border-radius: 2px; background: #0C1522; border-color: var(--border-strong); }
 .btn-primary {
-  background: linear-gradient(180deg, #E2C68C 0%, #C8AA6E 48%, #A8874C 100%);
-  border-color: #D9BC82;
-  color: #11161D;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
-.btn-primary:hover {
-  background: linear-gradient(180deg, #F0D79F 0%, #D6B87A 50%, #B8965A 100%);
-  border-color: #E4CB93;
-}
+.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .link-btn { color: var(--accent); }
 .link-btn:hover { color: var(--accent-hover); }
 .check input { accent-color: var(--accent); }
@@ -142,34 +115,25 @@ body { background: var(--bg); }
 }
 .summary-item { padding: 0 30px; border-left: 1px solid var(--hairline); }
 .summary .num {
-  font-family: var(--display);
-  font-size: 24px;
+  font-family: var(--mono);
+  font-size: 22px;
+  line-height: 1.2;
   font-weight: 600;
-  color: #EBD6A4;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
-.summary .label { font-size: 11px; letter-spacing: 0.05em; color: var(--muted); }
+.summary .label { font-size: 11px; letter-spacing: 0; color: var(--muted); }
 
 /* diff */
 .diff-group { margin-top: 18px; }
 .diff-group h3 {
   position: relative;
   gap: 8px;
-  padding: 9px 0 9px 13px;
-  border-bottom: 1px solid rgba(200, 170, 110, 0.22);
-  font-family: var(--sans);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono);
   font-size: 12px;
   color: var(--ink-2);
-}
-.diff-group h3::before {
-  content: "";
-  position: absolute;
-  left: 1px;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  margin-top: -2px;
-  background: var(--accent);
-  transform: rotate(45deg);
 }
 .row { min-height: 34px; border-bottom: 1px solid var(--hairline); }
 .row-write .gutter { color: var(--accent); }
@@ -180,53 +144,41 @@ body { background: var(--bg); }
 /* recovery banner */
 .recovery {
   border-radius: 2px;
-  border-color: rgba(200, 170, 110, 0.35);
+  border-color: var(--border-strong);
   border-left: 2px solid var(--accent);
   background: #0C1522;
 }
 
-/* empty state as a vault door */
+/* empty state: the vault is the product's own metaphor, kept quiet */
 .empty-state h2, .install-prompt h2 {
   font-family: var(--display);
   font-size: 20px;
   font-weight: 600;
   color: #F0E6D2;
 }
-.empty-steps { counter-reset: step; list-style: none; padding-left: 0; }
+.empty-steps {
+  padding-left: 22px;
+  margin: 0 0 20px;
+  list-style: decimal;
+}
 .empty-steps li {
-  counter-increment: step;
-  position: relative;
-  padding-left: 28px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  padding-left: 3px;
   font-size: 13px;
   color: var(--ink-2);
 }
-.empty-steps li::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 3px;
-  width: 14px;
-  height: 14px;
-  border: 1px solid rgba(200, 170, 110, 0.45);
-  transform: rotate(45deg);
-}
-.empty-steps li::after {
-  content: counter(step);
-  position: absolute;
-  left: 6px;
-  top: 4px;
-  font-family: var(--display);
-  font-size: 9px;
-  color: var(--accent);
+.empty-steps li::marker {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
 }
 .empty-state::after {
-  right: -40px;
-  bottom: -24px;
-  width: 340px;
-  height: 340px;
+  right: -24px;
+  bottom: -8px;
+  width: 240px;
+  height: 200px;
   background: url("assets/vault.svg") no-repeat right bottom / contain;
-  opacity: 0.34;
+  opacity: 0.18;
 }
 
 /* status bar */
@@ -235,13 +187,13 @@ body { background: var(--bg); }
 /* modal plates and role chips */
 .modal-panel {
   border-radius: 3px;
-  border-color: rgba(200, 170, 110, 0.42);
-  background: linear-gradient(180deg, #0D1725 0%, #0A121C 100%);
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(6, 11, 18, 0.8);
+  border-color: var(--border-strong);
+  background: var(--surface);
+  box-shadow: 0 18px 44px var(--shadow);
 }
 .modal-panel h2 {
   font-family: var(--display);
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 600;
   color: #F0E6D2;
 }
@@ -251,10 +203,10 @@ body { background: var(--bg); }
 
 /* first-run guide */
 .guide-panel h2 { font-family: var(--display); color: #F4E8CD; }
-.guide-kicker { color: var(--accent); }
-.guide-dot { background: rgba(200, 170, 110, 0.22); }
-.guide-dot.is-done { background: rgba(200, 170, 110, 0.55); }
-.guide-step h3 { color: #F4E8CD; }
+.guide-kicker { color: var(--muted); }
+.guide-dot { background: rgba(237, 230, 214, 0.16); }
+.guide-dot.is-done { background: rgba(200, 170, 110, 0.45); }
+.guide-step h3 { color: #F2E9D8; }
 .guide-step li::before { background: var(--accent); }
 .guide-actions { border-top-color: var(--hairline); }
 .install-choice.is-error:disabled { border-color: rgba(224, 133, 117, 0.42); }
@@ -298,11 +250,11 @@ body { background: var(--bg); }
 .schema-drift { margin-top: 16px; }
 .schema-drift h3 {
   margin: 0 0 6px;
-  font-family: var(--display);
-  font-size: 13px;
+  font-family: var(--sans);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--accent);
+  letter-spacing: 0;
+  color: var(--ink-2);
 }
 .schema-counts {
   display: flex;
@@ -314,10 +266,11 @@ body { background: var(--bg); }
 }
 .schema-count { display: inline-flex; align-items: baseline; gap: 5px; }
 .schema-count strong {
-  font-family: var(--display);
-  font-size: 14px;
+  font-family: var(--mono);
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .schema-group { margin-top: 10px; }
 .schema-group h4 { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--ink-2); }

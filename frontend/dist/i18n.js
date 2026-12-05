@@ -221,6 +221,19 @@
         recoveredRestart: "设置已还原；建议先完全退出客户端再重开，避免缓存回写覆盖。",
         appliedRestart: "设置已写入；退出客户端时可能回写缓存，建议先完全退出再重开。",
       },
+      lamp: {
+        none: "未检测到客户端",
+        running: "运行中",
+        stopped: "已退出",
+        unknown: "状态未知",
+      },
+      ruler: {
+        mouse: "鼠标速度",
+        camera: "镜头速度",
+        keyboard: "键盘镜头",
+        fromTo: "本机 {from} → 快照 {to}",
+        noLocal: "本机没有这个值",
+      },
       plan: {
         reading: "读取差异…",
         version: "版本 {version}",

@@ -217,6 +217,19 @@
         recoveredRestart: "Settings restored; fully quit the client before reopening it to avoid cached writes overwriting them.",
         appliedRestart: "Settings written; exiting the client may write cached values back, so fully quit the client before reopening it.",
       },
+      lamp: {
+        none: "No client detected",
+        running: "Running",
+        stopped: "Closed",
+        unknown: "Unknown",
+      },
+      ruler: {
+        mouse: "Mouse speed",
+        camera: "Camera speed",
+        keyboard: "Keyboard camera",
+        fromTo: "Local {from} → snapshot {to}",
+        noLocal: "This PC has no value",
+      },
       plan: {
         reading: "Reading diff…",
         version: "Version {version}",

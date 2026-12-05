@@ -115,7 +115,7 @@ LoadoutVault 不是 Riot Games 官方项目，不代表 Riot Games 或其关联�
 
 分路图标来自 Community Dragon 的 League of Legends 客户端素材，本地打包，权利归 Riot Games 所有，仅用于标识快照位置。
 
-标题与数字使用的 Cinzel 字体按 SIL Open Font License 1.1 授权（见 `site/assets/OFL-Cinzel.txt`）。
+标题与品牌字使用的 Cinzel 字体按 SIL Open Font License 1.1 授权（见 `site/assets/OFL-Cinzel.txt`）；数字改用系统等宽字体。
 
 ## 许可证
 

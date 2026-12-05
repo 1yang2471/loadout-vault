@@ -2,6 +2,7 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
+  const keys = window.LVKeys || null;
   // Role names are free text: only the five common lanes get a glyph.
   const ROLE_KEYS = [
     ["上单", "top"], ["top", "top"],
@@ -21,6 +22,7 @@
     langSelect: $("langSelect"),
     installStatus: $("installStatus"),
     installText: $("installText"),
+    clientLamp: $("clientLamp"),
     rescanBtn: $("rescanBtn"),
     newSnapshotBtn: $("newSnapshotBtn"),
     importBtn: $("importBtn"),
@@ -44,6 +46,7 @@
     lockBtn: $("lockBtn"),
     clientHint: $("clientHint"),
     planStatus: $("planStatus"),
+    rulers: $("rulers"),
     summary: $("summary"),
     sumWrites: $("sumWrites"),
     sumKept: $("sumKept"),
@@ -111,7 +114,7 @@
 
   // The preview mock tracks the shipped desktop version. Keep it in one place
   // instead of letting a stale literal drift from main.go.
-  const PREVIEW_APP_VERSION = "0.2.2";
+  const PREVIEW_APP_VERSION = "0.3.0";
   const demoSnapshot = {
     name: "夜战 · 中单",
     account: "叶的事业#33827",
@@ -573,13 +576,11 @@
   }
 
   function updateInstallText() {
-    const dot = els.installStatus.querySelector(".dot");
     if (!install) {
-      dot.classList.add("is-off");
       els.installText.textContent = t("status.noClient");
+      renderClientLamp();
       return;
     }
-    dot.classList.remove("is-off");
     const parts = [regionLabel(install.region)];
     const platform = platformLabel(currentPlatform, currentPlatformName);
     if (platform) parts.push(platform);
@@ -587,6 +588,28 @@
     if (currentAccount) parts.push(currentAccount);
     els.installText.textContent = parts.join(" · ");
     els.installText.title = els.installText.textContent;
+    renderClientLamp();
+  }
+
+  // The lamp says the one thing the version line cannot: whether the client is
+  // running while a restore is staged. Unknown must never read as "closed".
+  function renderClientLamp() {
+    if (!keys || !els.clientLamp) return;
+    let state = "none";
+    let text = t("lamp.none");
+    if (install) {
+      if (clientStateUnknown) {
+        state = "unknown";
+        text = t("lamp.unknown");
+      } else if (clientRunning) {
+        state = "running";
+        text = t("lamp.running");
+      } else {
+        state = "stopped";
+        text = t("lamp.stopped");
+      }
+    }
+    keys.setLamp(els.clientLamp, text, state);
   }
 
   function setInstall(info) {
@@ -1177,6 +1200,7 @@
     els.snapshotFeel.hidden = true;
     els.versionNote.textContent = "";
     els.diff.textContent = "";
+    els.rulers.hidden = true;
     els.summary.hidden = true;
     setPlanStatus("");
     updateControls();
@@ -1221,6 +1245,7 @@
       // Never leave the previous snapshot's diff/summary on screen as if it
       // described the snapshot that just failed to load.
       els.diff.textContent = "";
+      els.rulers.hidden = true;
       els.summary.hidden = true;
       handleError(err);
     }
@@ -1240,6 +1265,7 @@
     els.versionNote.textContent = "";
     els.summary.hidden = true;
     els.diff.textContent = "";
+    els.rulers.hidden = true;
     els.restoreBtn.textContent = t("detail.restore");
     setPlanStatus(() => (snapshot.loadError
       ? t("snapshot.invalidDetail", { error: localizeError(snapshot.loadError) })
@@ -1288,6 +1314,11 @@
     els.sumSkipped.textContent = String(plan.skipped);
 
     renderDiff(plan);
+    // Same rule as the diff: a kept or skipped slider must not show a pending
+    // move, so the ruler block is built from write-only changes and hidden
+    // when none of the three sliders will be written.
+    const hasRulers = keys ? keys.renderRulers(els.rulers, plan.changes, t) : false;
+    els.rulers.hidden = !hasRulers;
     els.restoreBtn.textContent = !plan.hasWrites ? t("plan.same") : t("plan.restoreLocal");
     renderClientHint();
     updateControls();
@@ -1405,6 +1436,7 @@
       note.title = note.textContent;
       row.append(note);
     }
+    if (keys) keys.decorateRow(row, change);
     return row;
   }
 
@@ -1549,6 +1581,7 @@
       clientStateUnknown = true;
     }
     renderClientHint();
+    renderClientLamp();
     updateControls();
   }
 

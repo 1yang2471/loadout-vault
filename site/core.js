@@ -257,21 +257,6 @@
     return button;
   }
 
-  function renderScale(container, speed) {
-    const value = Math.max(0, Math.min(100, Math.round(Number(speed) || 0)));
-    container.textContent = "";
-    const head = el("div", "scale-head");
-    head.append(el("span", "scale-value", String(value)), el("span", "scale-unit", t("scale.unit")));
-    const track = el("div", "scale-track");
-    const fill = el("span", "scale-fill");
-    fill.style.width = `${value}%`;
-    track.append(fill);
-    const ticks = el("div", "scale-ticks");
-    for (const tick of [0, 25, 50, 75, 100]) ticks.append(el("span", null, String(tick)));
-    container.append(head, track, ticks);
-    container.hidden = false;
-  }
-
   let heroPainted = false;
 
   function paintHero(profile, force = false) {
@@ -296,10 +281,17 @@
     const community = profile.source === "community";
     tags.append(el("span", "tag tag-source" + (community ? "" : " is-sample"), community ? t("card.community") : t("card.sample")));
     card.append(tags);
-    const scale = el("div", "hand-scale");
-    scale.style.marginTop = "18px";
-    renderScale(scale, summary.mouseSpeed);
-    card.append(scale);
+    const rulers = el("div", "rulers");
+    window.LVKeys.renderRulers(rulers, summary, t, (key) => cacheMark(summary, key));
+    card.append(rulers);
+    if (summary.attackMove) {
+      const binding = el("div", "binding");
+      binding.append(el("span", "binding-label", t("detail.attack")));
+      const bindingKeys = el("span", "keycap-row");
+      bindingKeys.append(window.LVKeys.keycap(attackLabel(summary.attackMove)));
+      binding.append(bindingKeys);
+      card.append(binding);
+    }
     const bits = [
       profile.resolution,
       profile.dpi ? `${profile.dpi} DPI` : "",
@@ -346,8 +338,11 @@
         const table = el("table", "settings-table");
         for (const [key, value] of Object.entries(values || {})) {
           const row = el("tr");
-          row.append(el("td", null, key), el("td", null, String(value)));
+          const valueCell = el("td", null, String(value));
+          row.append(el("td", null, key), valueCell);
           table.append(row);
+          // input.ini values are key bindings; draw them as keycaps.
+          window.LVKeys.decorateValue(valueCell);
         }
         block.append(table);
         wrap.append(block);
@@ -470,7 +465,6 @@
     desktopParts,
     fillSelect,
     card,
-    renderScale,
     paintHero,
     cacheSources,
     cacheMark,
