@@ -146,6 +146,7 @@
       <span class="statusbar-note" data-i18n="footer.note">非官方项目 · 写入前自动备份 · 运行时应用重启后生效</span>
       <span class="statusbar-right">
         <button id="updateBtn" class="link-btn" type="button" hidden></button>
+        <button id="schemaBtn" class="link-btn" type="button" data-i18n="footer.schema">结构检查</button>
         <button id="guideBtn" class="link-btn" type="button" data-i18n="footer.guide">使用指南</button>
         <button id="openDataBtn" class="link-btn" type="button" data-i18n="footer.dataDir">数据目录</button>
         <span id="appVersion" class="version"></span>
@@ -187,6 +188,38 @@
       <div class="modal-actions">
         <button id="nameCancelBtn" class="btn" type="button" data-i18n="name.cancel">取消</button>
         <button id="nameSaveBtn" class="btn btn-primary" type="button" data-i18n="name.create">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="schemaModal" class="modal schema-modal" hidden>
+    <div class="modal-panel schema-panel" role="dialog" aria-modal="true" aria-labelledby="schemaTitle" aria-describedby="schemaHint">
+      <div class="schema-head">
+        <h2 id="schemaTitle" data-i18n="schema.title">设置结构检查</h2>
+        <button id="schemaClose" class="close" type="button" data-i18n-aria-label="schema.close" aria-label="关闭">×</button>
+      </div>
+      <div class="schema-body">
+        <p id="schemaSummary" class="schema-summary"></p>
+        <p id="schemaBaseline" class="schema-summary"></p>
+        <p id="schemaBaselineError" class="form-error" role="alert" hidden></p>
+        <p id="schemaNotice" class="schema-notice" role="status" hidden></p>
+        <p id="schemaError" class="form-error" role="alert" hidden></p>
+        <section id="schemaDrift" class="schema-drift" hidden>
+          <h3 data-i18n="schema.drift">与基线相比</h3>
+          <div id="schemaDriftCounts" class="schema-counts"></div>
+          <div id="schemaDriftList"></div>
+        </section>
+        <section id="schemaSnapshot" class="schema-drift" hidden>
+          <h3 data-i18n="schema.snapshot">与选中快照相比</h3>
+          <div id="schemaSnapshotCounts" class="schema-counts"></div>
+          <div id="schemaSnapshotList"></div>
+        </section>
+        <p id="schemaNoDrift" class="hint" data-i18n="schema.noDrift" hidden>结构与基线一致</p>
+        <p id="schemaHint" class="hint" data-i18n="schema.hint">新增或删除键通常只需重新生成快照；改名、类型变化或新增核心文件可能需要更新 LoadoutVault。</p>
+      </div>
+      <div class="modal-actions">
+        <button id="schemaAccept" class="btn" type="button" data-i18n="schema.accept" hidden>接受为新基线</button>
+        <button id="schemaDone" class="btn btn-primary" type="button" data-i18n="schema.close">关闭</button>
       </div>
     </div>
   </div>

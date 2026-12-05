@@ -27,6 +27,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - 客户端运行时仍允许应用（`allowRunning`），但不要把它描述成“重启后一定生效”：`PersistedSettings.json` 可能在客户端退出时被内存缓存回写。界面、使用说明与 README 必须提示先完全退出；仍允许用户继续。
 - **写路径互斥**：GUI 与 CLI 对同一安装共用 `<ConfigDir>/.loadoutvault.lock`（Windows 隐藏属性，锁文件不删除）；获取顺序固定为 `writeMu` → 安装锁，且必须先解析安装再取锁。锁在游戏配置目录内，同一安装的不同 Windows 用户也互斥。
 - **计划/还原契约**：`Plan` 返回 token（源三文件 + 目标三文件原始字节 + `includeHardware`）；`Restore` 必须携带匹配的 token，预览后文件或快照变化会拒绝写入。GUI 不能省略或复用过期 token；CLI 的 `restore --yes` 会重新 build plan，不应用 dry-run 的旧值。
+- **游戏更新后的结构检查**：`SchemaReport`/`AcceptSchemaBaseline` 只输出 key 名和类型，绝不输出值；基线按 `ConfigDir` 哈希分文件存 `%APPDATA%\LoadoutVault\schema-baseline-*.json`，损坏时只报错、不覆盖。`lvault schema`/`lvault diff` 用同一引擎。通用 diff 不依赖游戏版本，所以“检测到变化”不需要发客户端；只有改名、类型变化、新核心文件、路径/编码/取值范围变化才需要改代码。更新后先跑 `lvault schema --dir ...` 和 `lvault diff <旧快照>`，再决定是否补兼容映射；不要在还原路径里做自动迁移。
 - 快照 `Save` 是临时文件 + rename 的原子写；改名/复制会覆盖/新建同一个容器格式。
 - 硬件绑定项默认保留目标机；键级合并只写目标已有 section/键，目标缺失的 section 会跳过并在差异里标注。
 - Riot 政策：非商业、不暗示官方；产品名不使用 Riot 商标；README 必须含 "Riot Games does not endorse or sponsor this project."。

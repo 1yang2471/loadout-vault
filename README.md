@@ -66,6 +66,10 @@ translations, not official Riot names.
   too.
 - **Update notice**: checks GitHub Releases at startup and shows a quiet link in the
   status bar when a newer build exists (no silent download or install).
+- **Structure check**: after a game update, compare the current client structure
+  with the last accepted baseline — added, removed, type-changed and file changes,
+  with key names and types only, never values. Added or removed keys usually need
+  no client update; renames, type changes or new core files may.
 - **Account detection**: reads the logged-in Riot account from the local Riot Client
   API (read-only) and uses it as the default snapshot name.
 - **Optional lock**: make `PersistedSettings.json` read-only only if you want every

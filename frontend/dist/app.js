@@ -62,6 +62,23 @@
     updateBtn: $("updateBtn"),
     openDataBtn: $("openDataBtn"),
     guideBtn: $("guideBtn"),
+    schemaBtn: $("schemaBtn"),
+    schemaModal: $("schemaModal"),
+    schemaClose: $("schemaClose"),
+    schemaDone: $("schemaDone"),
+    schemaAccept: $("schemaAccept"),
+    schemaSummary: $("schemaSummary"),
+    schemaBaseline: $("schemaBaseline"),
+    schemaBaselineError: $("schemaBaselineError"),
+    schemaNotice: $("schemaNotice"),
+    schemaError: $("schemaError"),
+    schemaNoDrift: $("schemaNoDrift"),
+    schemaDrift: $("schemaDrift"),
+    schemaDriftCounts: $("schemaDriftCounts"),
+    schemaDriftList: $("schemaDriftList"),
+    schemaSnapshot: $("schemaSnapshot"),
+    schemaSnapshotCounts: $("schemaSnapshotCounts"),
+    schemaSnapshotList: $("schemaSnapshotList"),
     appVersion: $("appVersion"),
     guideModal: $("guideModal"),
     guideDots: $("guideDots"),
@@ -151,6 +168,131 @@
     };
   }
 
+  const DEMO_SCHEMA_VERSION = "16.24.901";
+  let demoSchemaAccepted = false;
+  const demoBaseline = {
+    version: "16.23.843",
+    hash: "0f4c1a9e2b77",
+    acceptedAt: "2026-11-28 09:14",
+  };
+
+  // Preview data mirrors the shape Go returns: keys and types only, no values.
+  function demoSchemaCurrent() {
+    return {
+      version: DEMO_SCHEMA_VERSION,
+      files: [
+        {
+          name: "game.cfg",
+          sections: [
+            {
+              name: "General",
+              keys: [
+                { name: "GameMouseSpeed", type: "string" },
+                { name: "CameraZoomOnMouseScroll", type: "string" },
+                { name: "WindowMode", type: "string" },
+              ],
+            },
+            {
+              name: "Performance",
+              keys: [
+                { name: "FrameCapType", type: "string" },
+                { name: "WaitForVerticalSync", type: "string" },
+              ],
+            },
+          ],
+        },
+        {
+          name: "input.ini",
+          sections: [
+            {
+              name: "GameEvents",
+              keys: [
+                { name: "evtUseItem7", type: "string" },
+                { name: "evtCastSpell1", type: "string" },
+              ],
+            },
+          ],
+        },
+        {
+          name: "PersistedSettings.json",
+          sections: [
+            {
+              group: "Game.cfg",
+              name: "General",
+              keys: [
+                { name: "GameMouseSpeed", type: "number" },
+                { name: "CameraZoomOnMouseScroll", type: "number" },
+              ],
+            },
+          ],
+        },
+        {
+          name: "SettingsToPersist.json",
+          sections: [
+            {
+              group: "Game.cfg",
+              name: "General",
+              keys: [{ name: "GameMouseSpeed", type: "bool" }],
+            },
+          ],
+        },
+      ],
+      hash: "8f2c1d4e9a7b",
+    };
+  }
+
+  function demoSchemaDrift() {
+    return {
+      oldVersion: demoBaseline.version,
+      newVersion: DEMO_SCHEMA_VERSION,
+      added: [
+        { file: "game.cfg", section: "General", key: "CameraLockMode", newType: "string" },
+        { file: "input.ini", section: "GameEvents", key: "evtUseItem8", newType: "string" },
+      ],
+      removed: [
+        { file: "game.cfg", section: "Performance", key: "LegacyFrameCap" },
+      ],
+      typeChanged: [
+        {
+          file: "PersistedSettings.json", group: "Game.cfg", section: "General",
+          key: "GameMouseSpeed", oldType: "number", newType: "string",
+        },
+      ],
+      addedFiles: ["SettingsToPersist.json"],
+      removedFiles: ["LegacySettings.json"],
+    };
+  }
+
+  function demoSchemaSnapshotDiff(snapshot) {
+    return {
+      oldVersion: (snapshot && snapshot.cfgVersion) || demoBaseline.version,
+      newVersion: DEMO_SCHEMA_VERSION,
+      added: [{ file: "game.cfg", section: "General", key: "CameraLockMode", newType: "string" }],
+      removed: [],
+      typeChanged: [],
+      addedFiles: [],
+      removedFiles: [],
+    };
+  }
+
+  function demoSchemaReport(snapshotPath) {
+    const report = {
+      current: demoSchemaCurrent(),
+      baseline: { ...demoBaseline },
+      baselineCreated: false,
+    };
+    if (!demoSchemaAccepted) report.drift = demoSchemaDrift();
+    if (snapshotPath) {
+      const snapshot = demoSnapshots.find((item) => item.path === snapshotPath) || demoSnapshot;
+      report.snapshot = {
+        path: snapshotPath,
+        name: snapshot.name,
+        diff: demoSchemaSnapshotDiff(snapshot),
+      };
+    }
+    return report;
+  }
+
   const mockApi = {
     DetectInstall: async () => demoInstall,
     ResetInstall: async () => demoInstall,
@@ -206,6 +348,18 @@
     CheckUpdate: async () => ({ available: false, version: "", url: "" }),
     OpenUpdatePage: async () => {},
     Version: async () => PREVIEW_APP_VERSION,
+    SchemaReport: async (path) => demoSchemaReport(path || ""),
+    AcceptSchemaBaseline: async () => {
+      demoSchemaAccepted = true;
+      const current = demoSchemaCurrent();
+      demoBaseline.version = current.version;
+      demoBaseline.hash = current.hash;
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      demoBaseline.acceptedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
+        `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      return demoSchemaReport("");
+    },
     OpenDataFolder: async () => {},
     ExportSnapshot: async () => "C:\\Users\\abc\\Desktop\\LoadoutVault-分享快照.lvs",
     ImportSnapshot: async () => {
@@ -271,6 +425,16 @@
   let lang = "zh-CN";
   let guideStep = 0;
   let guideTrigger = null;
+  let schemaReport = null;
+  let schemaDriftDetected = false;
+  let schemaError = null;
+  let schemaNoticeKey = "";
+  let schemaLoading = false;
+  let schemaAccepting = false;
+  let schemaSeq = 0;
+
+  const SCHEMA_DIFF_KEYS = ["added", "removed", "typeChanged", "addedFiles", "removedFiles"];
+  const SCHEMA_LIST_LIMIT = 40;
 
   function t(key, vars) {
     const dict = (i18n && (i18n[lang] || i18n["zh-CN"])) || {};
@@ -669,6 +833,251 @@
       openGuide();
     }, GUIDE_AUTO_DELAY);
   }
+
+  // Settings structure check. Read-only: it shows key names and types, never
+  // values. The badge is refreshed once at startup and whenever the panel
+  // reloads; switching snapshots alone does not trigger a request.
+  function hasSchemaDrift(diff) {
+    return !!diff && (
+      diff.oldVersion !== diff.newVersion
+      || SCHEMA_DIFF_KEYS.some((key) => Array.isArray(diff[key]) && diff[key].length > 0)
+    );
+  }
+
+  function renderSchemaButton() {
+    if (!els.schemaBtn) return;
+    els.schemaBtn.textContent = schemaDriftDetected ? t("schema.driftShort") : t("footer.schema");
+    els.schemaBtn.classList.toggle("is-warning", schemaDriftDetected);
+  }
+
+  async function refreshSchemaBadge() {
+    if (!api || !install || typeof api.SchemaReport !== "function") return;
+    try {
+      const report = await api.SchemaReport("");
+      schemaDriftDetected = hasSchemaDrift(report && report.drift);
+    } catch {
+      schemaDriftDetected = false;
+    }
+    renderSchemaButton();
+  }
+
+  function schemaTotals(current) {
+    const files = (current && current.files) || [];
+    let sections = 0;
+    let keys = 0;
+    for (const file of files) {
+      const fileSections = file.sections || [];
+      sections += fileSections.length;
+      for (const section of fileSections) keys += (section.keys || []).length;
+    }
+    return { files: files.length, sections, keys };
+  }
+
+  function schemaChangeCode(change) {
+    return [change.file, change.group, change.section, change.key].filter(Boolean).join(" · ");
+  }
+
+  function renderSchemaCounts(target, diff) {
+    target.textContent = "";
+    if (diff.oldVersion !== diff.newVersion) {
+      const item = document.createElement("span");
+      item.className = "schema-count";
+      const version = document.createElement("strong");
+      version.textContent = `${diff.oldVersion || "—"} → ${diff.newVersion || "—"}`;
+      const label = document.createElement("span");
+      label.textContent = t("schema.versionLabel");
+      item.append(version, label);
+      target.append(item);
+    }
+    const groups = [
+      ["schema.added", diff.added],
+      ["schema.removed", diff.removed],
+      ["schema.typeChanged", diff.typeChanged],
+      ["schema.addedFiles", diff.addedFiles],
+      ["schema.removedFiles", diff.removedFiles],
+    ];
+    for (const [key, list] of groups) {
+      const item = document.createElement("span");
+      item.className = "schema-count";
+      const count = document.createElement("strong");
+      count.textContent = String((list || []).length);
+      const label = document.createElement("span");
+      label.textContent = t(key);
+      item.append(count, label);
+      target.append(item);
+    }
+  }
+
+  function appendSchemaChangeList(target, titleKey, entries, mode) {
+    if (!entries.length) return;
+    const group = document.createElement("div");
+    group.className = "schema-group";
+    const head = document.createElement("h4");
+    head.textContent = `${t(titleKey)} (${entries.length})`;
+    const list = document.createElement("ul");
+    list.className = "schema-list";
+    for (const entry of entries.slice(0, SCHEMA_LIST_LIMIT)) {
+      const item = document.createElement("li");
+      item.className = "schema-change";
+      const code = document.createElement("code");
+      code.textContent = mode === "file" ? String(entry) : schemaChangeCode(entry);
+      item.append(code);
+      const type = mode === "added"
+        ? entry.newType || ""
+        : mode === "typeChanged"
+          ? `${entry.oldType || "—"} → ${entry.newType || "—"}`
+          : "";
+      if (type) {
+        const typeCode = document.createElement("code");
+        typeCode.className = "schema-type";
+        typeCode.textContent = type;
+        item.append(typeCode);
+      }
+      list.append(item);
+    }
+    group.append(head, list);
+    if (entries.length > SCHEMA_LIST_LIMIT) {
+      const more = document.createElement("p");
+      more.className = "schema-more";
+      more.textContent = t("schema.more", { count: entries.length - SCHEMA_LIST_LIMIT });
+      group.append(more);
+    }
+    target.append(group);
+  }
+
+  function renderSchemaLists(target, diff) {
+    target.textContent = "";
+    appendSchemaChangeList(target, "schema.added", diff.added || [], "added");
+    appendSchemaChangeList(target, "schema.removed", diff.removed || [], "removed");
+    appendSchemaChangeList(target, "schema.typeChanged", diff.typeChanged || [], "typeChanged");
+    appendSchemaChangeList(target, "schema.addedFiles", diff.addedFiles || [], "file");
+    appendSchemaChangeList(target, "schema.removedFiles", diff.removedFiles || [], "file");
+  }
+
+  function renderSchemaPanel(report) {
+    const current = report && report.current;
+    els.schemaSummary.textContent = schemaLoading ? t("plan.reading") : "";
+    els.schemaBaseline.textContent = "";
+    els.schemaBaselineError.hidden = true;
+    els.schemaError.hidden = !schemaError;
+    if (schemaError) els.schemaError.textContent = t("schema.error", { error: message(schemaError) });
+    els.schemaNotice.hidden = !schemaNoticeKey;
+    if (schemaNoticeKey) els.schemaNotice.textContent = t(schemaNoticeKey);
+    els.schemaDrift.hidden = true;
+    els.schemaSnapshot.hidden = true;
+    els.schemaNoDrift.hidden = true;
+    els.schemaAccept.hidden = true;
+    if (!current) return;
+
+    const totals = schemaTotals(current);
+    els.schemaSummary.textContent = [
+      t("schema.current"),
+      t("schema.version", { version: formatVersion(current.version) }),
+      t("schema.files", { count: totals.files }),
+      t("schema.sections", { count: totals.sections }),
+      t("schema.keys", { count: totals.keys }),
+    ].join(" · ");
+
+    if (report.baselineCreated) {
+      els.schemaBaseline.textContent = t("schema.baselineCreated");
+    } else if (report.baseline) {
+      els.schemaBaseline.textContent = [
+        t("schema.baseline"),
+        t("schema.version", { version: formatVersion(report.baseline.version) }),
+        report.baseline.acceptedAt || "",
+      ].filter(Boolean).join(" · ");
+    } else {
+      els.schemaBaseline.textContent = t("schema.noBaseline");
+    }
+
+    if (report.baselineError) {
+      els.schemaBaselineError.textContent = localizeError(String(report.baselineError));
+      els.schemaBaselineError.hidden = false;
+    }
+
+    if (hasSchemaDrift(report.drift)) {
+      els.schemaDrift.hidden = false;
+      renderSchemaCounts(els.schemaDriftCounts, report.drift);
+      renderSchemaLists(els.schemaDriftList, report.drift);
+    } else if (!report.baselineError) {
+      els.schemaNoDrift.hidden = false;
+    }
+
+    if (report.snapshot && report.snapshot.diff) {
+      els.schemaSnapshot.hidden = false;
+      renderSchemaCounts(els.schemaSnapshotCounts, report.snapshot.diff);
+      renderSchemaLists(els.schemaSnapshotList, report.snapshot.diff);
+    }
+
+    els.schemaAccept.hidden = !(hasSchemaDrift(report.drift) || !!report.baselineError);
+  }
+
+  async function loadSchemaReport() {
+    if (!api || typeof api.SchemaReport !== "function") return;
+    const seq = ++schemaSeq;
+    schemaLoading = true;
+    renderSchemaPanel(null);
+    try {
+      const selected = selectedSnapshot();
+      const path = selectedPath && !isInvalidSnapshot(selected) ? selectedPath : "";
+      const report = await api.SchemaReport(path);
+      if (seq !== schemaSeq) return;
+      schemaLoading = false;
+      schemaError = null;
+      schemaReport = report;
+      schemaDriftDetected = hasSchemaDrift(report && report.drift);
+      renderSchemaButton();
+      renderSchemaPanel(report);
+    } catch (err) {
+      if (seq !== schemaSeq) return;
+      schemaLoading = false;
+      schemaReport = null;
+      schemaError = err;
+      renderSchemaPanel(null);
+    }
+  }
+
+  function openSchemaModal() {
+    if (busy || !api || typeof api.SchemaReport !== "function") return;
+    if (!els.schemaModal.hidden) return;
+    schemaReport = null;
+    schemaError = null;
+    schemaNoticeKey = "";
+    els.schemaModal.hidden = false;
+    els.schemaClose.focus();
+    loadSchemaReport();
+  }
+
+  function closeSchemaModal() {
+    if (els.schemaModal.hidden) return;
+    els.schemaModal.hidden = true;
+    schemaSeq++;
+    schemaLoading = false;
+    els.schemaBtn.focus();
+  }
+
+  async function acceptSchemaBaseline() {
+    if (schemaAccepting || !api || typeof api.AcceptSchemaBaseline !== "function") return;
+    schemaAccepting = true;
+    els.schemaAccept.disabled = true;
+    schemaError = null;
+    try {
+      await api.AcceptSchemaBaseline();
+      schemaDriftDetected = false;
+      schemaNoticeKey = "schema.accepted";
+      renderSchemaButton();
+      // Fetch once more so the panel keeps the selected-snapshot comparison
+      // (AcceptSchemaBaseline only describes the new baseline).
+      await loadSchemaReport();
+    } catch (err) {
+      schemaError = err;
+      renderSchemaPanel(schemaReport);
+    } finally {
+      schemaAccepting = false;
+      els.schemaAccept.disabled = false;
+    }
+  }
+
 
   function renderRoleChips() {
     if (!els.roleChips) return;
@@ -1196,6 +1605,7 @@
       await refreshClientState();
       await refreshRecovery();
       await refreshSnapshots();
+      await refreshSchemaBadge();
     } finally {
       setBusy(false);
     }
@@ -1727,6 +2137,23 @@
     });
     els.lockBtn.addEventListener("click", toggleLock);
     els.guideBtn.addEventListener("click", openGuide);
+    els.schemaBtn.addEventListener("click", openSchemaModal);
+    els.schemaClose.addEventListener("click", closeSchemaModal);
+    els.schemaDone.addEventListener("click", closeSchemaModal);
+    els.schemaAccept.addEventListener("click", acceptSchemaBaseline);
+    els.schemaModal.addEventListener("click", (event) => {
+      if (event.target === els.schemaModal) closeSchemaModal();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (els.schemaModal.hidden) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeSchemaModal();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      trapFocus(els.schemaModal, event);
+    });
     els.guideSkipBtn.addEventListener("click", closeGuide);
     els.guidePrevBtn.addEventListener("click", guidePrev);
     els.guideNextBtn.addEventListener("click", guideNext);
@@ -1825,6 +2252,7 @@
     document.documentElement.lang = lang;
     if (els.langSelect) els.langSelect.value = lang;
     applyStatic();
+    renderSchemaButton();
     renderRoleChips();
     updateInstallText();
     if (install) renderLock(install.locked);
@@ -1846,6 +2274,7 @@
       else if (recoveryTarget) renderRecoveryModal(recoveryTarget);
     }
     if (!els.guideModal.hidden) renderGuide();
+    if (!els.schemaModal.hidden) renderSchemaPanel(schemaReport);
     refreshRecovery();
     renderUpdate();
     if (lastActionRender) els.lastAction.textContent = lastActionRender();
@@ -1883,6 +2312,7 @@
     await refreshClientState();
     await refreshRecovery();
     await refreshSnapshots();
+    await refreshSchemaBadge();
     scheduleGuide();
     checkUpdate();
   }

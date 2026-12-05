@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -31,6 +33,10 @@ func main() {
 		cmdPlan(os.Args[2:])
 	case "restore":
 		cmdRestore(os.Args[2:])
+	case "schema":
+		cmdSchema(os.Args[2:])
+	case "diff":
+		cmdDiff(os.Args[2:])
 	default:
 		usage()
 		os.Exit(2)
@@ -45,9 +51,13 @@ Usage:
   lvault snapshot [--dir <install|Game/Config|Config>] [--out file.lvs] [--dpi 800] [--mouse <model>] [--force]
   lvault plan     <file.lvs> [--dir <install|Game/Config|Config>] [--include-hardware]
   lvault restore  <file.lvs> [--dir <install|Game/Config|Config>] [--include-hardware] [--backup dir] [--yes]
+  lvault schema   [--dir <install|Game/Config|Config>] [--json]
+  lvault diff     <file.lvs> [--dir <install|Game/Config|Config>] [--json]
 
 --dpi accepts 1-32000. --out refuses to overwrite an existing file unless
---force is given. restore --backup defaults to loadout-backups/<timestamp>.`)
+--force is given. restore --backup defaults to loadout-backups/<timestamp>.
+schema and diff are read-only diagnostics: they print setting names and types,
+never setting values.`)
 }
 
 func cmdDetect(args []string) {
@@ -258,6 +268,86 @@ func cmdRestore(args []string) {
 	}
 }
 
+// cmdSchema prints the structure of the installed settings files. It takes the
+// same install lock as snapshot/restore so a restore cannot be read halfway
+// through, but it writes no settings file.
+func cmdSchema(args []string) {
+	fs := flag.NewFlagSet("schema", flag.ExitOnError)
+	dir := fs.String("dir", "", "install root or Game/Config directory")
+	asJSON := fs.Bool("json", false, "print the schema as JSON")
+	ordered, err := reorderArgs(args, map[string]bool{"dir": true})
+	if err != nil {
+		fatal(err)
+	}
+	fs.Parse(ordered)
+	if fs.NArg() != 0 {
+		usage()
+		os.Exit(2)
+	}
+
+	cfg, _ := findInstall(*dir)
+	release := lockInstance(cfg)
+	defer release()
+
+	files, err := lolcfg.ReadFileSet(cfg)
+	if err != nil {
+		fatal(err)
+	}
+	schema, err := lolcfg.BuildSchema(files)
+	if err != nil {
+		fatal(err)
+	}
+	if *asJSON {
+		printJSON(schema)
+		return
+	}
+	printSchema(os.Stdout, cfg, schema)
+}
+
+// cmdDiff compares a snapshot's structure (old) with the current install (new).
+func cmdDiff(args []string) {
+	fs := flag.NewFlagSet("diff", flag.ExitOnError)
+	dir := fs.String("dir", "", "install root or Game/Config directory")
+	asJSON := fs.Bool("json", false, "print the diff as JSON")
+	ordered, err := reorderArgs(args, map[string]bool{"dir": true})
+	if err != nil {
+		fatal(err)
+	}
+	fs.Parse(ordered)
+	if fs.NArg() != 1 {
+		usage()
+		os.Exit(2)
+	}
+
+	cfg, _ := findInstall(*dir)
+	release := lockInstance(cfg)
+	defer release()
+
+	snap, err := lolcfg.LoadSnapshot(fs.Arg(0))
+	if err != nil {
+		fatal(err)
+	}
+	snapSchema, err := lolcfg.BuildSchema(snap.FileSet())
+	if err != nil {
+		fatal(err)
+	}
+	files, err := lolcfg.ReadFileSet(cfg)
+	if err != nil {
+		fatal(err)
+	}
+	current, err := lolcfg.BuildSchema(files)
+	if err != nil {
+		fatal(err)
+	}
+	diff := lolcfg.DiffSchema(snapSchema, current)
+	if *asJSON {
+		printJSON(diff)
+		return
+	}
+	fmt.Printf("snapshot: %s\n", fs.Arg(0))
+	printSchemaDiff(os.Stdout, diff)
+}
+
 // findInstall returns the config dir and region, or exits with a helpful list.
 func findInstall(dir string) (string, string) {
 	if dir != "" {
@@ -325,6 +415,88 @@ func printPlan(plan *lolcfg.Plan) {
 		counts[lolcfg.ActionUpdate], counts[lolcfg.ActionAdd],
 		counts[lolcfg.ActionKeepHardware]+counts[lolcfg.ActionKeepVersion],
 		counts[lolcfg.ActionSkipVersion]+counts[lolcfg.ActionSkipSection])
+}
+
+func printJSON(v any) {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Println(string(data))
+}
+
+func printSchema(w io.Writer, configDir string, schema *lolcfg.Schema) {
+	fmt.Fprintf(w, "config:   %s\n", configDir)
+	fmt.Fprintf(w, "version:  %s\n", schemaVersionLabel(schema.Version))
+	fmt.Fprintf(w, "hash:     %s\n", schema.Hash)
+	fmt.Fprintf(w, "files:    %d\n", len(schema.Files))
+	fmt.Fprintf(w, "sections: %d\n", schema.SectionCount())
+	fmt.Fprintf(w, "keys:     %d\n", schema.KeyCount())
+	for _, f := range schema.Files {
+		fmt.Fprintf(w, "  %-24s %3d sections, %4d keys\n", f.Name, len(f.Sections), schemaFileKeyCount(f))
+	}
+}
+
+// maxSchemaDiffChanges bounds the text diff; the JSON form is never truncated.
+const maxSchemaDiffChanges = 200
+
+func printSchemaDiff(w io.Writer, diff lolcfg.SchemaDiff) {
+	fmt.Fprintf(w, "version:     %s -> %s\n", schemaVersionLabel(diff.OldVersion), schemaVersionLabel(diff.NewVersion))
+	fmt.Fprintf(w, "added:       %d\n", len(diff.Added))
+	fmt.Fprintf(w, "removed:     %d\n", len(diff.Removed))
+	fmt.Fprintf(w, "typeChanged: %d\n", len(diff.TypeChanged))
+	for _, name := range diff.AddedFiles {
+		fmt.Fprintf(w, "file added:   %s\n", name)
+	}
+	for _, name := range diff.RemovedFiles {
+		fmt.Fprintf(w, "file removed: %s\n", name)
+	}
+
+	total := len(diff.Added) + len(diff.Removed) + len(diff.TypeChanged)
+	printed := 0
+	print := func(prefix, line string) {
+		if printed >= maxSchemaDiffChanges {
+			return
+		}
+		fmt.Fprintf(w, "%s %s\n", prefix, line)
+		printed++
+	}
+	for _, c := range diff.Added {
+		print("+", schemaChangeLocation(c)+" ("+c.NewType+")")
+	}
+	for _, c := range diff.Removed {
+		print("-", schemaChangeLocation(c)+" ("+c.OldType+")")
+	}
+	for _, c := range diff.TypeChanged {
+		print("~", fmt.Sprintf("%s (%s -> %s)", schemaChangeLocation(c), c.OldType, c.NewType))
+	}
+	if remaining := total - printed; remaining > 0 {
+		fmt.Fprintf(w, "\n%d more changes not shown (limit %d)\n", remaining, maxSchemaDiffChanges)
+	}
+}
+
+// schemaChangeLocation renders file[:group] Section.Key.
+func schemaChangeLocation(c lolcfg.SchemaChange) string {
+	file := c.File
+	if c.Group != "" {
+		file += ":" + c.Group
+	}
+	return file + " " + c.Section + "." + c.Key
+}
+
+func schemaVersionLabel(version string) string {
+	if strings.TrimSpace(version) == "" {
+		return "(unknown)"
+	}
+	return version
+}
+
+func schemaFileKeyCount(f lolcfg.SchemaFile) int {
+	n := 0
+	for _, sec := range f.Sections {
+		n += len(sec.Keys)
+	}
+	return n
 }
 
 func fatal(err error) {

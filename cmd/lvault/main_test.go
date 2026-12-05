@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"loadout-vault/internal/lolcfg"
 )
 
 func TestReorderArgsMovesFlagsBeforePositional(t *testing.T) {
@@ -108,5 +112,118 @@ func TestCheckSnapshotOutputRefusesOverwriteWithoutForce(t *testing.T) {
 	}
 	if err := checkSnapshotOutput(t.TempDir(), false); err == nil {
 		t.Fatal("directory output was accepted")
+	}
+}
+
+func TestPrintSchemaShowsCounts(t *testing.T) {
+	schema := &lolcfg.Schema{
+		Version: "16.23.843.7614",
+		Hash:    "abc123",
+		Files: []lolcfg.SchemaFile{
+			{
+				Name: lolcfg.FileGameCFG,
+				Sections: []lolcfg.SchemaSection{
+					{Name: "General", Keys: []lolcfg.SchemaKey{
+						{Name: "Height", Type: "string"},
+						{Name: "Width", Type: "string"},
+					}},
+				},
+			},
+		},
+	}
+	var buf bytes.Buffer
+	printSchema(&buf, `C:\Game\Config`, schema)
+	out := buf.String()
+	for _, want := range []string{
+		`config:   C:\Game\Config`,
+		"version:  16.23.843.7614",
+		"hash:     abc123",
+		"files:    1",
+		"sections: 1",
+		"keys:     2",
+		"game.cfg",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("printSchema output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPrintSchemaDiffShowsChanges(t *testing.T) {
+	diff := lolcfg.SchemaDiff{
+		OldVersion: "16.23.1",
+		NewVersion: "16.23.2",
+		Added: []lolcfg.SchemaChange{
+			{File: lolcfg.FileGameCFG, Section: "General", Key: "NewKey", NewType: "string"},
+		},
+		Removed: []lolcfg.SchemaChange{
+			{File: lolcfg.FileInputINI, Section: "GameEvents", Key: "OldKey", OldType: "string"},
+		},
+		TypeChanged: []lolcfg.SchemaChange{
+			{File: lolcfg.FilePersisted, Group: "Game.cfg", Section: "General", Key: "S", OldType: "bool", NewType: "string"},
+		},
+		AddedFiles:   []string{"extra.cfg"},
+		RemovedFiles: []string{"input.ini"},
+	}
+	var buf bytes.Buffer
+	printSchemaDiff(&buf, diff)
+	out := buf.String()
+	for _, want := range []string{
+		"version:     16.23.1 -> 16.23.2",
+		"added:       1",
+		"removed:     1",
+		"typeChanged: 1",
+		"file added:   extra.cfg",
+		"file removed: input.ini",
+		"+ game.cfg General.NewKey (string)",
+		"- input.ini GameEvents.OldKey (string)",
+		"~ PersistedSettings.json:Game.cfg General.S (bool -> string)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("printSchemaDiff output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "more changes not shown") {
+		t.Fatalf("small diff was truncated:\n%s", out)
+	}
+}
+
+func TestPrintSchemaDiffTruncatesAt200(t *testing.T) {
+	diff := lolcfg.SchemaDiff{
+		OldVersion: "1",
+		NewVersion: "2",
+		Added:      make([]lolcfg.SchemaChange, 250),
+	}
+	for i := range diff.Added {
+		diff.Added[i] = lolcfg.SchemaChange{
+			File:    lolcfg.FileGameCFG,
+			Section: "General",
+			Key:     fmt.Sprintf("K%03d", i),
+			NewType: "string",
+		}
+	}
+	var buf bytes.Buffer
+	printSchemaDiff(&buf, diff)
+	out := buf.String()
+	if got := strings.Count(out, "\n+ "); got != maxSchemaDiffChanges {
+		t.Fatalf("printed %d change lines; want %d", got, maxSchemaDiffChanges)
+	}
+	if !strings.Contains(out, "50 more changes not shown") {
+		t.Fatalf("truncation note missing:\n%s", out)
+	}
+}
+
+func TestPrintSchemaDiffEmpty(t *testing.T) {
+	var buf bytes.Buffer
+	printSchemaDiff(&buf, lolcfg.SchemaDiff{})
+	out := buf.String()
+	if !strings.Contains(out, "version:     (unknown) -> (unknown)") {
+		t.Fatalf("empty diff version line wrong:\n%s", out)
+	}
+	if !strings.Contains(out, "added:       0") || !strings.Contains(out, "typeChanged: 0") {
+		t.Fatalf("empty diff counts wrong:\n%s", out)
+	}
+	if strings.Contains(out, "more changes not shown") {
+		t.Fatalf("empty diff reported truncation:\n%s", out)
 	}
 }

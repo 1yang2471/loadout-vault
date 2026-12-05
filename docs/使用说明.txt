@@ -70,6 +70,13 @@ LoadoutVault 使用说明
   看详情页的「锁定设置」是不是开着。锁定会禁止游戏改写配置，
   需要先在游戏里改设置的话，点一下「解锁设置」。
 
+游戏更新后设置变了？
+  打开状态栏「结构检查」。面板会对比当前安装与上次接受的基线，列出新增、删除、
+  类型变化和文件变化；这些只是结构差异，不会读取或写入设置值。
+  新增或删除键通常只需要重新生成快照，不需要更新客户端；如果出现改名、类型变化
+  或新增核心文件，旧快照可能只更新两边共有的键，等 LoadoutVault 更新后再处理。
+  点「接受为新基线」记录新结构；基线按安装目录分别保存。
+
 Windows 提示「未知发布者」？
   程序没有代码签名，这是正常提示。点「更多信息 → 仍要运行」。
 
@@ -162,6 +169,15 @@ Applied but nothing changed?
 In-game changes do not save?
   Check whether Lock settings is enabled on the detail page. Unlock it before
   changing settings in-game.
+
+Game update changed settings?
+  Open Structure in the status bar. It compares the current install with the
+  last accepted baseline and lists added, removed, type-changed and file
+  changes; it never reads or writes setting values.
+  Added or removed keys usually only need a fresh snapshot and no client
+  update. Renames, type changes or new core files may mean an older snapshot
+  only updates the keys both sides share; wait for a LoadoutVault update.
+  Accept as baseline records the new structure for this install.
 
 Windows says "Unknown publisher"?
   The build is not code-signed. Choose More info -> Run anyway.
