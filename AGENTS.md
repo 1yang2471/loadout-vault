@@ -16,6 +16,7 @@ Windows 小工具：英雄联盟（国服优先）设置快照、分类迁移与
 - 设置分两层：**服务端按账号**（`PersistedSettings.json` 是缓存，`SettingsToPersist.json` 定义上云范围）+ **本地硬件项**（`game.cfg` 的 `Height/Width/WindowMode/WaitForVerticalSync/FrameCapType`，不上云）。实测本地文件在重启/换号后优先，跨账号无锁还原已通过（见下）。
 - `GameMouseSpeed` 存的是 **0–20 档位**，游戏内滑块是 0–100、步进 5（文件值 ×5 = 界面值；默认 10 = 50）。别把它当百分比直接写，30 这种越界值会出问题。
 - **键帽与刻度尺只画真实值**：`input.ini` 的值只在完整匹配 `[...]` 序列时画键帽（`frontend/dist/keycaps.js` 与 `site/keycaps.js` 两份实现，解析规则要一致）；三个滑块键（`GameMouseSpeed` ×5、`DynamicCameraSpeed`/`KeyboardScrollSpeed` ×100）的刻度尺只画 `update`/`add` 的键，保留或跳过的键不能显示成待写；缺值画空轨 +「—」，不要落成 0。`keycaps.css` 必须排在 `theme.css` 之后加载。
+- **彩蛋 B 不得抢点击**：`frontend/dist/easteregg.js` 与 `site/easteregg.js` 必须逐字节一致；落点用 `pickSpot` 与所有可交互元素做外扩 12px 的矩形避让，无空位就不出现；弹层打开、页面不可见或客户端 `body[data-lv-busy]` 时不出；点击时若已有弹层则忽略，弹层后开由 `MutationObserver` 收起字母；覆盖层只留一个关闭按钮，Tab/Esc 不得逃逸。
 - 游戏退出会重写 `PersistedSettings.json`：写前自动备份、原子写、恢复原只读状态。运行中还原的值可能被客户端退出时的内存缓存回写覆盖，界面和使用说明已提示先完全退出。
 - 国服路径：`<root>/Game/Config/{game.cfg,input.ini,PersistedSettings.json}`；客户端另有 `<root>/LeagueClient/Config/LeagueClientSettings.yaml`（含 accountId，**禁止**纳入快照）。
 - **布局与区服的判断只有一处**：`internal/lolcfg/detect.go` 的 `layouts` / `RegionOf` / `ResolveConfigDir` / `InstallForConfigDir`。国服 `<root>/Game/Config`、国际服 `<root>/Config` 都由它识别；app.go 和 CLI 不要再写一份路径拼接或 `"TENCENT"` 字面量。
